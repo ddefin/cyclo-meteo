@@ -12,16 +12,52 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    env:
+      FTP_SERVER: ${{ secrets.FTP_SERVER }}
+      FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+      FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
 
-      - name: Envoi FTP vers l'hébergement OVH
+      - name: Installer lftp
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq lftp
+
+      # Avant la première mise en ligne à la racine, l'ancien accueil (tableau de bord PBP 2027)
+      # est sauvegardé en artefact et recopié sur le serveur en groupe-pbp2027.html.
+      # Les fois suivantes, la copie existe déjà et rien n'est retouché.
+      - name: Sauvegarder l'ancien accueil
+        run: |
+          set -e
+          mkdir -p sauvegarde
+          ftp_cmd() { lftp -u "$FTP_USERNAME,$FTP_PASSWORD" "$FTP_SERVER" -e "set ftp:ssl-allow no; set net:max-retries 2; $1; bye"; }
+          ftp_cmd "cls -1 /www/" > sauvegarde/liste-www.txt
+          cat sauvegarde/liste-www.txt
+          if grep -qx "/www/index.php\|index.php" sauvegarde/liste-www.txt; then
+            echo "::error::Un index.php existe à la racine : il passerait avant index.html. Déploiement arrêté."
+            exit 1
+          fi
+          if grep -q "groupe-pbp2027.html" sauvegarde/liste-www.txt; then
+            echo "Sauvegarde déjà faite lors d'un déploiement précédent."
+          elif grep -q "index.html" sauvegarde/liste-www.txt; then
+            ftp_cmd "get /www/index.html -o sauvegarde/index.html"
+            ftp_cmd "put sauvegarde/index.html -o /www/groupe-pbp2027.html"
+            echo "Ancien accueil copié dans /www/groupe-pbp2027.html"
+          fi
+
+      - name: Conserver la sauvegarde
+        uses: actions/upload-artifact@v4
+        with:
+          name: sauvegarde-accueil
+          path: sauvegarde/
+          retention-days: 90
+
+      - name: Envoi FTP vers la racine du site
         uses: SamKirkland/FTP-Deploy-Action@v4.3.5
         with:
           server: ${{ secrets.FTP_SERVER }}
           username: ${{ secrets.FTP_USERNAME }}
           password: ${{ secrets.FTP_PASSWORD }}
-          server-dir: ${{ secrets.FTP_DIR }}
+          server-dir: /www/
           exclude: |
             **/.git*
             **/.git*/**
