@@ -145,6 +145,7 @@ footer .in{padding-block:24px;display:flex;justify-content:space-between;gap:12p
       <div class="field"><label for="earliest">Partir au plus tôt à</label><input id="earliest" type="time" value="07:00"></div>
       <div class="field"><label for="latest">Partir au plus tard à</label><input id="latest" type="time" value="15:00"></div>
     </div>
+    <div class="field"><label for="fixed">Heure de départ du groupe (facultatif)</label><input id="fixed" type="time" value=""><span class="note">Pour une sortie club à heure fixe : l'analyse et le message de partage se font pour cette heure, avec le meilleur créneau en comparaison.</span></div>
     <button class="btn primary" type="submit" id="go" disabled>Analyser la sortie</button>
     <p class="msg" id="status" role="status">Choisissez un fichier GPX pour commencer.</p>
   </form>
@@ -365,7 +366,7 @@ function evaluate(r,T,W,start,sun){
 let map=null,layer=null;
 function colorHead(h){return h>3?"var(--head)":h<-3?"var(--tail)":"var(--cross)"}
 function cssVar(n){return getComputedStyle(document.documentElement).getPropertyValue(n).trim()}
-function render(r,T,W,model,best,cands,sun,date){
+function render(r,T,W,model,best,cands,sun,date,alt){
   $("results").hidden=false;
   const dur=T[T.length-1];
   const dayLabel=$("day").selectedOptions[0].textContent;
@@ -374,13 +375,14 @@ function render(r,T,W,model,best,cands,sun,date){
   const meh=best.rain<2&&best.dark<45;
   $("vPill").className="pill "+(good?"ok":meh?"warn":"bad");
   $("vPill").textContent=good?"Bonnes conditions":meh?"Conditions moyennes":"Conditions difficiles";
-  $("vTime").textContent="Partir à "+fmtH(best.start);
+  $("vTime").textContent=alt?"Départ à "+fmtH(best.start):"Partir à "+fmtH(best.start);
   const parts=[];
   parts.push("Retour vers "+fmtH(best.end)+" ("+fmtDur(dur)+" de sortie, pauses comprises).");
   parts.push(best.rain<0.1?"Pas de pluie attendue sur le parcours.":best.rain<1?"Un peu de bruine possible (environ "+nf(best.rain,1)+" mm).":"Environ "+nf(best.rain,1)+" mm de pluie sur la sortie, pendant à peu près "+Math.round(best.wet)+" min.");
   if(best.dark>5)parts.push("Environ "+Math.round(best.dark)+" min de nuit : éclairage indispensable.");
   const worst=cands.reduce((a,b)=>b.score>a.score?b:a);
-  if(worst.score-best.score>3)parts.push("À éviter : un départ à "+fmtH(worst.start)+".");
+  if(alt){if(alt.start!==best.start&&best.score-alt.score>1.5)parts.push("Si vous êtes libre, partir à "+fmtH(alt.start)+" serait plus favorable ("+(alt.rain<0.1?"sans pluie":nf(alt.rain,1)+" mm de pluie")+" au lieu de "+(best.rain<0.1?"aucune":nf(best.rain,1)+" mm")+").");else parts.push("C'est aussi l'un des meilleurs créneaux de la journée.");}
+  else if(worst.score-best.score>3)parts.push("À éviter : un départ à "+fmtH(worst.start)+".");
   $("vText").textContent=parts.join(" ");
   $("routeStats").innerHTML=`<span><b>${nf(r.total/1000,1)} km</b></span>`+(r.hasEle?`<span><b>${nf(r.up)} m</b> D+</span>`:"")+`<span>${r.loop?"Boucle":"Aller simple"}</span><span>Lever <b>${fmtH(sun.rise)}</b> · coucher <b>${fmtH(sun.set)}</b></span>`;
   $("vKv").innerHTML=`<dt>Ressenti</dt><dd>${nf(best.appMin)} °C au plus froid</dd><dt>Vent</dt><dd>${best.head>1?"de face":best.head<-1?"de dos":"neutre"} en moyenne (${nf(Math.abs(best.head))} km/h)</dd><dt>Rafales</dt><dd>jusqu'à ${nf(best.gustMax)} km/h</dd><dt>Pluie</dt><dd>${nf(best.rain,1)} mm</dd><dt>De nuit</dt><dd>${Math.round(best.dark)} min</dd>`;
@@ -401,20 +403,22 @@ function render(r,T,W,model,best,cands,sun,date){
   $("tlLab").textContent="pluie moyenne sur le parcours";
   // candidats
   const tb=$("cands");tb.innerHTML="";
-  const sorted=[...cands].sort((a,b)=>a.score-b.score);const okLimit=sorted[Math.min(2,sorted.length-1)].score;
-  for(const c of cands){const tr=document.createElement("tr");if(c===best)tr.className="best";
-    const av=c===best?'<span class="pill ok">Recommandé</span>':c.score<=okLimit+0.5?'<span class="pill ok">Possible</span>':c.score-best.score<6?'<span class="pill warn">Moins bien</span>':'<span class="pill bad">À éviter</span>';
+  const sorted=[...cands].sort((a,b)=>a.score-b.score);const okLimit=sorted[Math.min(2,sorted.length-1)].score;const bestScore=sorted[0].score;
+  const rec=alt||best;
+  for(const c of cands){const tr=document.createElement("tr");if(c.start===best.start)tr.className="best";
+    const av=c.start===rec.start?'<span class="pill ok">Recommandé</span>':alt&&c.start===best.start?'<span class="pill warn">Votre départ</span>':c.score<=okLimit+0.5?'<span class="pill ok">Possible</span>':c.score-bestScore<6?'<span class="pill warn">Moins bien</span>':'<span class="pill bad">À éviter</span>';
     tr.innerHTML=`<td class="num">${fmtH(c.start)}</td><td class="num">${fmtH(c.end)}</td><td class="num">${c.rain<0.05?"—":nf(c.rain,1)+" mm"}</td><td class="num">${c.head>1?"face ":c.head<-1?"dos ":""}${nf(Math.abs(c.head))} km/h</td><td class="num">${nf(c.appMin)} °C</td><td class="num">${c.dark>0?Math.round(c.dark)+" min":"—"}</td><td>${av}</td>`;
     tb.appendChild(tr)}
   // tronçons
   const nSeg=Math.max(4,Math.min(14,Math.round(r.total/8000)));const segLen=r.total/nSeg;const segs=[];
   let a=0;for(let k=1;k<=nSeg;k++){let b=a;while(b<r.pts.length-1&&r.pts[b].d<k*segLen-1)b++;segs.push([a,b]);a=b}
   const tbody=$("segs");tbody.innerHTML="";let fk=0,dk=0,tk=0;
-  const segColor=[];
+  segInfo=[];
   for(const [i0,i1] of segs){let hs=0,L=0,up=0,x=0,y=0,gust=0,rain=0,app=99;
     for(let i=i0+1;i<=i1;i++){const p=r.pts[i],l=p.d-r.pts[i-1].d,w=wx(W,p.d,best.start+T[i]);hs+=w.ws*Math.cos(rad(w.wd-p.brg))*l;L+=l;x+=Math.sin(rad(p.brg))*l;y+=Math.cos(rad(p.brg))*l;up+=Math.max(0,p.ele-r.pts[i-1].ele);gust=Math.max(gust,w.gust);rain=Math.max(rain,w.rain);app=Math.min(app,w.app)}
     if(!L)continue;const h=hs/L,cap=(deg(Math.atan2(x,y))+360)%360,cls=h>3?"face":h<-3?"dos":"trav";
     if(cls==="face")fk+=L;else if(cls==="dos")dk+=L;else tk+=L;
+    segInfo.push({k0:r.pts[i0].d/1000,k1:r.pts[i1].d/1000,t0:best.start+T[i0],t1:best.start+T[i1],cls,h,rain,gust,up});
     const tr=document.createElement("tr");
     tr.innerHTML=`<td class="num">${nf(r.pts[i0].d/1000)}–${nf(r.pts[i1].d/1000)}</td><td class="num">${fmtH(best.start+T[i0])}</td><td class="num"><span style="display:inline-block;transform:rotate(${Math.round(cap)}deg)">↑</span> ${capName(cap)}</td><td class="num">${r.hasEle?nf(up)+" m":"—"}</td><td><span class="w ${cls}">${cls==="face"?"de face":cls==="dos"?"de dos":"travers"} ${nf(Math.abs(h))} km/h</span></td><td class="num">${nf(gust)} km/h</td><td class="num">${rain>=0.1?nf(rain,1)+" mm/h":"—"}</td><td class="num">${nf(app)} °C</td>`;
     tbody.appendChild(tr)}
@@ -442,27 +446,55 @@ function render(r,T,W,model,best,cands,sun,date){
   kit(best,r);
   $("srcModel").textContent=model==="meteofrance_seamless"?"Météo-France AROME / ARPEGE":"meilleur modèle disponible";
   $("srcTime").textContent=new Date().toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"});
-  buildShare(r,best,sun,dayLabel,model);
+  buildShare(r,best,sun,dayLabel,model,W,T,alt);
 }
-let shareText="";
-function buildShare(r,b,sun,dayLabel,model){
+let shareText="",segInfo=[];
+function groupSegs(pred){const g=[];for(const x of segInfo){if(pred(x)){const l=g[g.length-1];if(l&&Math.abs(l.k1-x.k0)<0.2){l.k1=x.k1;l.t1=x.t1;l.max=Math.max(l.max,x.rain);l.hmax=Math.max(l.hmax,Math.abs(x.h));l.up+=x.up}else g.push({k0:x.k0,k1:x.k1,t0:x.t0,t1:x.t1,max:x.rain,hmax:Math.abs(x.h),up:x.up})}}return g}
+const kmR=g=>"km "+nf(g.k0)+"–"+nf(g.k1);
+const hR=g=>fmtH(g.t0).replace(" h ","h")+"–"+fmtH(g.t1).replace(" h ","h");
+const DIRL={N:"du nord",NE:"du nord-est",E:"de l'est",SE:"du sud-est",S:"du sud",SO:"du sud-ouest",O:"de l'ouest",NO:"du nord-ouest"};
+function buildShare(r,b,sun,dayLabel,model,W,T,alt){
   const name=($("fileName").textContent.split(" · ")[0]||"Sortie").trim();
-  const wind=b.head>1?"plutôt de face":b.head<-1?"plutôt de dos":"sans effet notable";
   const L=[];
   const dt=new Date($("day").value+"T12:00");const dLab=dt.toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long"});
-  L.push("🚴 "+name+" · "+dLab);
-  L.push(nf(r.total/1000,1)+" km"+(r.hasEle?" · "+nf(r.up)+" m D+":""));
+  L.push("🚴 *"+name+"* · "+dLab);
+  L.push(nf(r.total/1000,1)+" km"+(r.hasEle?" · "+nf(r.up)+" m D+":"")+" · départ "+fmtH(b.start)+", retour vers "+fmtH(b.end));
   L.push("");
-  L.push("Départ conseillé : *"+fmtH(b.start)+"* → retour vers "+fmtH(b.end));
-  L.push("Pluie : "+(b.rain<0.1?"aucune attendue":nf(b.rain,1)+" mm sur la sortie"));
-  L.push("Vent : "+wind+", rafales jusqu'à "+nf(b.gustMax)+" km/h");
-  L.push("Ressenti : "+nf(b.appMin)+" °C au plus froid");
-  if(b.dark>5)L.push("⚠️ "+Math.round(b.dark)+" min de nuit : lumières obligatoires");
+  // pluie
+  L.push("🌧️ *Pluie*");
+  const hrs=[];for(let h=0;h<24;h++){let a=0;W.forEach(w=>a+=w.h.precipitation[h]||0);hrs.push(a/W.length)}
+  const wetH=[];for(let h=5;h<22;h++)if(hrs[h]>=0.1){const l=wetH[wetH.length-1];if(l&&l.e===h)l.e=h+1,l.m=Math.max(l.m,hrs[h]);else wetH.push({s:h,e:h+1,m:hrs[h]})}
+  L.push(wetH.length?"Sur la journée : "+wetH.map(x=>"de "+x.s+" h à "+x.e+" h ("+(x.m>=1?"jusqu'à "+nf(x.m,1)+" mm/h":x.m>=0.4?"pluie modérée":"bruine")+")").join(", ")+".":"Journée sèche sur le secteur.");
+  const rg=groupSegs(x=>x.rain>=0.1);
+  if(!rg.length)L.push("Pendant la sortie : rien à signaler, routes sèches ou à peine humides.");
+  else{L.push("Pendant la sortie : "+nf(b.rain,1)+" mm au total.");rg.slice(0,4).forEach(g=>L.push("• "+kmR(g)+" ("+hR(g)+") : "+(g.max>=1?"pluie, jusqu'à "+nf(g.max,1)+" mm/h":g.max>=0.4?"pluie modérée":"bruine")))}
+  const before=hrs.slice(Math.max(0,Math.floor(b.start/60)-6),Math.floor(b.start/60)).some(v=>v>=0.2);
+  if(before&&!rg.length)L.push("Il aura plu avant le départ : routes mouillées au début, attention dans les descentes.");
+  L.push("");
+  // vent
+  const mid=r.pts[Math.floor(r.pts.length/2)];let vx=0,vy=0,ws=[],gs=[];
+  for(let t=b.start;t<=b.end;t+=30){const w=wx(W,mid.d,t);vx+=Math.sin(rad(w.wd))*w.ws;vy+=Math.cos(rad(w.wd))*w.ws;ws.push(w.ws);gs.push(w.gust)}
+  const dir=(deg(Math.atan2(vx,vy))+360)%360,wmin=Math.min(...ws),wmax=Math.max(...ws);
+  L.push("💨 *Vent*");
+  L.push("Vent "+DIRL[capName(dir)]+", "+(Math.round(wmin)===Math.round(wmax)?nf(wmax):nf(wmin)+" à "+nf(wmax))+" km/h, rafales jusqu'à "+nf(b.gustMax)+" km/h.");
+  if(wmax<8)L.push("Vent faible : peu d'effet sur la sortie.");
+  else{
+    const fg=groupSegs(x=>x.cls==="face"),dg=groupSegs(x=>x.cls==="dos");
+    if(fg.length)L.push("• De face : "+fg.slice(0,3).map(g=>kmR(g)+" ("+hR(g)+")").join(", "));
+    if(dg.length)L.push("• De dos : "+dg.slice(0,3).map(g=>kmR(g)+" ("+hR(g)+")").join(", "));
+    const hard=fg.filter(g=>g.up>=40).sort((a,c)=>c.up-a.up)[0];
+    if(hard)L.push("Le plus exigeant : "+kmR(hard)+", face au vent avec "+nf(hard.up)+" m de dénivelé.");
+    const last=segInfo[segInfo.length-1];if(last)L.push(last.cls==="dos"?"Bonne nouvelle : le retour se fait vent de dos.":last.cls==="face"?"Attention : le retour se fait face au vent, gardez des forces.":"");
+  }
+  L.push("");
+  L.push("🌡️ Ressenti : "+nf(b.appMin)+" °C au plus froid");
+  if(b.dark>5)L.push("🔦 "+Math.round(b.dark)+" min de nuit : lumières obligatoires");
   const kit=[...document.querySelectorAll("#kit li")].map(li=>li.textContent);
-  if(kit.length)L.push("Tenue : "+kit[0]);
+  if(kit.length)L.push("👕 "+kit[0]);
+  if(alt&&alt.start!==b.start&&b.score-alt.score>1.5)L.push("\nℹ️ Meilleur créneau de la journée : "+fmtH(alt.start)+" ("+(alt.rain<0.1?"sans pluie":nf(alt.rain,1)+" mm")+").");
   L.push("");
-  L.push("Prévision Météo-France via La météo du cyclo : https://www.lameteoducyclo.fr/analyse.html");
-  shareText=L.join("\n");
+  L.push("Prévision Météo-France, analyse La météo du cyclo : https://www.lameteoducyclo.fr/analyse.html");
+  shareText=L.filter((x,i,a)=>!(x===""&&a[i-1]==="")).join("\n");
   $("shareWa").href="https://wa.me/?text="+encodeURIComponent(shareText);
   $("shareNative").hidden=!navigator.share;
   $("shareMsg").textContent="";
@@ -551,7 +583,11 @@ $("form").addEventListener("submit",async e=>{
     const cands=[];for(let s=Math.ceil(e0/30)*30;s<=e1;s+=30)cands.push(evaluate(route,T,W,s,sun));
     if(!cands.length)cands.push(evaluate(route,T,W,e0,sun));
     const best=cands.reduce((a,b)=>b.score<a.score?b:a);
-    render(route,T,W,model,best,cands,sun,date);
+    const fx=$("fixed").value;
+    if(fx){const f=tm(fx);if(f+dur>=24*60){status("Avec ce départ, la sortie finirait après minuit.",true);go.disabled=false;return}
+      const chosen=cands.find(c=>c.start===f)||evaluate(route,T,W,f,sun);
+      render(route,T,W,model,chosen,cands,sun,date,best);}
+    else render(route,T,W,model,best,cands,sun,date,null);
     status("Analyse prête. Les résultats sont plus bas.");
     $("results").scrollIntoView({behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth",block:"start"});
   }catch(err){status(err.message||"L'analyse a échoué. Réessayez.",true)}
