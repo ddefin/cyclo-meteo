@@ -149,6 +149,11 @@ details p{color:var(--muted);margin-top:8px;max-width:46rem}
 .stage canvas:active{cursor:grabbing}
 @media (max-width:720px){.stage{height:360px;min-height:0;border-radius:10px}}
 .stage .msg{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;color:var(--hero-muted);font-size:.95rem}
+.groups{display:flex;gap:6px;flex-wrap:wrap;margin:-12px 0 14px}
+.groups[hidden]{display:none}
+.groups button{font:600 .85rem var(--f-body);padding:7px 12px;border-radius:99px;border:1px solid rgba(255,255,255,.25);background:transparent;color:var(--hero-fg);cursor:pointer}
+.groups button[aria-pressed="true"]{background:var(--hero-fg);color:var(--hero);border-color:var(--hero-fg)}
+.groups button span{font-weight:400;opacity:.75;margin-left:6px}
 .wx[hidden]{display:none}
 .wx{position:absolute;left:12px;top:12px;display:flex;flex-wrap:wrap;gap:8px;max-width:calc(100% - 24px);pointer-events:none}
 .wx div{background:rgba(9,24,36,.72);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);border-radius:8px;padding:6px 10px;font-size:.74rem;color:#a9c0d3;line-height:1.25}
@@ -216,10 +221,11 @@ footer .in{padding-block:24px;display:flex;justify-content:space-between;gap:12p
 
 <section class="relief" id="relief" aria-labelledby="relief-titre"><div class="in">
   <div class="sh">
-    <div class="eyebrow">En direct · secteur de Serris</div>
-    <h2 id="relief-titre">Le vent du moment sur la boucle du dimanche</h2>
-    <p>Le relief entre la Marne et le Grand Morin, vu d'avion, avec la boucle de 92 km de l'exemple. Le tracé, les flèches, les nuages et la pluie suivent la météo actuelle relevée à Serris : les tronçons rouges sont face au vent.</p>
+    <div class="eyebrow" id="reliefEyebrow">Sortie du VCVE · secteur de Serris</div>
+    <h2 id="relief-titre">Le vent prévu sur la sortie du dimanche</h2>
+    <p id="reliefLead">La prochaine sortie du calendrier du Vélo Club Val d'Europe, sur le relief et la photo aérienne de l'IGN. Le tracé, les flèches, les nuages et la pluie suivent la prévision à l'heure du départ : les tronçons rouges sont face au vent.</p>
   </div>
+  <div class="groups" id="groups" role="group" aria-label="Groupe" hidden></div>
   <div class="stage" id="stage">
     <div class="msg" id="stageMsg">Chargement du relief…</div>
     <div class="wx" id="wx" aria-live="polite">
@@ -384,55 +390,115 @@ function brg(p,q){const a=rad(p[0]),b=rad(q[0]),dl=rad(q[1]-p[1]);return(Math.at
 </script>
 
 <script>
-/* Rendu 3D : météo actuelle à Serris (Open-Meteo), puis relief Three.js chargé à l'approche de la section */
+/* Rendu 3D : sortie VCVE de la semaine (js/sortie-vcve.json, mis à jour chaque jour par une tâche GitHub),
+   prévision Open-Meteo à l'heure du départ, relief Three.js chargé à l'approche de la section.
+   Sans sortie connue : la boucle de 92 km de l'exemple et la météo actuelle. */
 (function(){
-  const stage=document.getElementById("stage"),msg=document.getElementById("stageMsg"),$=id=>document.getElementById(id);
+  const stage=document.getElementById("stage"),$=id=>document.getElementById(id);
+  let msg=$("stageMsg");
   const card=["N","NE","E","SE","S","SO","O","NO"],dirTxt=d=>card[Math.round(d/45)%8];
   const sky=(c,r,code)=>code>=95?"Orage":r>=2?"Pluie":r>0?"Pluie faible":code>=71&&code<=77?"Neige":code===45||code===48?"Brouillard":c<20?"Dégagé":c<60?"Nuageux":c<90?"Très nuageux":"Couvert";
-  let view=null,wx=null;
-  const weather=(async()=>{
-    try{
-      const u=new URL("https://api.open-meteo.com/v1/forecast");
-      u.searchParams.set("latitude","48.8535");u.searchParams.set("longitude","2.7880");
-      u.searchParams.set("current","temperature_2m,apparent_temperature,precipitation,cloud_cover,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,is_day");
-      u.searchParams.set("models","meteofrance_seamless");u.searchParams.set("timezone","Europe/Paris");
-      const r=await fetch(u);if(!r.ok)throw 0;const c=(await r.json()).current;
-      if(c.wind_direction_10m==null)throw 0;
-      wx={from:c.wind_direction_10m,speed:c.wind_speed_10m,gust:c.wind_gusts_10m??c.wind_speed_10m,cloud:c.cloud_cover??0,rain:c.precipitation??0,day:c.is_day??1};
-      $("wxWind").innerHTML=`${dirTxt(wx.from)} ${Math.round(wx.speed)} km/h<svg class="compass" viewBox="0 0 16 16" style="transform:rotate(${wx.from+180}deg)" aria-hidden="true"><path d="M8 1l4 10-4-2-4 2z" fill="currentColor"/></svg>`;
-      $("wxGust").textContent=Math.round(wx.gust)+" km/h";
-      $("wxTemp").textContent=Math.round(c.temperature_2m)+" °C";
-      $("wxTemp").parentNode.title="Ressenti "+Math.round(c.apparent_temperature)+" °C";
-      $("wxSky").textContent=sky(wx.cloud,wx.rain,c.weather_code);
-      $("wxWhen").textContent="Relevé de "+c.time.slice(11,16).replace(":"," h ")+", modèle Météo-France";
-    }catch(e){
-      $("wx").hidden=true;
-      $("wxWhen").textContent="Météo en direct indisponible : vent d'exemple (sud-ouest).";
+  const fmtH=t=>t.slice(11,16).replace(/^0/,"").replace(":00"," h").replace(":"," h ");
+  const jour=d=>d.toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long",timeZone:"Europe/Paris"});
+  let view=null,wx=null,sortie=null,group=null;
+
+  const sortieP=fetch("js/sortie-vcve.json",{cache:"no-cache"}).then(r=>r.ok?r.json():null).then(s=>{
+    if(!s||!s.groupes||new Date(s.depart).getTime()+4*3600e3<Date.now())return null;return s;
+  }).catch(()=>null);
+
+  async function meteo(lat,lon,depart){
+    const u=new URL("https://api.open-meteo.com/v1/forecast");
+    u.searchParams.set("latitude",lat.toFixed(4));u.searchParams.set("longitude",lon.toFixed(4));u.searchParams.set("timezone","Europe/Paris");
+    const vars="temperature_2m,apparent_temperature,precipitation,cloud_cover,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,is_day";
+    const ahead=depart?(depart-Date.now())/864e5:0;
+    if(depart&&ahead>0.04&&ahead<15){
+      u.searchParams.set("hourly",vars);
+      const d=new Date(depart).toLocaleDateString("sv-SE",{timeZone:"Europe/Paris"});
+      u.searchParams.set("start_date",d);u.searchParams.set("end_date",d);
+      if(ahead<=3.5)u.searchParams.set("models","meteofrance_seamless");
+      const r=await fetch(u);if(!r.ok)throw 0;const h=(await r.json()).hourly;
+      const hh=+new Intl.DateTimeFormat("en-GB",{hour:"numeric",hourCycle:"h23",timeZone:"Europe/Paris"}).format(new Date(depart));
+      const k=Object.fromEntries(Object.keys(h).map(n=>[n,h[n][hh]]));
+      if(k.wind_direction_10m==null)throw 0;
+      return {...k,quand:"Prévision pour "+jour(new Date(depart))+" à "+fmtH(h.time[hh])+(ahead<=3.5?", modèle Météo-France":"")};
     }
-    if(view&&wx)view.setWeather(wx);
-  })();
+    u.searchParams.set("current",vars);u.searchParams.set("models","meteofrance_seamless");
+    const r=await fetch(u);if(!r.ok)throw 0;const c=(await r.json()).current;
+    if(c.wind_direction_10m==null)throw 0;
+    return {...c,quand:"Relevé de "+fmtH(c.time)+", modèle Météo-France"};
+  }
+  function showWx(c){
+    wx={from:c.wind_direction_10m,speed:c.wind_speed_10m,gust:c.wind_gusts_10m??c.wind_speed_10m,cloud:c.cloud_cover??0,rain:c.precipitation??0,day:c.is_day??1};
+    $("wxWind").innerHTML=`${dirTxt(wx.from)} ${Math.round(wx.speed)} km/h<svg class="compass" viewBox="0 0 16 16" style="transform:rotate(${wx.from+180}deg)" aria-hidden="true"><path d="M8 1l4 10-4-2-4 2z" fill="currentColor"/></svg>`;
+    $("wxGust").textContent=Math.round(wx.gust)+" km/h";
+    $("wxTemp").textContent=Math.round(c.temperature_2m)+" °C";
+    $("wxTemp").parentNode.title="Ressenti "+Math.round(c.apparent_temperature)+" °C";
+    $("wxSky").textContent=sky(wx.cloud,wx.rain,c.weather_code);
+    $("wxWhen").textContent=c.quand;
+    if(view)view.setWeather(wx);
+  }
+  const weather=sortieP.then(async s=>{
+    sortie=s;
+    if(s){
+      const g0=s.groupes.G1||Object.values(s.groupes)[0];
+      const dep=new Date(s.depart);
+      $("reliefEyebrow").textContent="Sortie du VCVE · "+jour(dep)+" à "+fmtH(s.depart.slice(0,16).replace("T"," "));
+      $("relief-titre").textContent=s.titre.replace(/\s*\.\s*RDV.*$/i,"");
+      $("reliefLead").innerHTML="La prochaine sortie du calendrier du Vélo Club Val d'Europe, sur le relief et la photo aérienne de l'IGN. Le tracé, les flèches, les nuages et la pluie suivent la prévision à l'heure du départ : les tronçons rouges sont face au vent."+(s.url?` <a href="${encodeURI(s.url)}" style="color:var(--hero-accent)">Voir le rendez-vous sur vcve.fr</a>`:"");
+      try{showWx(await meteo(g0.pts[0][0],g0.pts[0][1],dep.getTime()))}catch(e){try{showWx(await meteo(48.8535,2.788))}catch(e2){noWx()}}
+    }else{
+      $("reliefEyebrow").textContent="En direct · secteur de Serris";
+      $("relief-titre").textContent="Le vent du moment sur la boucle du dimanche";
+      $("reliefLead").textContent="Le relief entre la Marne et le Grand Morin, vu d'avion, avec la boucle de 92 km de l'exemple. Le tracé, les flèches, les nuages et la pluie suivent la météo actuelle relevée à Serris : les tronçons rouges sont face au vent.";
+      try{showWx(await meteo(48.8535,2.788))}catch(e){noWx()}
+    }
+  });
+  function noWx(){$("wx").hidden=true;$("wxWhen").textContent="Météo indisponible : vent d'exemple (sud-ouest).";}
+
   function hasGL(){try{const c=document.createElement("canvas");return !!(window.WebGLRenderingContext&&(c.getContext("webgl2")||c.getContext("webgl")))}catch(e){return false}}
   if(!hasGL()){
     stage.classList.add("fallback");
-    msg.textContent="Votre navigateur n'affiche pas la 3D. Voici la météo actuelle à Serris ; l'analyse de sortie fonctionne normalement.";
+    msg.textContent="Votre navigateur n'affiche pas la 3D. Voici la météo prévue ; l'analyse de sortie fonctionne normalement.";
     $("stageHint").hidden=true;return;
   }
   const css=getComputedStyle(document.documentElement),v=n=>css.getPropertyValue(n).trim();
   const light=matchMedia("(max-width:720px)").matches||(navigator.hardwareConcurrency||8)<=4||navigator.connection?.saveData;
+  let mod=null;
+  async function show(g){
+    group=g;
+    const route=sortie?sortie.groupes[g].pts:P;
+    document.querySelectorAll("#groups button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.g===g)));
+    if(view){view.destroy();view=null}
+    if(!msg){msg=document.createElement("div");msg.className="msg";stage.prepend(msg)}
+    msg.textContent="Chargement du relief…";
+    mod=mod||await import("./js/relief3d.js?v=a6009e4fa5");
+    const vw=await mod.start(stage,{route,light,startLabel:sortie?"Départ":"Serris",manifest:"js/relief/tuiles.json?v=c153e75c1a",colors:{head:v("--head"),tail:v("--tail"),cross:v("--cross")}});
+    if(group!==g){vw.destroy();return}
+    view=vw;msg.remove();msg=null;
+    if(wx)view.setWeather(wx);
+  }
   let started=false;
   const go=async()=>{
     if(started)return;started=true;
     try{
-      const m=await import("./js/relief3d.js?v=fa6d30926a");
-      view=await m.start(stage,{route:P,light,models:{desktop:"js/relief-bureau.glb?v=14bbbd352a",mobile:"js/relief-mobile.glb?v=05e65ac4ab"},colors:{head:v("--head"),tail:v("--tail"),cross:v("--cross")}});
-      msg.remove();
-      await weather; if(wx)view.setWeather(wx);
-    }catch(e){
-      console.error(e);stage.classList.add("fallback");
-      msg.textContent="Le relief 3D n'a pas pu se charger. La météo actuelle reste affichée ci-dessus.";
-      $("stageHint").hidden=true;
-    }
+      await sortieP;
+      if(sortie){
+        const gs=Object.keys(sortie.groupes),box=$("groups");
+        if(gs.length>1){
+          box.innerHTML=gs.map(g=>`<button type="button" data-g="${g}" aria-pressed="false">${g}<span>${Math.round(sortie.groupes[g].km)} km · ${sortie.groupes[g].dplus} m D+</span></button>`).join("");
+          box.hidden=false;box.addEventListener("click",e=>{const b=e.target.closest("button");if(b&&b.dataset.g!==group)show(b.dataset.g).catch(fail)});
+        }
+        await show(gs.includes("G1")?"G1":gs[0]);
+      }else await show(null);
+      await weather; if(wx&&view)view.setWeather(wx);
+    }catch(e){fail(e)}
   };
+  function fail(e){
+    console.error(e);stage.classList.add("fallback");
+    if(!msg){msg=document.createElement("div");msg.className="msg";stage.prepend(msg)}
+    msg.textContent="Le relief 3D n'a pas pu se charger. La météo prévue reste affichée ci-dessus.";
+    $("stageHint").hidden=true;
+  }
   if("IntersectionObserver" in window){
     const io=new IntersectionObserver(es=>{if(es.some(e=>e.isIntersecting)){io.disconnect();go()}},{rootMargin:"300px"});
     io.observe(stage);

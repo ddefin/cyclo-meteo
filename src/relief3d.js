@@ -1,7 +1,8 @@
-// Rendu 3D de la page d'accueil : relief modélisé dans Blender (blender/relief.py) à partir du
-// RGE ALTI et de la photo aérienne de l'IGN, éclairage cuit dans la texture, exporté en glTF.
-// Ici : ciel et brume, boucle du dimanche colorée selon le vent réel, nuages, pluie et flèches de
-// vent animés d'après Open-Meteo. Construit avec `npm run build` vers js/relief3d.js.
+// Rendu 3D de la page d'accueil : relief du secteur VCVE modélisé dans Blender en tuiles
+// (tools/relief/tuiles.py + blender/relief.py) à partir du RGE ALTI et de la photo aérienne IGN,
+// éclairage cuit dans la texture, exporté en glTF. Ici : on charge les tuiles sous le parcours de la
+// sortie, ciel et brume, tracé coloré selon le vent prévu, nuages, pluie et flèches de vent animés.
+// Construit avec `npm run build` vers js/relief3d.js.
 import {
   WebGLRenderer, Scene, PerspectiveCamera, Color, Fog, Mesh, MeshBasicMaterial, ShaderMaterial,
   CatmullRomCurve3, TubeGeometry, Vector3, SphereGeometry, Group, Shape, ShapeGeometry, BufferAttribute,
@@ -10,17 +11,16 @@ import {
 } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
-import DEM from "./relief-serris.json";
 
 const KM_LAT = 111.2;
-const EXAG = 7;           // exagération verticale : la même que dans blender/relief.py
 const rad = d => d * Math.PI / 180;
 
-function decodeDem() {
-  const bin = atob(DEM.b64), n = bin.length / 2, z = new Float32Array(n);
-  for (let i = 0; i < n; i++) z[i] = DEM.min + (bin.charCodeAt(2 * i) | bin.charCodeAt(2 * i + 1) << 8) * DEM.scale;
-  return z;
-}
+// villes repères, affichées quand elles sont près du parcours
+const VILLES = [["Serris", 2.788, 48.8535], ["Coulommiers", 3.0833, 48.8156], ["Crécy-la-Chapelle", 2.917, 48.858], ["Meaux", 2.878, 48.960],
+  ["Lagny-sur-Marne", 2.708, 48.873], ["Tournan-en-Brie", 2.758, 48.740], ["Fontenay-Trésigny", 2.870, 48.705], ["Rozay-en-Brie", 2.960, 48.682],
+  ["La Ferté-sous-Jouarre", 3.127, 48.949], ["Lizy-sur-Ourcq", 3.024, 49.024], ["Dammartin-en-Goële", 2.678, 49.054], ["Claye-Souilly", 2.687, 48.945],
+  ["Ozoir-la-Ferrière", 2.672, 48.763], ["Faremoutiers", 2.997, 48.799], ["May-en-Multien", 3.030, 49.067], ["Acy-en-Multien", 2.958, 49.104],
+  ["Chaumes-en-Brie", 2.842, 48.667], ["Jouarre", 3.130, 48.927], ["Esbly", 2.812, 48.905], ["Mormant", 2.890, 48.609], ["Blandy", 2.781, 48.567]];
 
 // texture douce d'un flocon de nuage, dessinée une fois
 function puffTexture() {
@@ -38,28 +38,42 @@ function puffTexture() {
 export async function start(host, opts) {
   const light = !!opts.light;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const route = opts.route;
-  const latC = (DEM.la0 + DEM.la1) / 2, kx = Math.cos(rad(latC)) * KM_LAT;
-  const W = (DEM.lo1 - DEM.lo0) * kx, D = (DEM.la1 - DEM.la0) * KM_LAT;
-  const z = decodeDem(), zMin = DEM.min;
-  const toX = lon => (lon - DEM.lo0) * kx - W / 2;
-  const toZ = lat => (DEM.la1 - lat) * KM_LAT - D / 2;   // nord vers -z
-  const hy = m => (m - zMin) * EXAG / 1000;
+  const route = opts.route;                      // [[lat, lon], …]
+  const base = opts.manifest.replace(/[^/]*$/, "");
+  const M = await (await fetch(opts.manifest)).json();
+  const A = M.alti[light ? "mobile" : "bureau"], EXAG = M.exag;
+  const kx = Math.cos(rad(M.latc)) * KM_LAT;
+  const z16 = new Uint16Array(await (await fetch(base + A.fichier)).arrayBuffer());
+
+  // tuiles à charger : celles sous le parcours, avec 6 km de marge
+  const lats = route.map(p => p[0]), lons = route.map(p => p[1]);
+  const rb = { la0: Math.min(...lats), la1: Math.max(...lats), lo0: Math.min(...lons), lo1: Math.max(...lons) };
+  const mLa = 0.054, mLo = 0.08;
+  const tiles = M.tuiles.filter(t => t.lo1 > rb.lo0 - mLo && t.lo0 < rb.lo1 + mLo && t.la1 > rb.la0 - mLa && t.la0 < rb.la1 + mLa);
+  if (!tiles.length) throw new Error("parcours hors du secteur en relief");
+  const ext = { lo0: Math.min(...tiles.map(t => t.lo0)), lo1: Math.max(...tiles.map(t => t.lo1)), la0: Math.min(...tiles.map(t => t.la0)), la1: Math.max(...tiles.map(t => t.la1)) };
+  const gx = lon => (lon - M.lonc) * kx, gz = lat => (M.latc - lat) * KM_LAT;      // coordonnées communes (nord vers -z)
+  const cx = (gx(ext.lo0) + gx(ext.lo1)) / 2, cz = (gz(ext.la0) + gz(ext.la1)) / 2;
+  const W = gx(ext.lo1) - gx(ext.lo0), D = gz(ext.la0) - gz(ext.la1);
+  const toX = lon => gx(lon) - cx, toZ = lat => gz(lat) - cz;                     // coordonnées locales, centrées sur les tuiles
+  const hy = m => (m - M.min) * EXAG / 1000;
 
   function elevAt(lon, lat) {
-    const fx = MathUtils.clamp((lon - DEM.lo0) / (DEM.lo1 - DEM.lo0) * (DEM.nx - 1), 0, DEM.nx - 1.001);
-    const fy = MathUtils.clamp((DEM.la1 - lat) / (DEM.la1 - DEM.la0) * (DEM.ny - 1), 0, DEM.ny - 1.001);
-    const i = fx | 0, j = fy | 0, u = fx - i, v = fy - j, n = DEM.nx;
-    const a = z[j * n + i], b = z[j * n + i + 1], c = z[(j + 1) * n + i], d = z[(j + 1) * n + i + 1];
-    return (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v;
+    const fx = MathUtils.clamp((lon - A.lo0) / A.dx, 0, A.nx - 1.001);
+    const fy = MathUtils.clamp((A.la1 - lat) / A.dy, 0, A.ny - 1.001);
+    const i = fx | 0, j = fy | 0, u = fx - i, v = fy - j, n = A.nx;
+    const a = z16[j * n + i], b = z16[j * n + i + 1], c = z16[(j + 1) * n + i], d = z16[(j + 1) * n + i + 1];
+    return M.min + ((a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v) * M.scale;
   }
-  const elevXZ = (x, zz) => elevAt((x + W / 2) / kx + DEM.lo0, DEM.la1 - (zz + D / 2) / KM_LAT);
+  const elevXZ = (x, zz) => elevAt((x + cx) / kx + M.lonc, M.latc - (zz + cz) / KM_LAT);
 
   // --- relief Blender ---
   const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
-  const gltf = await loader.loadAsync(light ? opts.models.mobile : opts.models.desktop);
+  const gltfs = await Promise.all(tiles.map(t => loader.loadAsync(base + t[light ? "mobile" : "bureau"])));
+  const world = new Group(); world.position.set(-cx, 0, -cz);
   const groundMats = [];
-  gltf.scene.traverse(o => {
+  gltfs.forEach(gltf => world.add(gltf.scene));
+  world.traverse(o => {
     if (!o.isMesh) return;
     const old = o.material, map = old.emissiveMap || old.map;
     if (map) map.anisotropy = 4;
@@ -77,12 +91,12 @@ export async function start(host, opts) {
   renderer.domElement.setAttribute("aria-hidden", "true");
 
   const scene = new Scene();
-  scene.add(gltf.scene);
-  const camera = new PerspectiveCamera(40, 1, 0.1, 400);
+  scene.add(world);
+  const camera = new PerspectiveCamera(40, 1, 0.1, 500);
 
   // ciel en dégradé, la brume reprend la couleur de l'horizon
   const skyU = { top: { value: new Color() }, horizon: { value: new Color() }, bottom: { value: new Color() } };
-  const sky = new Mesh(new SphereGeometry(150, 32, 16), new ShaderMaterial({
+  const sky = new Mesh(new SphereGeometry(190, 32, 16), new ShaderMaterial({
     side: BackSide, depthWrite: false, fog: false, uniforms: skyU,
     vertexShader: "varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }",
     fragmentShader: `uniform vec3 top, horizon, bottom; varying vec3 vP;
@@ -90,7 +104,9 @@ export async function start(host, opts) {
       gl_FragColor = vec4(c, 1.); }`
   }));
   scene.add(sky);
-  scene.fog = new Fog(0xffffff, 34, 90);
+  scene.fog = new Fog(0xffffff, 40, 110);
+  let fogK = 1, fogBase = 30;
+  const applyFog = () => { scene.fog.near = fogBase * 1.05 * fogK; scene.fog.far = fogBase * 3.2 * fogK; };
 
   // --- tracé ---
   const pts = [];
@@ -98,10 +114,11 @@ export async function start(host, opts) {
     const v = new Vector3(toX(p[1]), hy(elevAt(p[1], p[0])) + 0.07, toZ(p[0]));
     if (!pts.length || v.distanceTo(pts[pts.length - 1]) > 0.05) pts.push(v);
   }
-  if (pts.length > 2 && pts[0].distanceTo(pts[pts.length - 1]) < 0.3) pts.pop();
-  const curve = new CatmullRomCurve3(pts, true, "centripetal");
+  const loop = pts.length > 2 && pts[0].distanceTo(pts[pts.length - 1]) < 0.4;
+  if (loop) pts.pop();
+  const curve = new CatmullRomCurve3(pts, loop, "centripetal");
   const tubSeg = light ? 500 : 1100, radSeg = light ? 5 : 8;
-  const tube = new TubeGeometry(curve, tubSeg, light ? 0.075 : 0.06, radSeg, true);
+  const tube = new TubeGeometry(curve, tubSeg, light ? 0.11 : 0.085, radSeg, loop);
   const tcol = new Float32Array(tube.attributes.position.count * 3).fill(1);
   tube.setAttribute("color", new BufferAttribute(tcol, 3));
   scene.add(new Mesh(tube, new MeshBasicMaterial({ vertexColors: true, fog: false })));
@@ -134,18 +151,21 @@ export async function start(host, opts) {
     g.fillStyle = "rgba(11,31,46,.78)"; g.beginPath(); g.roundRect(0, 0, w, cv.height, 14); g.fill();
     g.fillStyle = "#eef4f9"; g.textBaseline = "middle"; g.fillText(text, 18, cv.height / 2 + 2);
     const tex = new CanvasTexture(cv); tex.colorSpace = SRGBColorSpace;
-    const sp = new Sprite(new SpriteMaterial({ map: tex, depthTest: false, transparent: true, fog: false, toneMapped: false }));
-    const s = (big ? 1.1 : 0.9) * (light ? 1.5 : 1); sp.scale.set(s * w / cv.height, s, 1);
+    const sp = new Sprite(new SpriteMaterial({ map: tex, depthTest: false, transparent: true, fog: false, toneMapped: false, sizeAttenuation: false }));
+    const s = (big ? 0.05 : 0.042) * (light ? 1.25 : 1); sp.scale.set(s * w / cv.height, s, 1);
     const x = toX(lon), zz = toZ(lat), y = hy(elevAt(lon, lat));
     sp.position.set(x, y + 1.5, zz); sp.renderOrder = 10;
     const pin = new Mesh(new CylinderGeometry(0.02, 0.02, 1.2, 6), new MeshBasicMaterial({ color: 0xeef4f9, transparent: true, opacity: 0.7, fog: false }));
     pin.position.set(x, y + 0.65, zz);
     scene.add(sp, pin);
   }
-  label("Serris", 2.788, 48.8535, true);
-  label("Coulommiers", 3.0833, 48.8156);
-  label("Crécy-la-Chapelle", 2.917, 48.858);
-  if (!light) label("Tigeaux", 2.905, 48.828);
+  // départ, puis les villes les plus proches du tracé (à moins de 2,5 km), en évitant les doublons
+  label(opts.startLabel || "Départ", route[0][1], route[0][0], true);
+  const near = VILLES.map(([n, lo, la]) => {
+    let d = 1e9; for (let i = 0; i < route.length; i += 3) d = Math.min(d, Math.hypot((route[i][1] - lo) * kx, (route[i][0] - la) * KM_LAT));
+    return { n, lo, la, d, d0: Math.hypot((route[0][1] - lo) * kx, (route[0][0] - la) * KM_LAT) };
+  }).filter(v => v.d < 2.5 && v.d0 > 4).sort((a, b) => a.d - b.d).slice(0, light ? 3 : 5);
+  near.forEach(v => label(v.n, v.lo, v.la));
 
   // --- flèches de vent, fines et translucides ---
   const sh = new Shape();
@@ -199,7 +219,7 @@ export async function start(host, opts) {
     const top = night ? new Color(0x05101c) : new Color(0x3d78c2).lerp(new Color(0x7d8a98), grey);
     const hor = night ? new Color(0x1c2c40) : new Color(0xcfe2f2).lerp(new Color(0xb4bcc4), grey);
     skyU.top.value.copy(top); skyU.horizon.value.copy(hor); skyU.bottom.value.copy(hor.clone().multiplyScalar(0.55));
-    scene.fog.color.copy(hor); scene.fog.near = 30 - grey * 8; scene.fog.far = 90 - grey * 30;
+    scene.fog.color.copy(hor); fogK = 1 - grey * 0.3; applyFog();
     // sol : la texture porte la lumière du jour, on l'assombrit la nuit ou sous la pluie
     const tint = night ? new Color(0.30, 0.36, 0.52) : new Color(1, 1, 1).lerp(new Color(0.78, 0.80, 0.84), grey);
     groundMats.forEach(m => m.color.copy(m.userData.base).multiply(tint));
@@ -213,7 +233,9 @@ export async function start(host, opts) {
 
   // --- caméra et interaction ---
   let az = rad(-18), el = rad(34), dist = 30, fit = 30, dragging = false, lastX = 0, lastY = 0, idle = 0;
-  const target = new Vector3(0, 0.3, 0);
+  const rx0 = toX(rb.lo0), rx1 = toX(rb.lo1), rz0 = toZ(rb.la1), rz1 = toZ(rb.la0);
+  const target = new Vector3((rx0 + rx1) / 2, 0.3, (rz0 + rz1) / 2);
+  const RW = (rx1 - rx0) + 4, RD = (rz1 - rz0) + 4;             // emprise du parcours, avec 2 km de marge
   const cv = renderer.domElement;
   cv.style.touchAction = "pan-y";
   cv.addEventListener("pointerdown", e => { dragging = true; lastX = e.clientX; lastY = e.clientY; cv.setPointerCapture(e.pointerId); });
@@ -236,15 +258,15 @@ export async function start(host, opts) {
     camera.aspect = w / h;
     camera.fov = w / h < 1 ? 55 : 40;
     camera.updateProjectionMatrix();
-    const th = Math.tan(rad(camera.fov / 2)) * camera.aspect;
-    fit = MathUtils.clamp((camera.aspect < 1 ? W * 0.5 * 1.12 : Math.hypot(W, D) * 0.5 * 0.92) / th, 14, 50);
-    dist = fit;
+    const tv = Math.tan(rad(camera.fov / 2)), th = tv * camera.aspect, diag = Math.hypot(RW, RD) * 0.5;
+    fit = MathUtils.clamp(Math.max(diag * 0.95 / th, diag * 0.72 / tv), 12, 70);
+    dist = fit; fogBase = fit; applyFog();
     el = camera.aspect < 1 ? rad(56) : rad(34);
   }
-  new ResizeObserver(resize).observe(host); resize();
+  const ro = new ResizeObserver(resize); ro.observe(host); resize();
 
   // --- animation ---
-  let visible = true, last = performance.now(), t = 0, raf = 0;
+  let visible = true, last = performance.now(), t = 0, raf = 0, dead = false;
   function frame(now) {
     raf = 0;
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
@@ -304,12 +326,18 @@ export async function start(host, opts) {
     }
 
     renderer.render(scene, camera);
-    if (visible && !document.hidden) raf = requestAnimationFrame(frame);
+    if (visible && !document.hidden && !dead) raf = requestAnimationFrame(frame);
   }
-  const kick = () => { if (!raf && visible && !document.hidden) { last = performance.now(); raf = requestAnimationFrame(frame); } };
-  new IntersectionObserver(es => { visible = es[0].isIntersecting; kick(); }).observe(host);
+  const kick = () => { if (!raf && visible && !document.hidden && !dead) { last = performance.now(); raf = requestAnimationFrame(frame); } };
+  const io = new IntersectionObserver(es => { visible = es[0].isIntersecting; kick(); }); io.observe(host);
   document.addEventListener("visibilitychange", kick);
   kick();
 
-  return { setWeather };
+  function destroy() {
+    dead = true; if (raf) cancelAnimationFrame(raf);
+    io.disconnect(); ro.disconnect(); document.removeEventListener("visibilitychange", kick);
+    scene.traverse(o => { if (o.geometry) o.geometry.dispose(); const m = o.material; if (m) [].concat(m).forEach(x => { if (x.map) x.map.dispose(); x.dispose(); }); });
+    renderer.dispose(); renderer.domElement.remove();
+  }
+  return { setWeather, destroy };
 }
