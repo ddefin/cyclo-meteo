@@ -43,6 +43,7 @@ jobs:
             README.md
             .nojekyll
             src/**
+            blender/**
             package.json
             package-lock.json
             node_modules/**
