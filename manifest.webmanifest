@@ -1,0 +1,14 @@
+{
+  "name": "La météo du cyclo",
+  "short_name": "Météo cyclo",
+  "description": "La météo pensée pour les cyclotouristes : meilleur créneau, vent sur le parcours, analyse GPX.",
+  "lang": "fr",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#0b0d0c",
+  "theme_color": "#0b0d0c",
+  "icons": [
+    { "src": "icone-velo.svg", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "icone-velo-180.png", "sizes": "180x180", "type": "image/png" }
+  ]
+}

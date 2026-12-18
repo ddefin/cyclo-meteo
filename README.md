@@ -4,6 +4,18 @@ Page d'accueil du site météo pour cyclotouristes : pluie heure par heure (Mét
 
 Site statique : `index.html` et `analyse.html`, servis tels quels.
 
+## Pages et design
+
+- `css/site.css` : feuille commune (couleurs, typographies, en-tête, pied de page, boutons, formulaires). Thème clair ou sombre selon le système, avec un bouton pour choisir (mémorisé). Le héros et la section 3D restent toujours sombres (classe `.dark`).
+- `js/site.js` : thème, menu mobile, apparitions au défilement.
+- Accueil (`index.html`) :
+  1. héros avec un « compteur de vélo » (météo actuelle et verdict) et le vent réel animé en fond ; recherche de commune (géocodage IGN `data.geopf.fr`, puis Open-Meteo hors de France) ou position du navigateur, mémorisée ;
+  2. « Quand rouler » : chaque heure des 36 prochaines est notée pour le vélo (pluie, vent, rafales, froid, chaleur, nuit), le site cherche le meilleur créneau pour la durée choisie, plus 7 jours et la tenue ;
+  3. la sortie du club en 3D (inchangée côté fonctionnement) ;
+  4. l'exemple d'analyse GPX, l'espace Entre cyclos, PBP 2027 et la FAQ.
+- Analyse (`analyse.html`) : GPX déposé n'importe où dans la page, réglages mémorisés, verdict, frise, carte (fond assombri en thème sombre), tronçons, profil coloré selon le vent et lié à la carte au survol, tenue, partage WhatsApp. `analyse.html#demo` lance directement l'exemple.
+- `npm run build` (ou seulement `node tools/version.mjs`) met aussi à jour l'empreinte `?v=` de `css/site.css` et `js/site.js` dans les deux pages : à relancer après chaque modification de ces fichiers.
+
 ## Relief 3D de l'accueil : la sortie VCVE de la semaine
 
 La section 3D de l'accueil montre la prochaine sortie du calendrier du Vélo Club Val d'Europe : son parcours (G1, G2, G3) sur le relief et la photo aérienne de l'IGN, coloré selon le vent prévu à l'heure du départ (Open-Meteo, appelé depuis le navigateur), avec nuages, pluie et flèches de vent animés.
