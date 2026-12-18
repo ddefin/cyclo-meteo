@@ -21,7 +21,7 @@
 <link rel="preconnect" href="https://api.open-meteo.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;800;900&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
-<link rel="stylesheet" href="css/site.css?v=919050c55b">
+<link rel="stylesheet" href="css/site.css?v=2b2c48a945">
 <style>
 .top{position:relative;overflow:hidden;background:radial-gradient(100% 120% at 100% 0%,#1a2213 0%,transparent 55%),var(--bg)}
 .top .wrap{padding-block:48px 120px;display:grid;gap:14px}
@@ -121,6 +121,10 @@ td.num{font-family:var(--f-mono);font-variant-numeric:tabular-nums;white-space:n
 :root[data-theme="dark"] #map .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.85) contrast(.9) saturate(.6)}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) #map .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.85) contrast(.9) saturate(.6)}}
 .leaflet-container{font-family:var(--f-body)}
+.vvigi{display:grid;gap:6px;margin-top:14px;padding-top:12px;border-top:1px dashed var(--line-strong)}
+.vvigi .vg-h{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.vvigi small{color:var(--muted);font-size:.8rem}
+.vvigi .vg-dep{font-weight:600;font-size:.9rem;margin-top:4px}
 .leaflet-tooltip{font:600 .78rem/1.2 var(--f-mono)}
 #windSum{margin-top:12px;font-size:1rem}
 .profbox{position:relative}
@@ -215,6 +219,7 @@ ul.kit li::before{content:"✓";width:26px;height:26px;border-radius:50%;backgro
       <div class="big" id="vTime"></div>
       <p id="vText"></p>
       <div class="stats" id="routeStats"></div>
+      <div class="vvigi" id="vVigi" aria-live="polite" hidden></div>
       <div class="share">
         <a class="btn wa" id="shareWa" href="#" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6a2.7 2.7 0 0 0 1.8-1.2 2.2 2.2 0 0 0 .2-1.2c-.1-.2-.3-.2-.5-.3z"/></svg>Partager sur WhatsApp</a>
         <button class="btn ghost" type="button" id="shareCopy">Copier le message</button>
@@ -271,7 +276,7 @@ ul.kit li::before{content:"✓";width:26px;height:26px;border-radius:50%;backgro
   <div class="sec-h"><h2>Tenue conseillée</h2><small id="kitLab"></small></div>
   <div class="two">
     <div class="panel"><ul class="kit" id="kit"></ul></div>
-    <div class="panel note">Avant de partir, vérifiez les vigilances officielles sur <a href="https://vigilance.meteofrance.fr/" target="_blank" rel="noopener">vigilance.meteofrance.fr</a> pour les départements traversés.<br><br>Prévision&nbsp;: <span id="srcModel"></span> via <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>, consultée à <span id="srcTime"></span>. Les calculs de vent, d'horaires et de tenue sont des estimations. Votre fichier GPX reste dans votre navigateur.</div>
+    <div class="panel note">La vigilance des départements traversés (en haut, avec le verdict) vient des bulletins officiels de Météo-France, relayés par MeteoAlarm. Cartes complètes sur <a href="https://vigilance.meteofrance.fr/" target="_blank" rel="noopener">vigilance.meteofrance.fr</a>. Le bouton « Radar pluie » de la carte montre la dernière image radar (<a href="https://www.rainviewer.com/" target="_blank" rel="noopener">RainViewer</a>).<br><br>Prévision&nbsp;: <span id="srcModel"></span> via <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>, consultée à <span id="srcTime"></span>. Les calculs de vent, d'horaires et de tenue sont des estimations. Votre fichier GPX reste dans votre navigateur.</div>
   </div>
 </section>
 
@@ -282,7 +287,7 @@ ul.kit li::before{content:"✓";width:26px;height:26px;border-radius:50%;backgro
   <div class="wrap">
     <div><div class="big">Bonne <span>route.</span></div><p>La météo du cyclo · fait par et pour les cyclotouristes, depuis Serris.</p></div>
     <div><h3>OUTILS</h3><ul><li><a href="./#express">Quand rouler</a></li><li><a href="analyse.html">Analyser un GPX</a></li><li><a href="./#relief">Sortie du club en 3D</a></li><li><a href="https://pbp2027.lameteoducyclo.fr/">Paris-Brest-Paris 2027</a></li></ul></div>
-    <div><h3>DONNÉES</h3><ul><li><a href="https://open-meteo.com/" target="_blank" rel="noopener">Météo-France via Open-Meteo</a></li><li><a href="https://vigilance.meteofrance.fr/" target="_blank" rel="noopener">Vigilance Météo-France</a></li><li><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">Fond de carte © OpenStreetMap</a></li></ul></div>
+    <div><h3>DONNÉES</h3><ul><li><a href="https://open-meteo.com/" target="_blank" rel="noopener">Météo-France via Open-Meteo</a></li><li><a href="https://vigilance.meteofrance.fr/" target="_blank" rel="noopener">Vigilance Météo-France</a></li><li><a href="https://www.rainviewer.com/" target="_blank" rel="noopener">Radar RainViewer</a></li><li><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">Fond de carte © OpenStreetMap</a></li></ul></div>
   </div>
 </footer>
 
@@ -290,6 +295,7 @@ ul.kit li::before{content:"✓";width:26px;height:26px;border-radius:50%;backgro
 
 <script src="js/site.js?v=34d8f3c93e" defer></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="js/vigilance.js?v=960c447ba6"></script>
 <script>
 "use strict";
 const DEMO=[[48.85352,2.78805,0.0,121],[48.85358,2.79799,0.93,130],[48.8599,2.80592,1.86,127],[48.85957,2.81376,2.78,128],[48.86691,2.817,3.71,105],[48.87414,2.82308,4.63,85],[48.88154,2.82851,5.57,63],[48.88673,2.82839,6.49,51],[48.89287,2.82639,7.42,45],[48.89758,2.83308,8.35,56],[48.89742,2.84457,9.27,78],[48.90007,2.85552,10.2,101],[48.898,2.86484,11.12,123],[48.89833,2.87499,12.05,126],[48.89773,2.88708,12.98,131],[48.89878,2.89939,13.91,106],[48.89416,2.9076,14.83,117],[48.89303,2.91943,15.76,141],[48.8904,2.93138,16.69,152],[48.89197,2.94254,17.61,159],[48.88907,2.95425,18.54,159],[48.88764,2.96472,19.47,158],[48.89061,2.97638,20.39,160],[48.88847,2.98803,21.32,159],[48.88493,2.9993,22.25,157],[48.87912,3.0019,23.17,157],[48.8719,2.99839,24.1,154],[48.867,2.99708,25.02,151],[48.86151,3.00661,25.95,147],[48.85609,3.01608,26.88,144],[48.84836,3.01869,27.81,135],[48.84269,3.02407,28.73,137],[48.84542,3.0332,29.66,142],[48.85202,3.04097,30.59,147],[48.85271,3.05133,31.51,143],[48.85074,3.06311,32.44,143],[48.85076,3.07547,33.37,131],[48.84525,3.08348,34.29,129],[48.84132,3.0944,35.22,129],[48.83433,3.0968,36.15,96],[48.82753,3.09806,37.08,131],[48.82043,3.09982,38.0,129],[48.8147,3.10864,38.93,80],[48.80897,3.10932,39.86,71],[48.80892,3.0974,40.78,78],[48.80497,3.09477,41.71,76],[48.79804,3.09531,42.64,112],[48.79045,3.09722,43.56,152],[48.78295,3.09672,44.49,148],[48.77499,3.09916,45.41,138],[48.7692,3.09289,46.34,133],[48.76394,3.08764,47.27,124],[48.76054,3.07652,48.19,120],[48.75973,3.06523,49.13,115],[48.7589,3.05285,50.05,114],[48.75738,3.04224,50.98,111],[48.75547,3.03127,51.9,107],[48.76153,3.02391,52.83,115],[48.76861,3.01725,53.76,115],[48.77609,3.01162,54.69,114],[48.78369,3.00655,55.61,123],[48.78424,2.9962,56.54,126],[48.78518,2.98667,57.46,128],[48.77764,2.98326,58.39,123],[48.77098,2.97558,59.32,122],[48.76591,2.96805,60.25,120],[48.77258,2.96189,61.17,119],[48.78054,2.95798,62.1,126],[48.78776,2.95233,63.03,127],[48.7943,2.94931,63.95,133],[48.80115,2.9453,64.88,137],[48.80406,2.93778,65.81,139],[48.80687,2.92926,66.74,126],[48.81382,2.9225,67.66,92],[48.81863,2.91236,68.58,60],[48.82308,2.90258,69.51,58],[48.82979,2.89946,70.44,67],[48.82692,2.8883,71.37,112],[48.82258,2.87778,72.3,134],[48.81882,2.86687,73.22,137],[48.81674,2.85468,74.15,134],[48.81529,2.84237,75.07,131],[48.81415,2.82991,76.0,132],[48.81807,2.81939,76.93,131],[48.81672,2.80855,77.85,126],[48.81653,2.79617,78.78,126],[48.81802,2.7856,79.71,130],[48.82238,2.77485,80.63,130],[48.8263,2.76471,81.56,145],[48.83096,2.75535,82.48,135],[48.83904,2.75302,83.42,129],[48.845,2.74562,84.34,123],[48.84927,2.73518,85.26,109],[48.85567,2.73983,86.19,119],[48.85818,2.75108,87.12,124],[48.8648,2.75713,88.05,120],[48.86516,2.765,88.98,123],[48.85989,2.77041,89.9,128],[48.85686,2.77979,90.83,129],[48.85354,2.7878,91.76,130]]; // [lat,lon,km,alt]
@@ -502,7 +508,7 @@ function render(r,T,W,model,best,cands,sun,date,alt){
   // carte
   $("mapLab").textContent="départ "+fmtH(best.start);
   if(window.L){
-    if(!map){map=L.map("map",{scrollWheelZoom:false});L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:18,attribution:"© OpenStreetMap"}).addTo(map)}
+    if(!map){map=L.map("map",{scrollWheelZoom:false});L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:18,attribution:"© OpenStreetMap"}).addTo(map);radarSetup()}
     if(layer)layer.remove();layer=L.layerGroup().addTo(map);
     const st=Math.max(1,Math.floor(r.pts.length/400));
     const col={face:cssVar("--head"),dos:cssVar("--tail"),trav:cssVar("--cross")};
@@ -522,6 +528,60 @@ function render(r,T,W,model,best,cands,sun,date,alt){
   $("srcModel").textContent=model==="meteofrance_seamless"?"Météo-France AROME / ARPEGE":"meilleur modèle disponible";
   $("srcTime").textContent=new Date().toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"});
   buildShare(r,best,sun,dayLabel,model,W,T,alt);
+  vigiRoute(r,T,best,date);
+}
+
+// ---------- vigilance Météo-France des départements traversés ----------
+let vgSeq=0,vgShare="";
+async function vigiRoute(r,T,b,date){
+  const box=$("vVigi"),id=++vgSeq;vgShare="";
+  if(!window.Vigi){box.hidden=true;return}
+  const idx=[];const n=Math.min(24,Math.max(2,Math.round(r.total/10000)+1));for(let k=0;k<n;k++)idx.push(Math.round(k*(r.pts.length-1)/(n-1)));
+  const pts=[...new Set(idx)].map(i=>r.pts[i]);
+  if(!pts.some(inFrance)){box.hidden=true;return}
+  const d0=new Date(date+"T00:00").getTime(),t0=d0+b.start*60e3,t1=d0+b.end*60e3;
+  const j0=new Date();j0.setHours(0,0,0,0);
+  box.hidden=false;
+  if(t0>=j0.getTime()+2*864e5){box.innerHTML='<div class="vg-h"><span class="vg l1">Vigilance pas encore publiée</span></div><small>Météo-France la publie pour aujourd\'hui et demain : revenez la veille de la sortie.</small>';return}
+  box.innerHTML='<small>Lecture de la vigilance Météo-France…</small>';
+  const [data,...ds]=await Promise.all([Vigi.charger(),...pts.filter(inFrance).map(p=>Vigi.dept(p.lat,p.lon))]);
+  if(id!==vgSeq)return;
+  const deps=[];ds.forEach(d=>{if(d&&!deps.some(x=>x.code===d.code))deps.push(d)});
+  if(!data||!deps.length){box.innerHTML='<small>La vigilance n\'a pas pu être lue : consultez <a href="'+Vigi.OFFICIEL+'" target="_blank" rel="noopener">vigilance.meteofrance.fr</a> pour les départements traversés.</small>';return}
+  const E=deps.map(d=>({d,e:Vigi.pire(data,d.nom,Math.max(t0,Date.now()),t1)}));
+  const par={};E.forEach(x=>x.e.risques.forEach(q=>{if(!par[q.t]||q.l>par[q.t].l)par[q.t]=q}));
+  const tout={risques:Object.values(par).sort((a,c)=>c.l-a.l||c.velo-a.velo)};tout.l=tout.risques.reduce((m,q)=>Math.max(m,q.l),1);
+  const noms=deps.map(d=>Vigi.esc(d.nom)+" ("+Vigi.esc(d.code)+")").join(", ");
+  let h='<div class="vg-h">'+Vigi.pastille(tout)+'<small>pendant la sortie · '+noms+'</small></div>';
+  E.filter(x=>x.e.l>=2).forEach(x=>{h+=(deps.length>1?'<div class="vg-dep">'+Vigi.esc(x.d.nom)+' ('+Vigi.esc(x.d.code)+')</div>':'')+Vigi.liste(x.e,true)});
+  if(tout.l>=3)h+='<small><b>Vigilance '+Vigi.NIV[tout.l]+'</b> : Météo-France demande d\'être très prudent. Reportez la sortie si possible.</small>';
+  box.innerHTML=h;
+  if(tout.l>=2){
+    const em=tout.l>=4?"🔴":tout.l>=3?"🟠":"🟡";
+    vgShare=em+" Vigilance Météo-France pendant la sortie : "+E.filter(x=>x.e.l>=2).map(x=>x.e.risques.map(q=>q.nom.toLowerCase()+" "+Vigi.NIV[q.l]).join(", ")+" ("+x.d.code+")").join(" ; ");
+    const L_=shareText.split("\n");L_.splice(2,0,vgShare);shareText=L_.join("\n");
+    $("shareWa").href="https://wa.me/?text="+encodeURIComponent(shareText);
+  }
+}
+
+// ---------- radar de pluie sur la carte (dernière image RainViewer) ----------
+let radarBtn=null,radarLayer=null;
+function radarSetup(){
+  map.createPane("radar").style.zIndex=450;
+  const c=L.control({position:"topright"});
+  c.onAdd=()=>{const b=L.DomUtil.create("button","radar-toggle");b.type="button";b.textContent="Radar pluie";b.setAttribute("aria-pressed","false");b.title="Afficher la dernière image du radar de pluie";
+    L.DomEvent.disableClickPropagation(b);b.addEventListener("click",toggleRadar);radarBtn=b;return b};
+  c.addTo(map);
+}
+async function toggleRadar(){
+  if(radarLayer){radarLayer.remove();radarLayer=null;radarBtn.textContent="Radar pluie";radarBtn.setAttribute("aria-pressed","false");return}
+  radarBtn.textContent="Radar…";
+  try{
+    const j=await fetch("https://api.rainviewer.com/public/weather-maps.json").then(x=>{if(!x.ok)throw x.status;return x.json()});
+    const f=j.radar.past.at(-1),d=new Date(f.time*1000);
+    radarLayer=L.tileLayer(j.host+f.path+"/256/{z}/{x}/{y}/2/1_1.png",{pane:"radar",opacity:.75,maxNativeZoom:7,maxZoom:18,attribution:'Radar <a href="https://www.rainviewer.com/" target="_blank" rel="noopener">RainViewer</a>'}).addTo(map);
+    radarBtn.textContent="Radar "+d.getHours()+" h "+String(d.getMinutes()).padStart(2,"0");radarBtn.setAttribute("aria-pressed","true");
+  }catch(e){radarBtn.textContent="Radar indisponible";setTimeout(()=>{if(!radarLayer)radarBtn.textContent="Radar pluie"},3000)}
 }
 let shareText="",segInfo=[];
 function groupSegs(pred){const g=[];for(const x of segInfo){if(pred(x)){const l=g[g.length-1];if(l&&Math.abs(l.k1-x.k0)<0.2){l.k1=x.k1;l.t1=x.t1;l.max=Math.max(l.max,x.rain);l.hmax=Math.max(l.hmax,Math.abs(x.h));l.up+=x.up}else g.push({k0:x.k0,k1:x.k1,t0:x.t0,t1:x.t1,max:x.rain,hmax:Math.abs(x.h),up:x.up})}}return g}
