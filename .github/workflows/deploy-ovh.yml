@@ -44,6 +44,7 @@ jobs:
             .nojekyll
             src/**
             blender/**
+            tools/**
             package.json
             package-lock.json
             node_modules/**
