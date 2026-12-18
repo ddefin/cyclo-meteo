@@ -8,13 +8,20 @@ Site statique : `index.html` et `analyse.html`, servis tels quels.
 
 - `css/site.css` : feuille commune (couleurs, typographies, en-tête, pied de page, boutons, formulaires). Thème clair ou sombre selon le système, avec un bouton pour choisir (mémorisé). Le héros et la section 3D restent toujours sombres (classe `.dark`).
 - `js/site.js` : thème, menu mobile, apparitions au défilement.
+- `js/vigilance.js` : vigilance Météo-France (voir plus bas).
 - Accueil (`index.html`) :
   1. héros avec un « compteur de vélo » (météo actuelle et verdict) et le vent réel animé en fond ; recherche de commune (géocodage IGN `data.geopf.fr`, puis Open-Meteo hors de France) ou position du navigateur, mémorisée ;
   2. « Quand rouler » : chaque heure des 36 prochaines est notée pour le vélo (pluie, vent, rafales, froid, chaleur, nuit), le site cherche le meilleur créneau pour la durée choisie, plus 7 jours et la tenue ;
   3. la sortie du club en 3D (inchangée côté fonctionnement) ;
   4. l'exemple d'analyse GPX, l'espace Entre cyclos, PBP 2027 et la FAQ.
 - Analyse (`analyse.html`) : GPX déposé n'importe où dans la page, réglages mémorisés, verdict, frise, carte (fond assombri en thème sombre), tronçons, profil coloré selon le vent et lié à la carte au survol, tenue, partage WhatsApp. `analyse.html#demo` lance directement l'exemple.
-- `npm run build` (ou seulement `node tools/version.mjs`) met aussi à jour l'empreinte `?v=` de `css/site.css` et `js/site.js` dans les deux pages : à relancer après chaque modification de ces fichiers.
+- `npm run build` (ou seulement `node tools/version.mjs`) met aussi à jour l'empreinte `?v=` de `css/site.css`, `js/site.js` et `js/vigilance.js` dans les deux pages : à relancer après chaque modification de ces fichiers.
+
+## Vigilance Météo-France et radar de pluie
+
+- **Vigilance** : `api/vigilance.php` (seul fichier PHP du site, exécuté par l'hébergement OVH) lit les bulletins CAP officiels de Météo-France relayés par MeteoAlarm (`https://feeds.meteoalarm.org/api/v1/warnings/feeds-france`, public, sans clé, mais sans en-tête CORS, d'où le relais). Il garde 10 min de cache (`api/.cache-vigilance.json`) et ne renvoie que les bulletins en français des 48 dernières heures. Si la source ne répond pas, il sert l'ancienne copie (moins de 12 h), sinon une erreur 503 : les pages affichent alors un lien vers vigilance.meteofrance.fr.
+- `js/vigilance.js` (commun aux deux pages) calcule le niveau d'un département à une heure donnée : le bulletin le plus récent qui couvre l'heure l'emporte, un bulletin vert sans durée annule les précédents. Le département vient du géocodage inverse IGN. Accueil : pastille dans le compteur, détail aujourd'hui / demain, heures sous vigilance marquées, et une vigilance orange ou rouge (vent, orages, pluie, neige, crues, chaleur, froid) écarte ces heures du meilleur créneau. Analyse : vigilance des départements traversés pendant la sortie, ajoutée au message WhatsApp.
+- **Radar** (accueil, section 2) : images RainViewer des 2 dernières heures (`api.rainviewer.com/public/weather-maps.json`, une image toutes les 10 min, zoom natif 7 au maximum, usage personnel et non commercial), animées sur une carte Leaflet chargée à l'approche de la section. À côté, la pluie par quart d'heure des 2 prochaines heures (Open-Meteo `minutely_15`, AROME). Sur l'analyse, un bouton « Radar pluie » affiche la dernière image sur la carte du parcours.
 
 ## Relief 3D de l'accueil : la sortie VCVE de la semaine
 

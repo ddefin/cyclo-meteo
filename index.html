@@ -21,7 +21,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://api.open-meteo.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;800;900&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="css/site.css?v=919050c55b">
+<link rel="stylesheet" href="css/site.css?v=2b2c48a945">
 <style>
 /* ---------- héros : le vent réel souffle sur la page ---------- */
 .hero{position:relative;overflow:hidden;isolation:isolate;background:radial-gradient(120% 90% at 85% 10%,#1a2213 0%,transparent 55%),radial-gradient(90% 70% at 0% 100%,#0f1a1f 0%,transparent 60%),var(--bg)}
@@ -141,6 +141,14 @@
 .d .tt small{color:var(--muted);font-weight:700}
 .d dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:2px 8px;font-size:.8rem}
 .d dt{color:var(--muted)} .d dd{margin:0;font-family:var(--f-mono);font-size:.76rem;text-align:right}
+:root[data-theme="dark"] #radarMap .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.85) contrast(.9) saturate(.6)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) #radarMap .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.85) contrast(.9) saturate(.6)}}
+#radarMap{font-family:var(--f-body)}
+.c-vigi{display:flex;justify-content:space-between;align-items:center;gap:10px;text-decoration:none;color:var(--muted);font-size:.74rem;min-height:30px}
+.c-vigi small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.h .hv{position:absolute;left:0;right:0;top:0;height:4px;background:var(--vg)}
+.h .hv.l2{--vg:#ffd400}.h .hv.l3{--vg:#ff8a00}.h .hv.l4{--vg:#e3001b}
+.d .vg{font-size:.62rem;padding:4px 8px 4px 6px;justify-self:start}
 .x-foot{display:grid;grid-template-columns:1.3fr 1fr;gap:16px;margin-top:16px}
 @media (max-width:760px){.x-foot{grid-template-columns:1fr}}
 .x-foot h3{font-size:1.5rem;margin-bottom:10px}
@@ -236,6 +244,7 @@ details p{color:var(--muted);margin-top:10px;max-width:46rem}
     <nav id="mainNav" aria-label="Navigation principale">
       <ul>
         <li><a href="#express">Quand rouler</a></li>
+        <li><a href="#radar">Radar</a></li>
         <li><a href="#relief">Sortie du club</a></li>
         <li><a href="https://pbp2027.lameteoducyclo.fr/">PBP 2027</a></li>
         <li><a class="cta" href="analyse.html">Analyser un GPX</a></li>
@@ -275,6 +284,7 @@ details p{color:var(--muted);margin-top:10px;max-width:46rem}
       <div class="screen">
         <div class="c-top"><b id="cPlace">Serris</b><span class="live" id="cTime">en direct</span></div>
         <div class="c-verdict" id="cVerdict" aria-live="polite"><b id="cVerdictT">…</b><span id="cVerdictS">Lecture de la prévision</span></div>
+        <a class="c-vigi" id="cVigi" href="#alertes" hidden></a>
         <div class="c-grid">
           <div class="c-f wind">
             <span class="k">Vent</span>
@@ -297,7 +307,7 @@ details p{color:var(--muted);margin-top:10px;max-width:46rem}
       </div>
     </div>
   </div>
-  <div class="ticker" aria-hidden="true"><div><span>AROME 1,3 km</span><span>Mis à jour chaque heure</span><span>Vent par tronçon</span><span>Heure de départ idéale</span><span>Partage WhatsApp</span><span>Relief IGN en 3D</span><span>Tenue conseillée</span></div><div><span>AROME 1,3 km</span><span>Mis à jour chaque heure</span><span>Vent par tronçon</span><span>Heure de départ idéale</span><span>Partage WhatsApp</span><span>Relief IGN en 3D</span><span>Tenue conseillée</span></div></div>
+  <div class="ticker" aria-hidden="true"><div><span>AROME 1,3 km</span><span>Mis à jour chaque heure</span><span>Vent par tronçon</span><span>Heure de départ idéale</span><span>Partage WhatsApp</span><span>Relief IGN en 3D</span><span>Tenue conseillée</span><span>Vigilance Météo-France</span><span>Radar de pluie</span></div><div><span>AROME 1,3 km</span><span>Mis à jour chaque heure</span><span>Vent par tronçon</span><span>Heure de départ idéale</span><span>Partage WhatsApp</span><span>Relief IGN en 3D</span><span>Tenue conseillée</span><span>Vigilance Météo-France</span><span>Radar de pluie</span></div></div>
 </section>
 
 <!-- 1. Quand rouler -->
@@ -337,17 +347,46 @@ details p{color:var(--muted);margin-top:10px;max-width:46rem}
 
   <div class="x-foot">
     <div class="panel"><h3>Tenue pour le créneau</h3><ul id="xKit"><li>…</li></ul></div>
-    <div class="panel">
-      <h3>Alertes</h3>
-      <p>Vérifiez les vigilances officielles avant de partir&nbsp;: <a href="https://vigilance.meteofrance.fr/" target="_blank" rel="noopener">vigilance.meteofrance.fr</a>.</p>
+    <div class="panel" id="alertes">
+      <h3>Vigilance Météo-France</h3>
+      <div id="xVigi" aria-live="polite"><p>Lecture de la vigilance…</p></div>
+      <p class="note" style="margin-top:12px">Bulletins officiels de Météo-France (relayés par MeteoAlarm), mis à jour au moins à 6 h et 16 h. Cartes complètes sur <a href="https://vigilance.meteofrance.fr/" target="_blank" rel="noopener">vigilance.meteofrance.fr</a>.</p>
       <p class="note x-src" id="xSrc">Prévision Météo-France via Open-Meteo.</p>
     </div>
   </div>
 </div></section>
 
-<!-- 2. Sortie du club -->
-<section class="band relief dark" id="relief" aria-labelledby="relief-titre"><div class="wrap">
+<!-- 2. Radar de pluie -->
+<section class="band alt" id="radar" aria-labelledby="r-titre"><div class="wrap">
   <div class="sh reveal"><span class="borne" aria-hidden="true"><b>2</b></span><div>
+    <div class="eyebrow" id="rPlace">Serris · radar et 2 prochaines heures</div>
+    <h2 id="r-titre">La pluie arrive&nbsp;?</h2>
+    <p>Le radar rejoue les averses des deux dernières heures, image par image&nbsp;: on voit d'où elles viennent et à quelle vitesse. À côté, la pluie prévue quart d'heure par quart d'heure.</p>
+  </div></div>
+  <div class="radar reveal">
+    <div class="radar-map">
+      <div class="map" id="radarMap" role="region" aria-label="Carte radar de la pluie"></div>
+      <p class="msg" id="radarMsg">Chargement du radar…</p>
+      <div class="radar-bar" id="radarBar" hidden>
+        <button type="button" id="radarPlay" aria-label="Lancer l'animation"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg></button>
+        <input type="range" id="radarRange" min="0" max="12" value="12" step="1" aria-label="Image radar">
+        <output id="radarTime" for="radarRange">–</output>
+      </div>
+    </div>
+    <div class="panel">
+      <h3 style="font-size:1.5rem;margin-bottom:8px">Les 2 prochaines heures</h3>
+      <p id="ncText">Lecture de la prévision…</p>
+      <div class="nowcast" id="nc" aria-hidden="true"></div>
+      <div class="nowcast-lab" id="ncLab" aria-hidden="true"></div>
+      <div class="radar-scale" aria-hidden="true"><span>Radar&nbsp;: faible</span><i></i><span>forte</span></div>
+      <p class="note" style="margin-top:12px">Radar <a href="https://www.rainviewer.com/" target="_blank" rel="noopener">RainViewer</a>, une image toutes les 10 minutes. Pluie par quart d'heure&nbsp;: Météo-France AROME via Open-Meteo.</p>
+    </div>
+  </div>
+</div></section>
+
+<!-- 3. Sortie du club -->
+<section class="band relief dark" id="relief" aria-labelledby="relief-titre"><div class="wrap">
+  <div class="sh reveal"><span class="borne" aria-hidden="true"><b>3</b></span><div>
     <div class="eyebrow" id="reliefEyebrow">Sortie du VCVE · secteur de Serris</div>
     <h2 id="relief-titre">Le vent prévu sur la sortie du dimanche</h2>
     <p id="reliefLead">La prochaine sortie du calendrier du Vélo Club Val d'Europe, sur le relief et la photo aérienne de l'IGN. Le tracé, les flèches, les nuages et la pluie suivent la prévision à l'heure du départ : les tronçons rouges sont face au vent.</p>
@@ -368,9 +407,9 @@ details p{color:var(--muted);margin-top:10px;max-width:46rem}
   </div>
 </div></section>
 
-<!-- 3. Analyse GPX -->
+<!-- 4. Analyse GPX -->
 <section class="band" id="gpx" aria-labelledby="gpx-titre"><div class="wrap">
-  <div class="sh reveal"><span class="borne" aria-hidden="true"><b>3</b></span><div>
+  <div class="sh reveal"><span class="borne" aria-hidden="true"><b>4</b></span><div>
     <div class="eyebrow">Analyse de parcours</div>
     <h2 id="gpx-titre">Votre tracé, kilomètre par kilomètre</h2>
     <p>Une appli météo donne le temps à un point fixe. À vélo, vous traversez trente communes en quatre heures. Importez votre GPX&nbsp;: le site raisonne sur votre parcours.</p>
@@ -412,9 +451,9 @@ details p{color:var(--muted);margin-top:10px;max-width:46rem}
   </div>
 </div></section>
 
-<!-- 4. Entre cyclos -->
+<!-- 5. Entre cyclos -->
 <section class="band alt" id="cyclos" aria-labelledby="cy-titre"><div class="wrap">
-  <div class="sh reveal"><span class="borne" aria-hidden="true"><b>4</b></span><div>
+  <div class="sh reveal"><span class="borne" aria-hidden="true"><b>5</b></span><div>
     <div class="eyebrow">Entre cyclos</div>
     <h2 id="cy-titre">La météo vue depuis la selle</h2>
     <p>Les modèles se trompent parfois. Ceux qui roulent le voient tout de suite. Le site donnera la parole aux cyclistes.</p>
@@ -427,9 +466,9 @@ details p{color:var(--muted);margin-top:10px;max-width:46rem}
   </div>
 </div></section>
 
-<!-- 5. FAQ -->
+<!-- 6. FAQ -->
 <section class="band" id="faq" aria-labelledby="faq-titre"><div class="wrap">
-  <div class="sh reveal"><span class="borne" aria-hidden="true"><b>5</b></span><div>
+  <div class="sh reveal"><span class="borne" aria-hidden="true"><b>6</b></span><div>
     <div class="eyebrow">Bon à savoir</div>
     <h2 id="faq-titre">Questions et sources</h2>
   </div></div>
@@ -441,7 +480,7 @@ details p{color:var(--muted);margin-top:10px;max-width:46rem}
     </div>
     <div>
       <details><summary>Faut-il un compte&nbsp;?</summary><p>Non. Tout fonctionne dans votre navigateur, sans inscription. Votre GPX n'est envoyé nulle part : seuls quelques points du tracé servent à demander la météo.</p></details>
-      <details><summary>Et les alertes météo&nbsp;?</summary><p>Les vigilances officielles restent sur <a href="https://vigilance.meteofrance.fr/" target="_blank" rel="noopener">vigilance.meteofrance.fr</a>. Les calculs du site (vent par tronçon, horaires, tenue) sont des estimations, signalées comme telles.</p></details>
+      <details><summary>Et les alertes météo&nbsp;?</summary><p>Le site affiche la vigilance officielle de Météo-France pour le département choisi, aujourd'hui et demain, et pour les départements traversés dans l'analyse GPX. Une vigilance orange ou rouge écarte les heures concernées du meilleur créneau. Les cartes complètes restent sur <a href="https://vigilance.meteofrance.fr/" target="_blank" rel="noopener">vigilance.meteofrance.fr</a>. Les calculs du site (vent par tronçon, horaires, tenue) sont des estimations, signalées comme telles.</p></details>
       <details><summary>Le relief 3D ne s'affiche pas</summary><p>Il demande WebGL. Sur les appareils modestes, une version allégée est chargée ; sans WebGL, la météo prévue de la sortie reste affichée.</p></details>
     </div>
   </div>
@@ -451,12 +490,13 @@ details p{color:var(--muted);margin-top:10px;max-width:46rem}
 <footer class="foot">
   <div class="wrap">
     <div><div class="big">Bonne <span>route.</span></div><p>La météo du cyclo · fait par et pour les cyclotouristes, depuis Serris.</p></div>
-    <div><h3>OUTILS</h3><ul><li><a href="#express">Quand rouler</a></li><li><a href="analyse.html">Analyser un GPX</a></li><li><a href="#relief">Sortie du club en 3D</a></li><li><a href="https://pbp2027.lameteoducyclo.fr/">Paris-Brest-Paris 2027</a></li></ul></div>
-    <div><h3>DONNÉES</h3><ul><li><a href="https://open-meteo.com/" target="_blank" rel="noopener">Météo-France via Open-Meteo</a></li><li><a href="https://vigilance.meteofrance.fr/" target="_blank" rel="noopener">Vigilance Météo-France</a></li><li><a href="https://geoservices.ign.fr/" target="_blank" rel="noopener">Relief et photo IGN</a></li><li><a href="https://vcve.fr/" target="_blank" rel="noopener">Vélo Club Val d'Europe</a></li></ul></div>
+    <div><h3>OUTILS</h3><ul><li><a href="#express">Quand rouler</a></li><li><a href="#radar">Radar de pluie</a></li><li><a href="analyse.html">Analyser un GPX</a></li><li><a href="#relief">Sortie du club en 3D</a></li><li><a href="https://pbp2027.lameteoducyclo.fr/">Paris-Brest-Paris 2027</a></li></ul></div>
+    <div><h3>DONNÉES</h3><ul><li><a href="https://open-meteo.com/" target="_blank" rel="noopener">Météo-France via Open-Meteo</a></li><li><a href="https://vigilance.meteofrance.fr/" target="_blank" rel="noopener">Vigilance Météo-France</a></li><li><a href="https://www.rainviewer.com/" target="_blank" rel="noopener">Radar RainViewer</a></li><li><a href="https://geoservices.ign.fr/" target="_blank" rel="noopener">Relief et photo IGN</a></li><li><a href="https://vcve.fr/" target="_blank" rel="noopener">Vélo Club Val d'Europe</a></li></ul></div>
   </div>
 </footer>
 
 <script src="js/site.js?v=34d8f3c93e" defer></script>
+<script src="js/vigilance.js?v=960c447ba6"></script>
 
 <script>
 /* ---------- Météo express : compteur, vent animé, créneau, heures, 7 jours ---------- */
@@ -504,6 +544,7 @@ details p{color:var(--muted);margin-top:10px;max-width:46rem}
     p+=Math.max(0,h.ws-12)*0.12+Math.max(0,h.gust-35)*0.12;
     p+=Math.max(0,4-h.app)*0.25+Math.max(0,h.app-30)*0.3;
     if(!h.day)p+=5;
+    if(h.vg>=4)p+=25;else if(h.vg>=3)p+=8;else if(h.vg>=2)p+=0.4;
     if(h.code>=95)p+=8;else if((h.code>=71&&h.code<=77)||h.code===85||h.code===86)p+=5;else if(h.code===45||h.code===48)p+=1.5;
     return p;
   }
@@ -516,7 +557,7 @@ details p{color:var(--muted);margin-top:10px;max-width:46rem}
   function setPlace(p,save){
     place=p;if(save){try{localStorage.setItem("lieu",JSON.stringify(p))}catch(e){}}
     $("cPlace").textContent=p.name;$("q").value="";
-    load();
+    load();vigi();nowcast();radar.move(p);
   }
 
   /* --- prévision --- */
@@ -534,7 +575,7 @@ details p{color:var(--muted);margin-top:10px;max-width:46rem}
       H=[];for(let i=i0;i<Math.min(h.time.length,i0+36);i++){
         if(h.temperature_2m[i]==null)break;
         H.push({t:h.time[i],temp:h.temperature_2m[i],app:h.apparent_temperature[i],rain:h.precipitation[i]||0,code:h.weather_code[i],ws:h.wind_speed_10m[i],wd:h.wind_direction_10m[i],gust:h.wind_gusts_10m[i]??h.wind_speed_10m[i],day:h.is_day[i]})}
-      H.forEach(x=>{x.p=pen(x)});
+      H.forEach(x=>{x.vg=vgAt(x.t);x.p=pen(x)});
       nowWx={...c,rain3:H.slice(0,3).reduce((s,x)=>s+x.rain,0)};
       D=b&&b.daily?b.daily:null;
       $("xSrc").textContent="Prévision "+(fr?"Météo-France (AROME, ARPEGE)":"du meilleur modèle disponible")+" via Open-Meteo, consultée à "+new Date().toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"})+". Les notes et la tenue sont des estimations.";
@@ -588,7 +629,7 @@ details p{color:var(--muted);margin-top:10px;max-width:46rem}
         <span class="hh">${lab}</span><span class="sky">${icon(x.code,x.day,x.rain)}</span><b class="t">${nf(x.temp)}°</b>
         <span class="rain" title="${nf(x.rain,1)} mm"><i style="height:${x.rain>=0.1?Math.max(6,rh):0}%"></i></span><span class="rmm">${x.rain>=0.1?nf(x.rain,1):""}</span>
         <span class="wind" style="color:${x.ws>=25?"var(--head)":x.ws>=15?"var(--cross)":"var(--fg)"}">${arrow(x.wd)}<b>${nf(x.ws)}</b></span>
-        <span class="gust">raf. ${nf(x.gust)}</span><i class="q ${cls(x.p)}"></i></div>`}).join("");
+        <span class="gust">raf. ${nf(x.gust)}</span><i class="q ${cls(x.p)}"></i>${x.vg>=2?`<i class="hv l${x.vg}" title="Vigilance ${Vigi.NIV[x.vg]}"></i>`:""}</div>`}).join("");
   }
   function drawBest(){
     if(!H.length)return;
@@ -631,12 +672,111 @@ details p{color:var(--muted);margin-top:10px;max-width:46rem}
       const c=r<0.5&&g<45&&tx>=4&&D.weather_code[i]<95?"ok":r<3&&g<60?"warn":"bad";
       const lab=c==="ok"?"Idéal":c==="warn"?"Jouable":"Difficile";
       const dn=i===0?"Auj.":i===1?"Demain":new Date(t+"T12:00").toLocaleDateString("fr-FR",{weekday:"short",day:"numeric"});
-      return `<article class="d ${c}"><span class="dn">${dn}</span><span class="pill ${c}">${lab}</span><span class="sky">${icon(D.weather_code[i],1,r/6)}</span><span class="tt">${nf(tx)}° <small>/ ${nf(tn)}°</small></span>
+      const vd=i<2?vgDay(t):null;
+      return `<article class="d ${c}"><span class="dn">${dn}</span><span class="pill ${c}">${lab}</span>${vd&&vd.l>=2?Vigi.pastille(vd).replace("Vigilance ",""):""}<span class="sky">${icon(D.weather_code[i],1,r/6)}</span><span class="tt">${nf(tx)}° <small>/ ${nf(tn)}°</small></span>
       <dl><dt>Pluie</dt><dd>${r<0.1?"—":nf(r,1)+" mm"}</dd><dt>Vent</dt><dd>${dirTxt(D.wind_direction_10m_dominant[i]??0)} ${nf(ws)}</dd><dt>Rafales</dt><dd>${nf(g)} km/h</dd></dl></article>`}).join("");
   }
 
   $("dur").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;dur=+b.dataset.h;
     $("dur").querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",String(x===b)));if(H.length){drawHours();drawBest()}});
+
+  /* --- vigilance Météo-France du département --- */
+  let VG=null,vgD=null,vgSeq=0;
+  const vgAt=t=>VG&&vgD?Vigi.niveauVelo(Vigi.etat(VG,vgD.nom,Date.parse(t))):0;
+  function vgDay(iso){if(!VG||!vgD)return null;const a=new Date(iso.slice(0,10)+"T00:00").getTime();return Vigi.pire(VG,vgD.nom,Math.max(a,Date.now()),a+864e5-1)}
+  async function vigi(){
+    const p=place,id=++vgSeq,box=$("xVigi"),cv=$("cVigi");
+    VG=null;vgD=null;
+    if(!inFrance(p)){cv.hidden=true;box.innerHTML='<p>La vigilance Météo-France couvre la France métropolitaine et la Corse.</p>';return}
+    const [data,d]=await Promise.all([Vigi.charger(),Vigi.dept(p.lat,p.lon)]);
+    if(id!==vgSeq)return;
+    if(!data||!d){cv.hidden=true;box.innerHTML='<p>La vigilance n\'a pas pu être lue. Consultez <a href="'+Vigi.OFFICIEL+'" target="_blank" rel="noopener">vigilance.meteofrance.fr</a> avant de partir.</p>';return}
+    VG=data;vgD=d;
+    const now=Date.now(),j0=new Date();j0.setHours(0,0,0,0);
+    const auj=Vigi.pire(data,d.nom,now,j0.getTime()+864e5-1),dem=Vigi.pire(data,d.nom,j0.getTime()+864e5,j0.getTime()+2*864e5-1);
+    const dn=Vigi.esc(d.nom)+" ("+Vigi.esc(d.code)+")";
+    cv.innerHTML=Vigi.pastille(auj)+"<small>"+dn+"</small>";cv.hidden=false;
+    cv.setAttribute("aria-label",(auj.l>=2?"Vigilance "+Vigi.NIV[auj.l]+" aujourd'hui":"Pas de vigilance aujourd'hui")+" en "+d.nom+" : voir le détail");
+    const jour=(lab,e)=>`<div class="vg-day"><b>${lab}</b>${Vigi.pastille(e)}${Vigi.liste(e,true)}</div>`;
+    box.innerHTML=`<p class="note" style="margin-bottom:6px">${dn}</p>`+jour("Aujourd'hui",auj)+jour("Demain",dem);
+    if(H.length){H.forEach(x=>{x.vg=vgAt(x.t);x.p=pen(x)});drawHours();drawBest();drawDays()}
+  }
+
+  /* --- pluie des 2 prochaines heures, par quart d'heure --- */
+  let ncSeq=0;
+  async function nowcast(){
+    const p=place,id=++ncSeq;
+    $("rPlace").textContent=p.name+" · radar et 2 prochaines heures";
+    try{
+      const u="https://api.open-meteo.com/v1/forecast?latitude="+p.lat.toFixed(4)+"&longitude="+p.lon.toFixed(4)+"&timezone=auto&minutely_15=precipitation&forecast_minutely_15=8"+(inFrance(p)?"&models=meteofrance_seamless":"");
+      const j=await fetch(u).then(r=>{if(!r.ok)throw r.status;return r.json()});
+      if(id!==ncSeq)return;
+      const t=j.minutely_15.time,v=j.minutely_15.precipitation.map(x=>x||0);
+      const hm=s=>+s.slice(11,13)+" h "+s.slice(14,16);
+      $("nc").innerHTML=v.map((x,i)=>`<span title="${hm(t[i])} : ${nf(x,1)} mm"><i style="height:${x>=0.05?Math.max(8,Math.min(100,x/1.5*100)):0}%"></i></span>`).join("");
+      $("ncLab").innerHTML=t.map((s,i)=>`<span>${i%2?"":hm(s).replace(" h ","h")}</span>`).join("");
+      const tot=v.reduce((a,b)=>a+b,0),first=v.findIndex(x=>x>=0.1),stop=first>=0?v.findIndex((x,i)=>i>first&&x<0.1):-1;
+      let txt;
+      if(first<0)txt=tot>=0.05?"Quelques gouttes possibles, rien de sérieux d'ici 2 heures.":"<b>Pas de pluie</b> prévue dans les 2 prochaines heures.";
+      else if(first===0)txt="<b>Il pleut en ce moment</b>"+(stop>0?", accalmie prévue vers "+hm(t[stop])+".":", et ça continue jusqu'à "+hm(t[t.length-1])+" au moins.");
+      else txt="<b>Pluie attendue vers "+hm(t[first])+"</b>, environ "+nf(tot,1)+" mm sur 2 heures.";
+      $("ncText").innerHTML=txt;
+    }catch(e){if(id===ncSeq)$("ncText").textContent="Prévision par quart d'heure indisponible pour le moment."}
+  }
+
+  /* --- radar de pluie animé (RainViewer, 2 dernières heures) --- */
+  const radar=(function(){
+    const box=$("radarMap"),msg=$("radarMsg"),bar=$("radarBar"),rng=$("radarRange"),out=$("radarTime"),btn=$("radarPlay");
+    let map=null,mk=null,host="",frames=[],layers=new Map(),idx=0,timer=0,playing=false,vis=false,started=false,lastFetch=0;
+    const PLAY='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg>',PAUSE='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>';
+    function leaflet(){return new Promise((ok,ko)=>{if(window.L)return ok();
+      const l=document.createElement("link");l.rel="stylesheet";l.href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css";document.head.appendChild(l);
+      const s=document.createElement("script");s.src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js";s.onload=ok;s.onerror=ko;document.head.appendChild(s)})}
+    async function start(){
+      if(started)return;started=true;
+      try{await leaflet()}catch(e){msg.textContent="La carte n'a pas pu se charger.";return}
+      map=L.map(box,{scrollWheelZoom:false,minZoom:5,maxZoom:10,zoomSnap:1}).setView([place.lat,place.lon],8);
+      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap"}).addTo(map);
+      map.createPane("radar").style.zIndex=450;
+      mk=L.circleMarker([place.lat,place.lon],{radius:7,color:"#0b0d0c",weight:3,fillColor:"#d7ff3d",fillOpacity:1,pane:"markerPane"}).addTo(map);
+      await refresh();
+    }
+    async function refresh(){
+      try{
+        const j=await fetch("https://api.rainviewer.com/public/weather-maps.json").then(r=>{if(!r.ok)throw r.status;return r.json()});
+        lastFetch=Date.now();host=j.host;const nf_=(j.radar&&j.radar.past)||[];
+        if(!nf_.length)throw "vide";
+        const keep=new Set(nf_.map(f=>f.path));
+        for(const [k,l] of layers)if(!keep.has(k)){l.remove();layers.delete(k)}
+        frames=nf_;rng.max=frames.length-1;msg.hidden=true;bar.hidden=false;
+        show(frames.length-1);
+        if(!reduce&&!playing)play();
+      }catch(e){if(!frames.length){msg.hidden=false;msg.textContent="Le radar ne répond pas pour le moment. Réessayez dans quelques minutes."}}
+    }
+    function layer(i){const f=frames[i];if(!f)return null;let l=layers.get(f.path);
+      if(!l){l=L.tileLayer(host+f.path+"/256/{z}/{x}/{y}/2/1_1.png",{pane:"radar",opacity:0,maxNativeZoom:7,maxZoom:10,tileSize:256,attribution:'Radar <a href="https://www.rainviewer.com/" target="_blank" rel="noopener">RainViewer</a>'}).addTo(map);layers.set(f.path,l)}
+      return l}
+    function show(i){
+      idx=i;const cur=layer(i);
+      for(const l of layers.values())if(l!==cur)l.setOpacity(0);
+      cur.setOpacity(.78);layer((i+1)%frames.length);
+      rng.value=i;
+      const d=new Date(frames[i].time*1000),ago=Math.round((Date.now()-d)/60000);
+      const hh=d.getHours()+" h "+String(d.getMinutes()).padStart(2,"0");
+      out.textContent=i===frames.length-1?hh+" · dernière":hh+" · −"+(ago>=60?Math.floor(ago/60)+" h "+String(ago%60).padStart(2,"0"):ago+" min");
+    }
+    function tick(){if(!playing)return;const last=idx===frames.length-1;show(last?0:idx+1);timer=setTimeout(tick,idx===frames.length-1?1600:450)}
+    function play(){if(!frames.length)return;playing=true;btn.innerHTML=PAUSE;btn.setAttribute("aria-label","Mettre en pause");clearTimeout(timer);if(vis)timer=setTimeout(tick,450)}
+    function pause(){playing=false;clearTimeout(timer);btn.innerHTML=PLAY;btn.setAttribute("aria-label","Lancer l'animation")}
+    btn.addEventListener("click",()=>playing?pause():play());
+    rng.addEventListener("input",()=>{pause();show(+rng.value)});
+    if("IntersectionObserver" in window){
+      new IntersectionObserver(es=>{const e=es[0];if(e.isIntersecting)start();},{rootMargin:"400px 0px"}).observe(box);
+      new IntersectionObserver(es=>{vis=es[0].isIntersecting;if(vis&&playing){clearTimeout(timer);timer=setTimeout(tick,450)}else clearTimeout(timer);
+        if(vis&&started&&Date.now()-lastFetch>5*60e3)refresh()}).observe(box);
+    }else start();
+    return {move(p){if(map){map.setView([p.lat,p.lon],Math.max(map.getZoom(),7));mk.setLatLng([p.lat,p.lon])}}};
+  })();
 
   /* --- recherche de commune (IGN, puis Open-Meteo hors de France) --- */
   const q=$("q"),list=$("qList");let items=[],active=-1,timer=null,seq=0;
@@ -705,7 +845,7 @@ details p{color:var(--muted);margin-top:10px;max-width:46rem}
   })();
 
   const s=saved();if(s){place=s;$("cPlace").textContent=s.name;}
-  load();
+  load();vigi();nowcast();
 })();
 </script>
 
