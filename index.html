@@ -423,8 +423,8 @@ function brg(p,q){const a=rad(p[0]),b=rad(q[0]),dl=rad(q[1]-p[1]);return(Math.at
   const go=async()=>{
     if(started)return;started=true;
     try{
-      const m=await import("./js/relief3d.js");
-      view=await m.start(stage,{route:P,light,models:{desktop:"js/relief-bureau.glb",mobile:"js/relief-mobile.glb"},colors:{head:v("--head"),tail:v("--tail"),cross:v("--cross")}});
+      const m=await import("./js/relief3d.js?v=fa6d30926a");
+      view=await m.start(stage,{route:P,light,models:{desktop:"js/relief-bureau.glb?v=14bbbd352a",mobile:"js/relief-mobile.glb?v=05e65ac4ab"},colors:{head:v("--head"),tail:v("--tail"),cross:v("--cross")}});
       msg.remove();
       await weather; if(wx)view.setWeather(wx);
     }catch(e){
