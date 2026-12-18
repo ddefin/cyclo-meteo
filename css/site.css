@@ -1,0 +1,135 @@
+/* La météo du cyclo · feuille commune (accueil + analyse)
+   Direction : « compteur de vélo la nuit sur le bitume ». Fond asphalte, jaune fluo de gilet,
+   chiffres condensés façon écran de compteur, bornes kilométriques pour numéroter les sections.
+   Les zones « scène » (.dark) restent sombres quel que soit le thème ; le reste suit le thème. */
+
+:root{
+  --f-display:"Big Shoulders Display","Barlow Condensed","Arial Narrow",system-ui,sans-serif;
+  --f-body:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --f-mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+  --fluo:#d7ff3d; --fluo-ink:#0b0d0c;
+  --r-s:8px; --r-m:14px; --r-l:22px;
+  --ease:cubic-bezier(.2,.7,.2,1);
+  --wrap:1180px;
+
+  /* thème clair (par défaut si le système est clair) */
+  --bg:#f3f2ec; --bg-2:#e9e8e0; --surface:#ffffff; --surface-2:#f8f7f2;
+  --fg:#121512; --muted:#596159; --line:#d9d8ce; --line-strong:#bcbbb0;
+  --accent:#4b6a00; --accent-soft:#eef7c9;
+  --head:#b52e10; --tail:#0e7140; --cross:#855f00; --rain:#1d6bd0; --night:#232a33;
+  --shadow:0 1px 0 rgba(0,0,0,.04),0 18px 40px -24px rgba(20,30,10,.35);
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0b0d0c; --bg-2:#101311; --surface:#151916; --surface-2:#1b201c;
+  --fg:#eef1ea; --muted:#99a299; --line:#262c27; --line-strong:#39413a;
+  --accent:#d7ff3d; --accent-soft:#232c10;
+  --head:#ff5d3a; --tail:#3bdb8b; --cross:#ffc531; --rain:#52b9ff; --night:#05070a;
+  --shadow:0 1px 0 rgba(255,255,255,.03),0 24px 50px -28px rgba(0,0,0,.8);
+  color-scheme:dark}}
+:root[data-theme="dark"],.dark{
+  --bg:#0b0d0c; --bg-2:#101311; --surface:#151916; --surface-2:#1b201c;
+  --fg:#eef1ea; --muted:#99a299; --line:#262c27; --line-strong:#39413a;
+  --accent:#d7ff3d; --accent-soft:#232c10;
+  --head:#ff5d3a; --tail:#3bdb8b; --cross:#ffc531; --rain:#52b9ff; --night:#05070a;
+  --shadow:0 1px 0 rgba(255,255,255,.03),0 24px 50px -28px rgba(0,0,0,.8);
+  color-scheme:dark}
+.dark{background:var(--bg);color:var(--fg)}
+
+*,*::before,*::after{box-sizing:border-box}
+[hidden]{display:none!important}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%;scroll-padding-top:76px}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important}}
+body{margin:0;background:var(--bg);color:var(--fg);font:400 16px/1.6 var(--f-body);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+img,svg,canvas{max-width:100%}
+p{margin:0}
+h1,h2,h3{font-family:var(--f-display);font-weight:800;margin:0;line-height:.95;letter-spacing:.005em;text-wrap:balance;text-transform:uppercase}
+a{color:var(--accent);text-underline-offset:3px}
+::selection{background:var(--fluo);color:var(--fluo-ink)}
+.wrap{max-width:var(--wrap);margin:0 auto;padding-left:max(20px,env(safe-area-inset-left,0px));padding-right:max(20px,env(safe-area-inset-right,0px))}
+.num,.mono{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+.sr{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.skip{position:absolute;left:12px;top:-60px;z-index:100;background:var(--fluo);color:var(--fluo-ink);padding:10px 14px;border-radius:var(--r-s);font-weight:700;text-decoration:none}
+.skip:focus{top:12px}
+:focus-visible{outline:3px solid var(--fluo);outline-offset:2px;border-radius:4px}
+
+/* --- étiquettes --- */
+.eyebrow{font:500 .72rem/1.3 var(--f-mono);text-transform:uppercase;letter-spacing:.14em;color:var(--muted)}
+.pill{display:inline-flex;align-items:center;gap:6px;font:600 .72rem/1 var(--f-mono);letter-spacing:.04em;padding:6px 10px;border-radius:99px;background:color-mix(in srgb,currentColor 14%,transparent);white-space:nowrap}
+.pill::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+.pill.ok{color:var(--tail)} .pill.warn{color:var(--cross)} .pill.bad{color:var(--head)}
+
+/* borne kilométrique : numéro de section */
+.borne{display:inline-grid;grid-template-rows:auto 1fr;width:46px;height:56px;border-radius:23px 23px 6px 6px;overflow:hidden;background:#f6f5ef;color:#111;box-shadow:inset 0 0 0 1px rgba(0,0,0,.12),0 6px 14px -6px rgba(0,0,0,.4);flex:none;text-align:center}
+.borne::before{content:"";height:20px;background:#e0301e}
+.borne b{font:800 1.25rem/1 var(--f-display);display:grid;place-items:center}
+.sh{display:flex;gap:18px;align-items:flex-start;margin-bottom:32px}
+.sh>div{display:grid;gap:10px;max-width:48rem}
+.sh h2{font-size:clamp(2.3rem,5.4vw,4rem)}
+.sh p{color:var(--muted);font-size:1.06rem;max-width:42rem}
+
+/* --- boutons --- */
+.btn{--b:var(--fg);display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:46px;padding:12px 20px;border-radius:99px;border:1.5px solid transparent;font:700 .95rem/1 var(--f-body);text-decoration:none;cursor:pointer;transition:transform .2s var(--ease),background .2s,border-color .2s,color .2s;white-space:nowrap}
+.btn:active{transform:translateY(1px) scale(.98)}
+.btn.primary{background:var(--fluo);color:var(--fluo-ink)}
+.btn.primary:hover{background:#e6ff7a}
+.btn.ghost{border-color:var(--line-strong);color:var(--fg);background:transparent}
+.btn.ghost:hover{border-color:var(--fg)}
+.btn:disabled{opacity:.45;cursor:not-allowed;transform:none}
+.btn svg{width:18px;height:18px;flex:none}
+.btn .arr{transition:transform .2s var(--ease)}
+.btn:hover .arr{transform:translateX(3px)}
+
+/* --- panneaux --- */
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-m);padding:20px;min-width:0;box-shadow:var(--shadow)}
+.legend{display:flex;gap:6px 16px;flex-wrap:wrap;font-size:.78rem;color:var(--muted)}
+.legend i{display:inline-block;width:18px;height:5px;border-radius:3px;vertical-align:middle;margin-right:6px}
+.note{font-size:.84rem;color:var(--muted)}
+
+/* --- en-tête du site --- */
+.site{position:sticky;top:0;z-index:50;background:color-mix(in srgb,var(--bg) 78%,transparent);backdrop-filter:saturate(1.4) blur(14px);-webkit-backdrop-filter:saturate(1.4) blur(14px);border-bottom:1px solid var(--line);color:var(--fg)}
+.site .wrap{display:flex;align-items:center;gap:20px;height:64px}
+.brand{display:flex;align-items:center;gap:10px;color:var(--fg);text-decoration:none;font:800 1.35rem/1 var(--f-display);text-transform:uppercase;letter-spacing:.02em;white-space:nowrap}
+.brand .logo{width:34px;height:34px;border-radius:10px;background:var(--fluo);color:var(--fluo-ink);display:grid;place-items:center;flex:none}
+.brand .logo svg{width:24px;height:24px}
+.site nav{margin-left:auto}
+.site nav ul{list-style:none;display:flex;gap:4px;margin:0;padding:0}
+.site nav a{display:block;padding:8px 12px;border-radius:99px;color:var(--muted);text-decoration:none;font-size:.9rem;font-weight:500;transition:color .2s,background .2s}
+.site nav a:hover,.site nav a[aria-current="page"]{color:var(--fg);background:var(--surface-2)}
+.site nav a.cta{background:var(--fluo);color:var(--fluo-ink);font-weight:700}
+.icon-btn{width:40px;height:40px;border-radius:50%;border:1px solid var(--line);background:transparent;color:var(--fg);display:grid;place-items:center;cursor:pointer;flex:none}
+.icon-btn:hover{border-color:var(--line-strong)}
+.icon-btn svg{width:18px;height:18px}
+.menu-btn{display:none}
+@media (max-width:900px){
+  .menu-btn{display:grid}
+  .site nav{position:fixed;inset:64px 0 auto 0;background:var(--bg);border-bottom:1px solid var(--line);padding:12px 20px 20px;transform:translateY(-8px);opacity:0;pointer-events:none;transition:opacity .2s,transform .2s var(--ease)}
+  .site nav.open{opacity:1;transform:none;pointer-events:auto}
+  .site nav ul{flex-direction:column;gap:2px}
+  .site nav a{padding:14px 12px;font-size:1.05rem}
+  .site .wrap{gap:10px}
+}
+
+/* --- pied de page --- */
+.foot{border-top:1px solid var(--line);color:var(--muted);font-size:.86rem}
+.foot .wrap{display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:28px;padding-block:44px 36px}
+.foot h3{font:500 .72rem/1 var(--f-mono);letter-spacing:.14em;color:var(--fg);margin-bottom:12px}
+.foot ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.foot a{color:var(--muted);text-decoration:none}
+.foot a:hover{color:var(--fg)}
+.foot .big{font:800 clamp(2.4rem,6vw,4.2rem)/.9 var(--f-display);text-transform:uppercase;color:var(--fg);margin-bottom:14px}
+.foot .big span{color:var(--accent)}
+@media (max-width:760px){.foot .wrap{grid-template-columns:1fr 1fr}.foot .wrap>:first-child{grid-column:1/-1}}
+
+/* --- formulaires --- */
+.field{display:grid;gap:6px;min-width:0}
+.field label,.field .lab{font-size:.8rem;font-weight:600;color:var(--muted)}
+.input,.field input,.field select{font:500 1rem/1.2 var(--f-body);padding:12px 14px;border-radius:var(--r-s);border:1.5px solid var(--line);background:var(--surface-2);color:var(--fg);width:100%;min-height:46px;transition:border-color .2s}
+.field input:hover,.field select:hover{border-color:var(--line-strong)}
+.field input:focus,.field select:focus{border-color:var(--accent);outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 25%,transparent)}
+
+/* apparition au défilement (désactivée si mouvement réduit) */
+.reveal{opacity:0;transform:translateY(18px);transition:opacity .7s var(--ease),transform .7s var(--ease)}
+.reveal.in{opacity:1;transform:none}
+@media (prefers-reduced-motion:reduce){.reveal{opacity:1;transform:none}}
+.no-js .reveal{opacity:1;transform:none}

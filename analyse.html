@@ -1,229 +1,294 @@
 <!doctype html>
-<html lang="fr">
+<html lang="fr" class="no-js">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Analyser ma sortie · La météo du cyclo</title>
 <meta name="description" content="Importez le GPX de votre sortie : pluie, vent par tronçon, pentes et meilleure heure de départ, avec le modèle AROME de Météo-France.">
+<meta property="og:title" content="Analyser ma sortie · La météo du cyclo">
+<meta property="og:description" content="Vent tronçon par tronçon, pluie, pentes et meilleure heure de départ pour votre GPX.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://www.lameteoducyclo.fr/analyse.html">
+<link rel="canonical" href="https://www.lameteoducyclo.fr/analyse.html">
 <link rel="icon" href="icone-velo.svg" type="image/svg+xml">
 <link rel="icon" href="icone-velo.ico" sizes="48x48">
 <link rel="apple-touch-icon" href="icone-velo-180.png">
-<meta name="theme-color" content="#13344d">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0b0d0c">
+<script>try{var t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t}catch(e){}document.documentElement.classList.remove("no-js")</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://api.open-meteo.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;800;900&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="css/site.css?v=919050c55b">
 <style>
-:root{
-  --bg:#f3f5f7; --surface:#ffffff; --fg:#17202a; --muted:#5b6876; --line:#d9dfe5;
-  --accent:#1f5f8b; --accent-ink:#ffffff; --accent-soft:#e3eef6; --hero:#13344d; --hero-fg:#eef4f9; --hero-muted:#a9c0d3;
-  --head:#c2412d; --tail:#2f8a57; --cross:#b88a17; --rain:#3b6fd1; --night:#2b3445;
-  --f-display:"Barlow Condensed","Arial Narrow",system-ui,sans-serif;
-  --f-body:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif;
-  --f-mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
-}
-@media (prefers-color-scheme: dark){:root{
-  --bg:#10161d; --surface:#18212b; --fg:#e6ecf2; --muted:#9aa8b6; --line:#2a3642;
-  --accent:#6fb3e0; --accent-ink:#0d1a24; --accent-soft:#1c3142; --hero:#0b1f2e; --hero-fg:#eef4f9; --hero-muted:#93adc2;
-  --head:#ef7a62; --tail:#5cc489; --cross:#e0b84a; --rain:#7fa6f0; --night:#0b0f15; color-scheme:dark}}
-*{box-sizing:border-box}
-[hidden]{display:none!important}
-body{background:var(--bg);color:var(--fg);font-family:var(--f-body);font-size:15px;line-height:1.55;margin:0}
-.in{max-width:1000px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
-h1,h2,h3{font-family:var(--f-display);font-weight:600;margin:0;line-height:1.08;text-wrap:balance}
-h2{font-size:1.6rem;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
-h2 small{font-family:var(--f-mono);font-size:.72rem;color:var(--muted);font-weight:400}
-p{margin:0}
-a{color:var(--accent)}
-.eyebrow{font-family:var(--f-mono);font-size:.72rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
-nav{background:var(--hero);color:var(--hero-fg)}
-nav .in{display:flex;align-items:center;justify-content:space-between;gap:16px;padding-block:14px}
-.brand{font-family:var(--f-display);font-size:1.4rem;font-weight:700;color:var(--hero-fg);text-decoration:none;display:flex;align-items:center;gap:8px}
-.brand svg{width:26px;height:26px}
-nav a.back{color:var(--hero-muted);font-size:.9rem;text-decoration:none}
-header.top{background:var(--hero);color:var(--hero-fg)}
-header.top .in{padding-block:8px 32px;display:grid;gap:10px}
-header.top h1{font-size:clamp(2.2rem,5.5vw,3.2rem);font-weight:700}
-header.top p{color:var(--hero-muted);max-width:44rem}
-main .in{display:flex;flex-direction:column;gap:28px;padding-block:28px 56px}
-.panel{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px;min-width:0}
-.setup{display:grid;grid-template-columns:1.2fr 1fr;gap:16px}
-@media (max-width:760px){.setup{grid-template-columns:1fr}}
-.drop{border:2px dashed var(--line);border-radius:12px;padding:24px 16px;text-align:center;display:grid;gap:10px;place-items:center;cursor:pointer;transition:border-color .15s,background .15s}
-.drop.over{border-color:var(--accent);background:var(--accent-soft)}
-.drop strong{font-family:var(--f-display);font-size:1.4rem;font-weight:600}
-.drop .file{font-family:var(--f-mono);font-size:.82rem;color:var(--tail)}
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;font-weight:600;font-size:.95rem;padding:11px 18px;border-radius:8px;border:1px solid transparent;cursor:pointer;font-family:var(--f-body)}
-.btn.primary{background:var(--accent);color:var(--accent-ink)}
-.btn.ghost{border-color:var(--line);background:transparent;color:var(--fg)}
-.btn:disabled{opacity:.5;cursor:not-allowed}
-.btn:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.fields{display:grid;gap:12px}
-.field{display:grid;gap:4px}
-.field label{font-size:.82rem;color:var(--muted)}
-.field input,.field select{font:inherit;padding:9px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg);width:100%}
+.top{position:relative;overflow:hidden;background:radial-gradient(100% 120% at 100% 0%,#1a2213 0%,transparent 55%),var(--bg)}
+.top .wrap{padding-block:48px 120px;display:grid;gap:14px}
+.top h1{font-size:clamp(3.2rem,9vw,7rem);font-weight:900;line-height:.85}
+.top h1 span{color:var(--fluo)}
+.top p{color:var(--muted);max-width:44rem;font-size:1.08rem}
+.top .contour{position:absolute;right:-60px;top:-40px;width:620px;max-width:70%;opacity:.16;pointer-events:none;color:var(--fluo)}
+main>.wrap{display:flex;flex-direction:column;gap:56px;padding-bottom:72px}
+
+/* réglages */
+.setup{display:grid;grid-template-columns:1fr 1.15fr;gap:16px;margin-top:-84px;position:relative}
+@media (max-width:860px){.setup{grid-template-columns:1fr}}
+.step-h{display:flex;align-items:center;gap:12px;margin-bottom:16px}
+.step-h .n{width:30px;height:30px;border-radius:50%;background:var(--fg);color:var(--bg);display:grid;place-items:center;font:800 1rem/1 var(--f-display);flex:none}
+.step-h h2{font-size:1.6rem}
+.drop{border:2px dashed var(--line-strong);border-radius:var(--r-m);padding:32px 16px;text-align:center;display:grid;gap:10px;place-items:center;cursor:pointer;transition:border-color .2s,background .2s;min-height:200px}
+.drop:hover,.drop.over{border-color:var(--accent);background:var(--accent-soft)}
+.drop:focus-within{border-color:var(--accent)}
+.drop svg{width:44px;height:44px;color:var(--accent)}
+.drop strong{font:800 1.6rem/1 var(--f-display);text-transform:uppercase}
+.drop .file{font:600 .86rem/1.3 var(--f-mono);color:var(--tail)}
+.drop.ok{border-style:solid;border-color:var(--tail)}
+.or{display:flex;align-items:center;gap:12px;color:var(--muted);font-size:.8rem;margin:14px 0}
+.or::before,.or::after{content:"";flex:1;height:1px;background:var(--line)}
+.fields{display:grid;gap:14px}
 .row2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-.msg{font-size:.9rem;padding:10px 12px;border-radius:8px;background:var(--accent-soft)}
-.msg.err{color:var(--head)}
-.verdict{display:grid;grid-template-columns:1.2fr 1fr;gap:16px;align-items:start}
-@media (max-width:760px){.verdict{grid-template-columns:1fr}}
-.big{font-family:var(--f-display);font-size:clamp(2.2rem,6vw,3rem);font-weight:700;line-height:1}
-.pill{display:inline-block;font-family:var(--f-mono);font-size:.72rem;padding:2px 8px;border-radius:99px;border:1px solid currentColor;white-space:nowrap}
-.pill.ok{color:var(--tail)} .pill.warn{color:var(--cross)} .pill.bad{color:var(--head)}
-.kv{display:grid;grid-template-columns:auto 1fr;gap:3px 14px;font-size:.9rem;margin:0}
-.kv dt{color:var(--muted)} .kv dd{margin:0;font-variant-numeric:tabular-nums}
-.stats{display:flex;flex-wrap:wrap;gap:6px 18px;font-family:var(--f-mono);font-size:.84rem;color:var(--muted)}
-.stats b{color:var(--fg);font-weight:500}
-.timeline{position:relative;height:66px;margin-top:6px}
-.tl-bar{position:absolute;left:0;right:0;top:22px;height:18px;border-radius:4px;overflow:hidden;display:flex;background:var(--accent-soft)}
+.days{display:flex;gap:6px;overflow-x:auto;position:relative;padding-bottom:4px;scrollbar-width:thin}
+.days{position:relative}
+.days input{position:absolute;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none}
+.days label{flex:none;display:grid;gap:2px;justify-items:center;padding:10px 12px;min-width:62px;border-radius:12px;border:1.5px solid var(--line);background:var(--surface-2);cursor:pointer;transition:border-color .2s,background .2s}
+.days label b{font:800 1.3rem/1 var(--f-display)}
+.days label span{font:500 .7rem/1 var(--f-mono);color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.days input:checked+label{background:var(--fg);border-color:var(--fg);color:var(--bg)}
+.days input:checked+label span{color:inherit;opacity:.75}
+.days input:focus-visible+label{outline:3px solid var(--fluo);outline-offset:2px}
+details.more summary{cursor:pointer;font-size:.88rem;font-weight:600;color:var(--muted);list-style:none}
+details.more summary::-webkit-details-marker{display:none}
+details.more summary::before{content:"+ ";color:var(--accent)}
+details.more[open] summary::before{content:"− "}
+details.more .fields{margin-top:12px}
+.status{font-size:.9rem;padding:12px 14px;border-radius:var(--r-s);background:var(--surface-2);border:1px solid var(--line)}
+.status.err{color:var(--head);border-color:color-mix(in srgb,var(--head) 40%,transparent)}
+#go{width:100%;min-height:56px;font-size:1.05rem}
+
+/* glisser-déposer sur toute la page */
+.dropall{position:fixed;inset:0;z-index:90;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(6px);display:grid;place-items:center;pointer-events:none;opacity:0;transition:opacity .15s}
+.dropall.on{opacity:1}
+.dropall div{border:3px dashed var(--fluo);border-radius:var(--r-l);padding:48px 64px;font:900 clamp(2rem,6vw,4rem)/1 var(--f-display);text-transform:uppercase;color:var(--fg)}
+
+/* résultats */
+.subnav{position:sticky;top:64px;z-index:40;margin:-28px calc(-1*max(20px,env(safe-area-inset-left,0px))) 0;padding:10px max(20px,env(safe-area-inset-left,0px));background:color-mix(in srgb,var(--bg) 85%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
+.subnav ul{list-style:none;margin:0;padding:0;display:flex;gap:4px}
+.subnav a{display:block;padding:8px 14px;border-radius:99px;font-size:.86rem;font-weight:600;color:var(--muted);text-decoration:none;white-space:nowrap}
+.subnav a:hover,.subnav a.on{background:var(--surface-2);color:var(--fg)}
+#results{display:flex;flex-direction:column;gap:56px}
+#results>section{scroll-margin-top:130px}
+.sec-h{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+.sec-h h2{font-size:clamp(2rem,4.5vw,3rem)}
+.sec-h small{font:500 .76rem/1 var(--f-mono);color:var(--muted);text-transform:uppercase;letter-spacing:.08em}
+
+.verdict{display:grid;grid-template-columns:1.35fr 1fr;gap:16px;align-items:stretch}
+@media (max-width:860px){.verdict{grid-template-columns:1fr}}
+.vcard{position:relative;overflow:hidden;display:grid;gap:14px;align-content:start}
+.vcard::before{content:"";position:absolute;left:0;top:0;bottom:0;width:6px;background:var(--tail)}
+.vcard.warn::before{background:var(--cross)} .vcard.bad::before{background:var(--head)}
+.big{font:900 clamp(3rem,9vw,5.6rem)/.86 var(--f-display);text-transform:uppercase}
+#vText{font-size:1.02rem;max-width:40rem}
+.stats{display:flex;flex-wrap:wrap;gap:6px 18px;font:500 .8rem/1.4 var(--f-mono);color:var(--muted)}
+.stats b{color:var(--fg);font-weight:600}
+.share{display:flex;flex-wrap:wrap;gap:8px}
+.btn.wa{background:#25d366;color:#04140b}
+.btn.wa:hover{background:#4be082}
+.fields-grid{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--line);border-radius:var(--r-m);overflow:hidden;border:1px solid var(--line);box-shadow:var(--shadow);margin:0}
+.fields-grid div{background:var(--surface);padding:16px;display:grid;gap:4px;align-content:start}
+.fields-grid dt{font:500 .66rem/1 var(--f-mono);letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.fields-grid dd{margin:0;font:800 2.2rem/1 var(--f-display);font-variant-numeric:tabular-nums}
+.fields-grid dd small{display:block;font:500 .78rem/1.3 var(--f-body);color:var(--muted);margin-top:4px}
+
+.timeline{position:relative;height:74px;margin-top:4px}
+.tl-bar{position:absolute;left:0;right:0;top:24px;height:22px;border-radius:6px;overflow:hidden;display:flex;background:var(--surface-2)}
 .tl-bar span{height:100%}
-.tl-ride{position:absolute;top:16px;height:30px;border:2px solid var(--fg);border-radius:6px}
-.tl-ticks{position:absolute;left:0;right:0;top:46px;font-family:var(--f-mono);font-size:.68rem;color:var(--muted)}
+.tl-ride{position:absolute;top:17px;height:36px;border:2.5px solid var(--fg);border-radius:8px;box-shadow:0 0 0 3px color-mix(in srgb,var(--fluo) 35%,transparent)}
+.tl-ticks{position:absolute;left:0;right:0;top:56px;font:500 .68rem/1 var(--f-mono);color:var(--muted)}
 .tl-ticks span{position:absolute;transform:translateX(-50%)}
-.tl-lab{position:absolute;top:0;font-family:var(--f-mono);font-size:.7rem;transform:translateX(-50%);white-space:nowrap}
-.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:.8rem;color:var(--muted)}
-.legend i{display:inline-block;width:18px;height:4px;border-radius:2px;vertical-align:middle;margin-right:5px}
-.tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
-table{border-collapse:collapse;width:100%;font-size:.86rem;min-width:620px}
-th,td{padding:8px 10px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
-th{font-family:var(--f-mono);font-weight:500;font-size:.7rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.tl-lab{position:absolute;top:0;font:600 .74rem/1 var(--f-mono);transform:translateX(-50%);white-space:nowrap}
+.tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:var(--r-m);background:var(--surface);margin-top:14px;box-shadow:var(--shadow)}
+table{border-collapse:collapse;width:100%;font-size:.88rem;min-width:640px}
+th,td{padding:11px 12px;text-align:left;border-bottom:1px solid var(--line);vertical-align:middle}
+th{font:500 .66rem/1 var(--f-mono);text-transform:uppercase;letter-spacing:.1em;color:var(--muted);background:var(--surface-2);position:sticky;top:0}
 tr:last-child td{border-bottom:0}
-tr.best td{background:var(--accent-soft)}
+tbody tr:hover td{background:var(--surface-2)}
+tr.best td{background:color-mix(in srgb,var(--tail) 6%,transparent)}
 td.num{font-family:var(--f-mono);font-variant-numeric:tabular-nums;white-space:nowrap}
-.w{font-family:var(--f-mono);font-size:.78rem;white-space:nowrap}
+.w{font:600 .78rem/1 var(--f-mono);white-space:nowrap}
 .w.face{color:var(--head)} .w.dos{color:var(--tail)} .w.trav{color:var(--cross)}
-#map{height:420px;border-radius:12px;border:1px solid var(--line);z-index:0}
-@media (max-width:560px){#map{height:320px}}
-#prof{display:block;width:100%;height:auto}
-.climb{display:grid;grid-template-columns:5.5rem 1fr auto;gap:10px;align-items:baseline;padding:8px 0;border-bottom:1px solid var(--line);font-size:.9rem}
-.climb:last-child{border-bottom:0}
-.climb .k{font-family:var(--f-mono);font-size:.8rem;color:var(--muted)}
-.climb .g{font-family:var(--f-mono);font-size:.8rem;white-space:nowrap}
-ul.kit{margin:0;padding-left:1.1rem;display:grid;gap:4px}
-.note{font-size:.82rem;color:var(--muted)}
-footer{font-size:.82rem;color:var(--muted)}
-footer .in{padding-block:24px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+#map{height:min(60vh,520px);min-height:320px;border-radius:var(--r-m);border:1px solid var(--line);z-index:0;background:var(--surface-2)}
+:root[data-theme="dark"] #map .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.85) contrast(.9) saturate(.6)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) #map .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.85) contrast(.9) saturate(.6)}}
 .leaflet-container{font-family:var(--f-body)}
-.share{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
-.btn.wa{background:#1f8f4e;color:#fff;text-decoration:none}
-.btn.wa svg{flex:none}
+.leaflet-tooltip{font:600 .78rem/1.2 var(--f-mono)}
+#windSum{margin-top:12px;font-size:1rem}
+.profbox{position:relative}
+#prof{display:block;width:100%;height:auto;touch-action:pan-y}
+.ptip{position:absolute;top:8px;pointer-events:none;background:var(--fg);color:var(--bg);border-radius:10px;padding:8px 10px;font:500 .74rem/1.4 var(--f-mono);white-space:nowrap;transform:translateX(-50%);box-shadow:0 10px 30px -10px rgba(0,0,0,.6)}
+.ptip b{font-weight:700}
+.climb{display:grid;grid-template-columns:5.5rem 1fr auto;gap:12px;align-items:baseline;padding:11px 0;border-bottom:1px solid var(--line);font-size:.92rem}
+.climb:last-child{border-bottom:0}
+.climb .k{font:500 .8rem/1 var(--f-mono);color:var(--muted)}
+.climb .g{font:600 .8rem/1 var(--f-mono);white-space:nowrap}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media (max-width:760px){.two{grid-template-columns:1fr}}
+ul.kit{margin:0;padding:0;list-style:none;display:grid;gap:10px}
+ul.kit li{display:grid;grid-template-columns:26px 1fr;gap:10px;align-items:start}
+ul.kit li::before{content:"✓";width:26px;height:26px;border-radius:50%;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center;font-weight:800;font-size:.8rem}
 </style>
 </head>
 <body>
-<nav aria-label="Navigation"><div class="in">
-  <a class="brand" href="./">
-    <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="22" r="6"/><circle cx="24" cy="22" r="6"/><path d="M8 22l6-10h7l3 10M14 12l-2-4h-3M21 12l1-3"/><path d="M4 5h9M7 9h6" opacity=".6"/></svg>
-    La météo du cyclo
-  </a>
-  <a class="back" href="./">← Accueil</a>
-</div></nav>
-<header class="top"><div class="in">
-  <div class="eyebrow" style="color:var(--hero-muted)">Analyse de sortie</div>
-  <h1>Analyser ma sortie</h1>
-  <p>Importez le fichier GPX de votre parcours et choisissez le jour. Le site calcule la pluie, le vent tronçon par tronçon et les pentes, puis vous dit à quelle heure partir.</p>
-</div></header>
+<a class="skip" href="#setup">Aller à l'analyse</a>
+<header class="site">
+  <div class="wrap">
+    <a class="brand" href="./" aria-label="La météo du cyclo, accueil">
+      <span class="logo"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="21" r="5.5"/><circle cx="24" cy="21" r="5.5"/><path d="M8 21l5.5-9h7L24 21M13.5 12l-2-3.5h-3M20.5 12l1-3"/></svg></span>
+      <span>La météo du cyclo</span>
+    </a>
+    <nav id="mainNav" aria-label="Navigation principale">
+      <ul>
+        <li><a href="./#express">Quand rouler</a></li>
+        <li><a href="./#relief">Sortie du club</a></li>
+        <li><a href="https://pbp2027.lameteoducyclo.fr/">PBP 2027</a></li>
+        <li><a class="cta" href="analyse.html" aria-current="page">Analyser un GPX</a></li>
+      </ul>
+    </nav>
+    <button class="icon-btn" id="themeBtn" type="button" aria-label="Changer de thème"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z"/></svg></button>
+    <button class="icon-btn menu-btn" id="menuBtn" type="button" aria-label="Menu" aria-expanded="false" aria-controls="mainNav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/></svg></button>
+  </div>
+</header>
 
-<main><div class="in">
+<section class="top dark" aria-labelledby="titre">
+  <svg class="contour" viewBox="0 0 400 300" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><path d="M20 250C80 180 120 220 170 160S260 60 380 90"/><path d="M20 270C90 200 130 240 180 180S270 85 380 115"/><path d="M20 290C100 220 140 260 190 200S280 110 380 140"/><path d="M40 230C90 165 115 200 160 140S250 35 380 65"/><path d="M60 210C100 150 115 180 150 120S240 12 380 40"/></svg>
+  <div class="wrap">
+    <div class="eyebrow">Analyse de parcours</div>
+    <h1 id="titre">Analyser<br><span>ma sortie</span></h1>
+    <p>Déposez le GPX de votre parcours, choisissez le jour. Le site calcule la pluie, le vent tronçon par tronçon et les pentes, puis vous dit à quelle heure partir.</p>
+  </div>
+</section>
 
-<section class="setup" aria-label="Votre sortie">
-  <div class="panel" style="display:grid;gap:12px">
+<main id="main"><div class="wrap">
+
+<section class="setup" id="setup" aria-label="Votre sortie">
+  <div class="panel">
+    <div class="step-h"><span class="n">1</span><h2>Le parcours</h2></div>
     <label class="drop" id="drop" for="gpx">
-      <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" style="width:40px;color:var(--accent)"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
-      <strong>Déposez votre fichier GPX ici</strong>
-      <span class="note">ou touchez pour le choisir. Export depuis Strava, Garmin, Komoot, RideWithGPS, OpenRunner…</span>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
+      <strong>Déposez votre GPX</strong>
+      <span class="note">ou touchez pour le choisir · Strava, Garmin, Komoot, RideWithGPS, OpenRunner…</span>
       <span class="file" id="fileName"></span>
     </label>
-    <input type="file" id="gpx" accept=".gpx,application/gpx+xml,application/xml,text/xml" hidden>
-    <button class="btn ghost" type="button" id="demo">Essayer avec une boucle exemple autour de Serris</button>
+    <input type="file" id="gpx" accept=".gpx,application/gpx+xml,application/xml,text/xml" class="sr">
+    <div class="or">ou</div>
+    <button class="btn ghost" type="button" id="demo" style="width:100%;white-space:normal;text-align:center">Essayer avec la boucle exemple (92 km, Serris)</button>
   </div>
   <form class="panel fields" id="form">
-    <div class="field"><label for="day">Jour de la sortie</label><select id="day"></select></div>
+    <div class="step-h" style="margin-bottom:0"><span class="n">2</span><h2>Le jour et votre rythme</h2></div>
+    <div class="field"><span class="lab" id="dayLab">Jour de la sortie</span><div class="days" id="dayChips" role="radiogroup" aria-labelledby="dayLab"></div><select id="day" hidden aria-hidden="true" tabindex="-1"></select></div>
     <div class="row2">
-      <div class="field"><label for="speed">Vitesse moyenne sur le plat (km/h)</label><input id="speed" type="number" min="8" max="45" step="0.5" value="25"></div>
-      <div class="field"><label for="pause">Pauses au total (min)</label><input id="pause" type="number" min="0" max="600" step="5" value="20"></div>
+      <div class="field"><label for="speed">Vitesse sur le plat (km/h)</label><input id="speed" type="number" inputmode="decimal" min="8" max="45" step="0.5" value="25"></div>
+      <div class="field"><label for="pause">Pauses au total (min)</label><input id="pause" type="number" inputmode="numeric" min="0" max="600" step="5" value="20"></div>
     </div>
-    <div class="row2">
-      <div class="field"><label for="earliest">Partir au plus tôt à</label><input id="earliest" type="time" value="07:00"></div>
-      <div class="field"><label for="latest">Partir au plus tard à</label><input id="latest" type="time" value="15:00"></div>
-    </div>
-    <div class="field"><label for="fixed">Heure de départ du groupe (facultatif)</label><input id="fixed" type="time" value=""><span class="note">Pour une sortie club à heure fixe : l'analyse et le message de partage se font pour cette heure, avec le meilleur créneau en comparaison.</span></div>
-    <button class="btn primary" type="submit" id="go" disabled>Analyser la sortie</button>
-    <p class="msg" id="status" role="status">Choisissez un fichier GPX pour commencer.</p>
+    <div class="field"><label for="fixed">Heure de départ du groupe <span style="font-weight:400">(facultatif)</span></label><input id="fixed" type="time" value=""><span class="note">Sortie club à heure fixe&nbsp;: l'analyse et le message de partage se font pour cette heure, avec le meilleur créneau en comparaison.</span></div>
+    <details class="more"><summary>Plage de départ possible</summary>
+      <div class="row2 fields">
+        <div class="field"><label for="earliest">Au plus tôt</label><input id="earliest" type="time" value="07:00"></div>
+        <div class="field"><label for="latest">Au plus tard</label><input id="latest" type="time" value="15:00"></div>
+      </div>
+    </details>
+    <button class="btn primary" type="submit" id="go" disabled>Analyser la sortie <span class="arr" aria-hidden="true">→</span></button>
+    <p class="status" id="status" role="status">Choisissez un fichier GPX pour commencer.</p>
   </form>
 </section>
 
-<div id="results" hidden style="display:flex;flex-direction:column;gap:28px">
+<div id="results" hidden>
 
-<section aria-label="Verdict">
+<nav class="subnav" aria-label="Sections de l'analyse"><ul>
+  <li><a href="#r-verdict">Verdict</a></li><li><a href="#r-journee">La journée</a></li><li><a href="#r-carte">Carte du vent</a></li><li><a href="#r-troncons">Tronçons</a></li><li><a href="#r-profil">Profil</a></li><li><a href="#r-tenue">Tenue</a></li>
+</ul></nav>
+
+<section id="r-verdict" aria-label="Verdict">
   <div class="verdict">
-    <div class="panel" style="display:grid;gap:10px">
-      <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:baseline"><span class="eyebrow" id="vDay"></span><span class="pill" id="vPill"></span></div>
+    <div class="panel vcard" id="vCard">
+      <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center"><span class="eyebrow" id="vDay"></span><span class="pill" id="vPill"></span></div>
       <div class="big" id="vTime"></div>
       <p id="vText"></p>
       <div class="stats" id="routeStats"></div>
       <div class="share">
-        <a class="btn wa" id="shareWa" href="#" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6a2.7 2.7 0 0 0 1.8-1.2 2.2 2.2 0 0 0 .2-1.2c-.1-.2-.3-.2-.5-.3z"/></svg>Partager sur WhatsApp</a>
+        <a class="btn wa" id="shareWa" href="#" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6a2.7 2.7 0 0 0 1.8-1.2 2.2 2.2 0 0 0 .2-1.2c-.1-.2-.3-.2-.5-.3z"/></svg>Partager sur WhatsApp</a>
         <button class="btn ghost" type="button" id="shareCopy">Copier le message</button>
         <button class="btn ghost" type="button" id="shareNative" hidden>Partager…</button>
       </div>
       <p class="note" id="shareMsg" role="status"></p>
     </div>
-    <div class="panel"><dl class="kv" id="vKv"></dl></div>
+    <dl class="fields-grid" id="vKv"></dl>
   </div>
 </section>
 
-<section aria-label="Créneau">
-  <h2>La journée <small id="tlLab"></small></h2>
+<section id="r-journee" aria-label="La journée">
+  <div class="sec-h"><h2>La journée</h2><small id="tlLab"></small></div>
   <div class="panel">
     <div class="timeline" id="tl"></div>
-    <div class="legend" style="margin-top:8px">
+    <div class="legend" style="margin-top:10px">
       <span><i style="background:var(--rain)"></i>Pluie (plus foncé = plus fort)</span>
-      <span><i style="background:var(--accent-soft)"></i>Sec</span>
+      <span><i style="background:var(--surface-2);border:1px solid var(--line)"></i>Sec</span>
       <span><i style="background:var(--night)"></i>Nuit</span>
       <span><i style="background:transparent;border:2px solid var(--fg);height:10px"></i>Votre sortie</span>
     </div>
   </div>
   <div class="tablewrap"><table>
-    <thead><tr><th>Départ</th><th>Retour</th><th>Pluie</th><th>Vent moyen</th><th>Ressenti mini</th><th>De nuit</th><th>Avis</th></tr></thead>
+    <caption class="sr">Comparaison des heures de départ</caption>
+    <thead><tr><th scope="col">Départ</th><th scope="col">Retour</th><th scope="col">Pluie</th><th scope="col">Vent moyen</th><th scope="col">Ressenti mini</th><th scope="col">De nuit</th><th scope="col">Avis</th></tr></thead>
     <tbody id="cands"></tbody>
   </table></div>
 </section>
 
-<section aria-label="Carte">
-  <h2>Vent sur le parcours <small id="mapLab"></small></h2>
-  <div id="map" role="img" aria-label="Carte du parcours colorée selon le vent"></div>
-  <div class="legend"><span><i style="background:var(--tail)"></i>Vent de dos</span><span><i style="background:var(--cross)"></i>Travers</span><span><i style="background:var(--head)"></i>Vent de face</span></div>
+<section id="r-carte" aria-label="Carte du vent">
+  <div class="sec-h"><h2>Le vent sur le parcours</h2><small id="mapLab"></small></div>
+  <div id="map" role="region" aria-label="Carte du parcours colorée selon le vent"></div>
+  <div class="legend" style="margin-top:10px"><span><i style="background:var(--tail)"></i>Vent de dos</span><span><i style="background:var(--cross)"></i>Travers</span><span><i style="background:var(--head)"></i>Vent de face</span><span>Pastilles : sens du vent aux points de prévision</span></div>
   <p id="windSum"></p>
 </section>
 
-<section aria-label="Tronçons">
-  <h2>Tronçon par tronçon</h2>
-  <div class="tablewrap"><table>
-    <thead><tr><th>Km</th><th>Passage</th><th>Cap</th><th>D+</th><th>Vent</th><th>Rafales</th><th>Pluie</th><th>Ressenti</th></tr></thead>
+<section id="r-troncons" aria-label="Tronçons">
+  <div class="sec-h"><h2>Tronçon par tronçon</h2></div>
+  <div class="tablewrap" style="margin-top:0"><table>
+    <caption class="sr">Vent, pluie et ressenti par tronçon</caption>
+    <thead><tr><th scope="col">Km</th><th scope="col">Passage</th><th scope="col">Cap</th><th scope="col">D+</th><th scope="col">Vent</th><th scope="col">Rafales</th><th scope="col">Pluie</th><th scope="col">Ressenti</th></tr></thead>
     <tbody id="segs"></tbody>
   </table></div>
-  <p class="note">Vent : composante moyenne le long du tronçon, mesurée à 10 m du sol (environ 25 % de moins à hauteur de cycliste). Heures de passage estimées avec votre vitesse, ralentie dans les montées.</p>
+  <p class="note" style="margin-top:10px">Vent : composante moyenne le long du tronçon, mesurée à 10 m du sol (environ 25 % de moins à hauteur de cycliste). Heures de passage estimées avec votre vitesse, ralentie dans les montées.</p>
 </section>
 
-<section aria-label="Profil">
-  <h2>Profil et montées</h2>
-  <div class="panel"><svg id="prof" viewBox="0 0 700 180" role="img" aria-label="Profil altimétrique"></svg></div>
-  <div class="panel" id="climbs"></div>
+<section id="r-profil" aria-label="Profil">
+  <div class="sec-h"><h2>Profil et montées</h2><small>survolez le profil · le point suit sur la carte</small></div>
+  <div class="panel profbox"><svg id="prof" viewBox="0 0 700 200" role="img" aria-label="Profil altimétrique coloré selon le vent"></svg><div class="ptip" id="ptip" hidden></div></div>
+  <div class="panel" id="climbs" style="margin-top:14px"></div>
 </section>
 
-<section aria-label="Tenue">
-  <h2>Tenue conseillée <small id="kitLab"></small></h2>
-  <div class="panel"><ul class="kit" id="kit"></ul></div>
-</section>
-
-<section aria-label="Alertes">
-  <div class="panel note">Avant de partir, vérifiez les vigilances officielles sur <a href="https://vigilance.meteofrance.fr/" target="_blank" rel="noopener">vigilance.meteofrance.fr</a> pour les départements traversés. Prévision : <span id="srcModel"></span> via <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>, consultée à <span id="srcTime"></span>. Les calculs de vent, d'horaires et de tenue sont des estimations.</div>
+<section id="r-tenue" aria-label="Tenue et sources">
+  <div class="sec-h"><h2>Tenue conseillée</h2><small id="kitLab"></small></div>
+  <div class="two">
+    <div class="panel"><ul class="kit" id="kit"></ul></div>
+    <div class="panel note">Avant de partir, vérifiez les vigilances officielles sur <a href="https://vigilance.meteofrance.fr/" target="_blank" rel="noopener">vigilance.meteofrance.fr</a> pour les départements traversés.<br><br>Prévision&nbsp;: <span id="srcModel"></span> via <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>, consultée à <span id="srcTime"></span>. Les calculs de vent, d'horaires et de tenue sont des estimations. Votre fichier GPX reste dans votre navigateur.</div>
+  </div>
 </section>
 
 </div>
 </div></main>
 
-<footer><div class="in"><span>La météo du cyclo · <a href="./">Accueil</a></span><span>Météo : Météo-France AROME / ARPEGE via Open-Meteo · Fond de carte © OpenStreetMap</span></div></footer>
+<footer class="foot">
+  <div class="wrap">
+    <div><div class="big">Bonne <span>route.</span></div><p>La météo du cyclo · fait par et pour les cyclotouristes, depuis Serris.</p></div>
+    <div><h3>OUTILS</h3><ul><li><a href="./#express">Quand rouler</a></li><li><a href="analyse.html">Analyser un GPX</a></li><li><a href="./#relief">Sortie du club en 3D</a></li><li><a href="https://pbp2027.lameteoducyclo.fr/">Paris-Brest-Paris 2027</a></li></ul></div>
+    <div><h3>DONNÉES</h3><ul><li><a href="https://open-meteo.com/" target="_blank" rel="noopener">Météo-France via Open-Meteo</a></li><li><a href="https://vigilance.meteofrance.fr/" target="_blank" rel="noopener">Vigilance Météo-France</a></li><li><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">Fond de carte © OpenStreetMap</a></li></ul></div>
+  </div>
+</footer>
 
+<div class="dropall" id="dropall" aria-hidden="true"><div>Lâchez le GPX</div></div>
+
+<script src="js/site.js?v=34d8f3c93e" defer></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
 "use strict";
@@ -237,15 +302,21 @@ const DIRS=["N","NE","E","SE","S","SO","O","NO"];
 const capName=b=>DIRS[Math.round(((b%360)+360)%360/45)%8];
 let route=null; // {pts:[{lat,lon,ele,d}], name}
 
+// ---------- réglages mémorisés ----------
+const KEEP=["speed","pause","earliest","latest"];
+try{const s=JSON.parse(localStorage.getItem("reglages")||"{}");KEEP.forEach(k=>{if(s[k])$(k).value=s[k]})}catch(e){}
+KEEP.forEach(k=>$(k).addEventListener("change",()=>{try{const s={};KEEP.forEach(x=>s[x]=$(x).value);localStorage.setItem("reglages",JSON.stringify(s))}catch(e){}}));
+
 // ---------- jours ----------
 (function(){
-  const sel=$("day"),now=new Date();
+  const sel=$("day"),box=$("dayChips"),now=new Date();
   const jours=["dim.","lun.","mar.","mer.","jeu.","ven.","sam."];
   for(let i=0;i<7;i++){const d=new Date(now.getFullYear(),now.getMonth(),now.getDate()+i);
     const iso=d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
     const o=document.createElement("option");o.value=iso;o.textContent=(i===0?"Aujourd'hui":i===1?"Demain":jours[d.getDay()])+" "+d.getDate()+"/"+(d.getMonth()+1);
-    if(i===1)o.selected=true;
-    sel.appendChild(o)}
+    if(i===1)o.selected=true;sel.appendChild(o);
+    const id="d"+i;box.insertAdjacentHTML("beforeend",`<input type="radio" name="dayr" id="${id}" value="${iso}"${i===1?" checked":""}><label for="${id}"><span>${i===0?"Auj.":i===1?"Demain":jours[d.getDay()]}</span><b>${d.getDate()}</b></label>`)}
+  box.addEventListener("change",e=>{sel.value=e.target.value});
 })();
 
 // ---------- GPX ----------
@@ -264,17 +335,15 @@ function parseGPX(text){
   return {pts,name:name.trim()};
 }
 function prepare(raw){
-  // distance cumulée
   let d=0;const pts=[];
   for(let i=0;i<raw.length;i++){if(i)d+=haversine(raw[i-1],raw[i]);pts.push({...raw[i],d})}
   const total=d; if(total<1000)throw new Error("Le tracé fait moins d'un kilomètre.");
-  // rééchantillonnage tous les 100 m
   const step=100,res=[];let j=0;
   for(let x=0;x<=total;x+=step){while(j<pts.length-2&&pts[j+1].d<x)j++;const a=pts[j],b=pts[j+1],t=b.d>a.d?(x-a.d)/(b.d-a.d):0;
     res.push({lat:a.lat+(b.lat-a.lat)*t,lon:a.lon+(b.lon-a.lon)*t,ele:isFinite(a.ele)&&isFinite(b.ele)?a.ele+(b.ele-a.ele)*t:NaN,d:x})}
   const last=pts[pts.length-1];if(total-res[res.length-1].d>1)res.push({lat:last.lat,lon:last.lon,ele:last.ele,d:total});
   const hasEle=res.filter(p=>isFinite(p.ele)).length>res.length*.8;
-  if(hasEle){ // lissage sur 500 m
+  if(hasEle){
     let lastE=res.find(p=>isFinite(p.ele)).ele;res.forEach(p=>{if(!isFinite(p.ele))p.ele=lastE;else lastE=p.ele});
     const s=res.map((p,i)=>{let a=0,n=0;for(let k=Math.max(0,i-2);k<=Math.min(res.length-1,i+2);k++){a+=res[k].ele;n++}return a/n});res.forEach((p,i)=>p.ele=s[i])}
   else res.forEach(p=>p.ele=0);
@@ -285,19 +354,23 @@ function prepare(raw){
 }
 function setRoute(r,label){
   route=r;$("fileName").textContent=label+" · "+nf(r.total/1000,1)+" km"+(r.hasEle?" · "+nf(r.up)+" m D+":" · sans altitude");
+  $("drop").classList.add("ok");
   $("go").disabled=false;status("Tracé chargé. Réglez le jour et votre vitesse, puis lancez l'analyse.");
 }
 function status(t,err){const s=$("status");s.textContent=t;s.classList.toggle("err",!!err)}
 async function loadFile(f){
   if(!f)return;
   if(f.size>30e6){status("Ce fichier dépasse 30 Mo : exportez une version allégée du tracé.",true);return}
-  try{const g=parseGPX(await f.text());setRoute(prepare(g.pts),g.name||f.name)}catch(e){status(e.message,true);route=null;$("go").disabled=true;$("fileName").textContent=""}
+  try{const g=parseGPX(await f.text());setRoute(prepare(g.pts),g.name||f.name)}catch(e){status(e.message,true);route=null;$("go").disabled=true;$("fileName").textContent="";$("drop").classList.remove("ok")}
 }
 $("gpx").addEventListener("change",e=>loadFile(e.target.files[0]));
-const drop=$("drop");
-["dragenter","dragover"].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add("over")}));
-["dragleave","drop"].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove("over")}));
-drop.addEventListener("drop",e=>loadFile(e.dataTransfer.files[0]));
+// glisser-déposer : sur la zone ou n'importe où dans la page
+const drop=$("drop"),dropall=$("dropall");let dragN=0;
+const hasFiles=e=>[...(e.dataTransfer?.types||[])].includes("Files");
+addEventListener("dragenter",e=>{if(!hasFiles(e))return;e.preventDefault();dragN++;dropall.classList.add("on");drop.classList.add("over")});
+addEventListener("dragover",e=>{if(hasFiles(e))e.preventDefault()});
+addEventListener("dragleave",e=>{if(!hasFiles(e))return;if(--dragN<=0){dragN=0;dropall.classList.remove("on");drop.classList.remove("over")}});
+addEventListener("drop",e=>{if(!hasFiles(e))return;e.preventDefault();dragN=0;dropall.classList.remove("on");drop.classList.remove("over");loadFile(e.dataTransfer.files[0])});
 $("demo").addEventListener("click",()=>{setRoute(prepare(DEMO.map(p=>({lat:p[0],lon:p[1],ele:p[3]}))),"Boucle VCVE, Serris");});
 
 // ---------- modèle de vitesse ----------
@@ -306,8 +379,8 @@ function timeline(r,vflat,pauseMin){
   for(let i=1;i<r.pts.length;i++){const a=r.pts[i-1],b=r.pts[i],L=b.d-a.d,g=L>0?(b.ele-a.ele)/L:0;
     let v=vflat; if(g>0)v=vflat/(1+g*100*0.13); else v=Math.min(vflat*(1-g*100*0.05),vflat*1.45);
     v=Math.max(v,6);t.push(t[i-1]+L/1000/v*60)}
-  const half=r.total/2;let added=false;
-  return t.map((x,i)=>{if(!added&&r.pts[i].d>=half)added=true;return x+(r.pts[i].d>=half?pauseMin:0)});
+  const half=r.total/2;
+  return t.map((x,i)=>x+(r.pts[i].d>=half?pauseMin:0));
 }
 
 // ---------- météo ----------
@@ -338,7 +411,7 @@ async function fetchWeather(r,date){
   return {W,model};
 }
 const toMin=s=>{const t=s.slice(11,16).split(":");return +t[0]*60+ +t[1]};
-function wx(W,d,tMin){ // météo au point d (m) à la minute tMin du jour
+function wx(W,d,tMin){
   let best=W[0];for(const w of W)if(Math.abs(w.d-d)<Math.abs(best.d-d))best=w;
   const h=best.h,i=Math.max(0,Math.min(23,Math.floor(tMin/60))),j=Math.min(23,i+1),f=Math.max(0,Math.min(1,tMin/60-i));
   const L=k=>h[k][i]+(h[k][j]-h[k][i])*f;
@@ -363,9 +436,9 @@ function evaluate(r,T,W,start,sun){
 }
 
 // ---------- rendu ----------
-let map=null,layer=null;
-function colorHead(h){return h>3?"var(--head)":h<-3?"var(--tail)":"var(--cross)"}
+let map=null,layer=null,hoverMk=null;
 function cssVar(n){return getComputedStyle(document.documentElement).getPropertyValue(n).trim()}
+const headCls=h=>h>3?"face":h<-3?"dos":"trav";
 function render(r,T,W,model,best,cands,sun,date,alt){
   $("results").hidden=false;
   const dur=T[T.length-1];
@@ -373,9 +446,11 @@ function render(r,T,W,model,best,cands,sun,date,alt){
   $("vDay").textContent=dayLabel+" · "+nf(r.total/1000,1)+" km";
   const good=best.rain<0.2&&best.dark<10&&best.appMin>=0&&best.gustMax<45;
   const meh=best.rain<2&&best.dark<45;
-  $("vPill").className="pill "+(good?"ok":meh?"warn":"bad");
+  const k=good?"ok":meh?"warn":"bad";
+  $("vCard").className="panel vcard "+k;
+  $("vPill").className="pill "+k;
   $("vPill").textContent=good?"Bonnes conditions":meh?"Conditions moyennes":"Conditions difficiles";
-  $("vTime").textContent=alt?"Départ à "+fmtH(best.start):"Partir à "+fmtH(best.start);
+  $("vTime").textContent=(alt?"Départ ":"Partir ")+"à "+fmtH(best.start);
   const parts=[];
   parts.push("Retour vers "+fmtH(best.end)+" ("+fmtDur(dur)+" de sortie, pauses comprises).");
   parts.push(best.rain<0.1?"Pas de pluie attendue sur le parcours.":best.rain<1?"Un peu de bruine possible (environ "+nf(best.rain,1)+" mm).":"Environ "+nf(best.rain,1)+" mm de pluie sur la sortie, pendant à peu près "+Math.round(best.wet)+" min.");
@@ -385,7 +460,8 @@ function render(r,T,W,model,best,cands,sun,date,alt){
   else if(worst.score-best.score>3)parts.push("À éviter : un départ à "+fmtH(worst.start)+".");
   $("vText").textContent=parts.join(" ");
   $("routeStats").innerHTML=`<span><b>${nf(r.total/1000,1)} km</b></span>`+(r.hasEle?`<span><b>${nf(r.up)} m</b> D+</span>`:"")+`<span>${r.loop?"Boucle":"Aller simple"}</span><span>Lever <b>${fmtH(sun.rise)}</b> · coucher <b>${fmtH(sun.set)}</b></span>`;
-  $("vKv").innerHTML=`<dt>Ressenti</dt><dd>${nf(best.appMin)} °C au plus froid</dd><dt>Vent</dt><dd>${best.head>1?"de face":best.head<-1?"de dos":"neutre"} en moyenne (${nf(Math.abs(best.head))} km/h)</dd><dt>Rafales</dt><dd>jusqu'à ${nf(best.gustMax)} km/h</dd><dt>Pluie</dt><dd>${nf(best.rain,1)} mm</dd><dt>De nuit</dt><dd>${Math.round(best.dark)} min</dd>`;
+  const hw=best.head>1?"de face":best.head<-1?"de dos":"neutre";
+  $("vKv").innerHTML=`<div><dt>Ressenti mini</dt><dd>${nf(best.appMin)} °C<small>au plus froid de la sortie</small></dd></div><div><dt>Vent moyen</dt><dd style="color:var(--${best.head>1?"head":best.head<-1?"tail":"fg"})">${nf(Math.abs(best.head))} km/h<small>${hw} sur le parcours</small></dd></div><div><dt>Rafales</dt><dd>${nf(best.gustMax)} km/h<small>au maximum</small></dd></div><div><dt>Pluie</dt><dd style="color:var(--${best.rain>=0.1?"rain":"fg"})">${nf(best.rain,1)} mm<small>${best.rain<0.1?"routes sèches":"pendant "+Math.round(best.wet)+" min"}</small></dd></div><div><dt>De nuit</dt><dd>${Math.round(best.dark)} min<small>${best.dark>0?"éclairage obligatoire":"tout de jour"}</small></dd></div><div><dt>Durée</dt><dd>${fmtDur(dur)}<small>pauses comprises</small></dd></div>`;
   // frise
   const tl=$("tl");tl.innerHTML="";const s0=Math.max(0,Math.min(sun.rise-60,best.start-30)),s1=Math.min(24*60,Math.max(sun.set+60,best.end+30));
   const pc=m=>(m-s0)/(s1-s0)*100;
@@ -416,13 +492,13 @@ function render(r,T,W,model,best,cands,sun,date,alt){
   segInfo=[];
   for(const [i0,i1] of segs){let hs=0,L=0,up=0,x=0,y=0,gust=0,rain=0,app=99;
     for(let i=i0+1;i<=i1;i++){const p=r.pts[i],l=p.d-r.pts[i-1].d,w=wx(W,p.d,best.start+T[i]);hs+=w.ws*Math.cos(rad(w.wd-p.brg))*l;L+=l;x+=Math.sin(rad(p.brg))*l;y+=Math.cos(rad(p.brg))*l;up+=Math.max(0,p.ele-r.pts[i-1].ele);gust=Math.max(gust,w.gust);rain=Math.max(rain,w.rain);app=Math.min(app,w.app)}
-    if(!L)continue;const h=hs/L,cap=(deg(Math.atan2(x,y))+360)%360,cls=h>3?"face":h<-3?"dos":"trav";
+    if(!L)continue;const h=hs/L,cap=(deg(Math.atan2(x,y))+360)%360,cls=headCls(h);
     if(cls==="face")fk+=L;else if(cls==="dos")dk+=L;else tk+=L;
     segInfo.push({k0:r.pts[i0].d/1000,k1:r.pts[i1].d/1000,t0:best.start+T[i0],t1:best.start+T[i1],cls,h,rain,gust,up});
     const tr=document.createElement("tr");
-    tr.innerHTML=`<td class="num">${nf(r.pts[i0].d/1000)}–${nf(r.pts[i1].d/1000)}</td><td class="num">${fmtH(best.start+T[i0])}</td><td class="num"><span style="display:inline-block;transform:rotate(${Math.round(cap)}deg)">↑</span> ${capName(cap)}</td><td class="num">${r.hasEle?nf(up)+" m":"—"}</td><td><span class="w ${cls}">${cls==="face"?"de face":cls==="dos"?"de dos":"travers"} ${nf(Math.abs(h))} km/h</span></td><td class="num">${nf(gust)} km/h</td><td class="num">${rain>=0.1?nf(rain,1)+" mm/h":"—"}</td><td class="num">${nf(app)} °C</td>`;
+    tr.innerHTML=`<td class="num">${nf(r.pts[i0].d/1000)}–${nf(r.pts[i1].d/1000)}</td><td class="num">${fmtH(best.start+T[i0])}</td><td class="num"><span style="display:inline-block;transform:rotate(${Math.round(cap)}deg)" aria-hidden="true">↑</span> ${capName(cap)}</td><td class="num">${r.hasEle?nf(up)+" m":"—"}</td><td><span class="w ${cls}">${cls==="face"?"de face":cls==="dos"?"de dos":"travers"} ${nf(Math.abs(h))} km/h</span></td><td class="num">${nf(gust)} km/h</td><td class="num">${rain>=0.1?nf(rain,1)+" mm/h":"—"}</td><td class="num">${nf(app)} °C</td>`;
     tbody.appendChild(tr)}
-  $("windSum").textContent=`Au départ de ${fmtH(best.start)} : environ ${nf(dk/1000)} km avec le vent de dos, ${nf(fk/1000)} km de face et ${nf(tk/1000)} km de travers.`+(fk>dk*1.5&&r.loop?" Faire la boucle dans l'autre sens pourrait être plus confortable.":"");
+  $("windSum").innerHTML=`Au départ de <b>${fmtH(best.start)}</b> : environ <b style="color:var(--tail)">${nf(dk/1000)} km vent de dos</b>, <b style="color:var(--head)">${nf(fk/1000)} km de face</b> et <b style="color:var(--cross)">${nf(tk/1000)} km de travers</b>.`+(fk>dk*1.5&&r.loop?" Faire la boucle dans l'autre sens pourrait être plus confortable.":"");
   // carte
   $("mapLab").textContent="départ "+fmtH(best.start);
   if(window.L){
@@ -430,19 +506,18 @@ function render(r,T,W,model,best,cands,sun,date,alt){
     if(layer)layer.remove();layer=L.layerGroup().addTo(map);
     const st=Math.max(1,Math.floor(r.pts.length/400));
     const col={face:cssVar("--head"),dos:cssVar("--tail"),trav:cssVar("--cross")};
+    L.polyline(r.pts.map(p=>[p.lat,p.lon]),{color:"#0b0d0c",weight:10,opacity:.55}).addTo(layer);
     for(let i=st;i<r.pts.length;i+=st){const p=r.pts[i],q=r.pts[i-st],w=wx(W,p.d,best.start+T[i]),h=w.ws*Math.cos(rad(w.wd-p.brg));
-      L.polyline([[q.lat,q.lon],[p.lat,p.lon]],{color:h>3?col.face:h<-3?col.dos:col.trav,weight:6,opacity:.95}).addTo(layer)}
-    L.circleMarker([r.pts[0].lat,r.pts[0].lon],{radius:7,color:"#17202a",weight:3,fillColor:"#fff",fillOpacity:1}).bindTooltip("Départ "+fmtH(best.start)).addTo(layer);
-    if(!r.loop)L.circleMarker([r.pts.at(-1).lat,r.pts.at(-1).lon],{radius:7,color:"#17202a",weight:3,fillColor:"#17202a",fillOpacity:1}).bindTooltip("Arrivée "+fmtH(best.end)).addTo(layer);
-    // flèches de vent aux points météo
+      L.polyline([[q.lat,q.lon],[p.lat,p.lon]],{color:col[headCls(h)],weight:6,opacity:1}).addTo(layer)}
+    L.circleMarker([r.pts[0].lat,r.pts[0].lon],{radius:8,color:"#0b0d0c",weight:3,fillColor:"#d7ff3d",fillOpacity:1}).bindTooltip("Départ "+fmtH(best.start)).addTo(layer);
+    if(!r.loop)L.circleMarker([r.pts.at(-1).lat,r.pts.at(-1).lon],{radius:8,color:"#0b0d0c",weight:3,fillColor:"#0b0d0c",fillOpacity:1}).bindTooltip("Arrivée "+fmtH(best.end)).addTo(layer);
     W.forEach(w=>{const p=r.pts[w.idx],ww=wx(W,p.d,best.start+T[w.idx]);const to=(ww.wd+180)%360;
-      L.marker([p.lat,p.lon],{icon:L.divIcon({className:"",iconSize:[34,34],html:`<div title="Vent ${nf(ww.ws)} km/h" style="width:34px;height:34px;border-radius:50%;background:${cssVar("--surface")};border:1px solid ${cssVar("--line")};display:grid;place-items:center;font:600 10px/1 IBM Plex Mono,monospace;color:${cssVar("--accent")}"><span style="display:block;transform:rotate(${Math.round(to)}deg);font-size:14px">↑</span></div>`})}).addTo(layer)});
-    map.fitBounds(L.latLngBounds(r.pts.map(p=>[p.lat,p.lon])),{padding:[20,20]});
+      L.marker([p.lat,p.lon],{icon:L.divIcon({className:"",iconSize:[38,38],html:`<div title="Vent ${nf(ww.ws)} km/h" style="width:38px;height:38px;border-radius:50%;background:#0b0d0c;border:2px solid #d7ff3d;display:grid;place-items:center;color:#d7ff3d;box-shadow:0 4px 12px rgba(0,0,0,.4)"><span style="display:block;transform:rotate(${Math.round(to)}deg);font:700 16px/1 system-ui">↑</span><span style="position:absolute;bottom:-14px;font:700 10px/1 JetBrains Mono,monospace;color:#0b0d0c;background:#d7ff3d;border-radius:4px;padding:2px 3px">${nf(ww.ws)}</span></div>`})}).addTo(layer)});
+    hoverMk=L.circleMarker([r.pts[0].lat,r.pts[0].lon],{radius:7,color:"#fff",weight:3,fillColor:"#0b0d0c",opacity:0,fillOpacity:0}).addTo(layer);
+    map.fitBounds(L.latLngBounds(r.pts.map(p=>[p.lat,p.lon])),{padding:[24,24]});
     setTimeout(()=>map.invalidateSize(),50);
   } else $("map").innerHTML='<p class="note" style="padding:16px">La carte n\'a pas pu se charger.</p>';
-  // profil + montées
-  drawProfile(r);
-  // tenue
+  drawProfile(r,T,W,best);
   kit(best,r);
   $("srcModel").textContent=model==="meteofrance_seamless"?"Météo-France AROME / ARPEGE":"meilleur modèle disponible";
   $("srcTime").textContent=new Date().toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"});
@@ -460,7 +535,6 @@ function buildShare(r,b,sun,dayLabel,model,W,T,alt){
   L.push("🚴 *"+name+"* · "+dLab);
   L.push(nf(r.total/1000,1)+" km"+(r.hasEle?" · "+nf(r.up)+" m D+":"")+" · départ "+fmtH(b.start)+", retour vers "+fmtH(b.end));
   L.push("");
-  // pluie
   L.push("🌧️ *Pluie*");
   const hrs=[];for(let h=0;h<24;h++){let a=0;W.forEach(w=>a+=w.h.precipitation[h]||0);hrs.push(a/W.length)}
   const wetH=[];for(let h=5;h<22;h++)if(hrs[h]>=0.1){const l=wetH[wetH.length-1];if(l&&l.e===h)l.e=h+1,l.m=Math.max(l.m,hrs[h]);else wetH.push({s:h,e:h+1,m:hrs[h]})}
@@ -471,9 +545,8 @@ function buildShare(r,b,sun,dayLabel,model,W,T,alt){
   const before=hrs.slice(Math.max(0,Math.floor(b.start/60)-6),Math.floor(b.start/60)).some(v=>v>=0.2);
   if(before&&!rg.length)L.push("Il aura plu avant le départ : routes mouillées au début, attention dans les descentes.");
   L.push("");
-  // vent
-  const mid=r.pts[Math.floor(r.pts.length/2)];let vx=0,vy=0,ws=[],gs=[];
-  for(let t=b.start;t<=b.end;t+=30){const w=wx(W,mid.d,t);vx+=Math.sin(rad(w.wd))*w.ws;vy+=Math.cos(rad(w.wd))*w.ws;ws.push(w.ws);gs.push(w.gust)}
+  const mid=r.pts[Math.floor(r.pts.length/2)];let vx=0,vy=0,ws=[];
+  for(let t=b.start;t<=b.end;t+=30){const w=wx(W,mid.d,t);vx+=Math.sin(rad(w.wd))*w.ws;vy+=Math.cos(rad(w.wd))*w.ws;ws.push(w.ws)}
   const dir=(deg(Math.atan2(vx,vy))+360)%360,wmin=Math.min(...ws),wmax=Math.max(...ws);
   L.push("💨 *Vent*");
   L.push("Vent "+DIRL[capName(dir)]+", "+(Math.round(wmin)===Math.round(wmax)?nf(wmax):nf(wmin)+" à "+nf(wmax))+" km/h, rafales jusqu'à "+nf(b.gustMax)+" km/h.");
@@ -524,25 +597,44 @@ function findDescents(r){
     const drop=P[s].ele-P[e].ele,len=P[e].d-P[s].d;if(drop>=40&&drop/len>=0.04)out.push({d0:P[s].d,d1:P[e].d,drop,avg:drop/len});i=Math.max(e,s+1)}
   return out;
 }
-function drawProfile(r){
+function drawProfile(r,T,W,best){
   const svg=$("prof");svg.innerHTML="";const NS="http://www.w3.org/2000/svg";
-  const mk=(t,a)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);svg.appendChild(e);return e};
-  const box=$("climbs");
-  if(!r.hasEle){mk("text",{x:350,y:90,"text-anchor":"middle",fill:"var(--muted)","font-size":13}).textContent="Ce fichier ne contient pas d'altitude.";box.innerHTML='<p class="note">Pas d\'altitude dans le fichier : pentes non calculées.</p>';return}
-  const w=700,h=180,l=44,rr=10,t=12,b=26,P=r.pts,tot=r.total;
+  const mk=(t,a,parent)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);(parent||svg).appendChild(e);return e};
+  const box=$("climbs"),tip=$("ptip");tip.hidden=true;
+  if(!r.hasEle){mk("text",{x:350,y:100,"text-anchor":"middle",fill:"var(--muted)","font-size":13}).textContent="Ce fichier ne contient pas d'altitude.";box.innerHTML='<p class="note">Pas d\'altitude dans le fichier : pentes non calculées.</p>';return}
+  const w=700,h=200,l=44,rr=10,t=14,b=26,P=r.pts,tot=r.total;
   let lo=Math.min(...P.map(p=>p.ele)),hi=Math.max(...P.map(p=>p.ele));const pad=Math.max(10,(hi-lo)*.1);lo=Math.floor((lo-pad)/10)*10;hi=Math.ceil((hi+pad)/10)*10;
   const px=d=>l+d/tot*(w-l-rr),py=e=>t+(1-(e-lo)/(hi-lo))*(h-t-b);
   const stepE=[10,20,50,100,200,500].find(s=>(hi-lo)/s<=4)||1000;
-  for(let e=Math.ceil(lo/stepE)*stepE;e<=hi;e+=stepE){mk("line",{x1:l,x2:w-rr,y1:py(e),y2:py(e),stroke:"var(--line)"});mk("text",{x:l-6,y:py(e)+4,"text-anchor":"end","font-size":10,fill:"var(--muted)","font-family":"IBM Plex Mono,monospace"}).textContent=e+" m"}
+  for(let e=Math.ceil(lo/stepE)*stepE;e<=hi;e+=stepE){mk("line",{x1:l,x2:w-rr,y1:py(e),y2:py(e),stroke:"var(--line)"});mk("text",{x:l-6,y:py(e)+4,"text-anchor":"end","font-size":10,fill:"var(--muted)","font-family":"JetBrains Mono,monospace"}).textContent=e+" m"}
   const stepK=[5,10,20,25,50,100].find(s=>tot/1000/s<=8)||200;
-  for(let k=0;k<=tot/1000;k+=stepK)mk("text",{x:px(k*1000),y:h-8,"text-anchor":"middle","font-size":10,fill:"var(--muted)","font-family":"IBM Plex Mono,monospace"}).textContent=k+" km";
+  for(let k=0;k<=tot/1000;k+=stepK)mk("text",{x:px(k*1000),y:h-8,"text-anchor":"middle","font-size":10,fill:"var(--muted)","font-family":"JetBrains Mono,monospace"}).textContent=k+" km";
   const st=Math.max(1,Math.floor(P.length/500));const pts=P.filter((p,i)=>i%st===0||i===P.length-1);
   const d="M"+pts.map(p=>px(p.d).toFixed(1)+","+py(p.ele).toFixed(1)).join("L");
-  mk("path",{d:d+`L${px(tot)},${py(lo)}L${px(0)},${py(lo)}Z`,fill:"var(--accent-soft)"});
-  mk("path",{d,fill:"none",stroke:"var(--accent)","stroke-width":2});
+  mk("path",{d:d+`L${px(tot)},${py(lo)}L${px(0)},${py(lo)}Z`,fill:"var(--surface-2)"});
+  // ligne colorée selon le vent à l'heure de passage
   const C=findClimbs(r),D=findDescents(r);
-  C.forEach(c=>{const x0=px(c.d0),x1=px(c.d1);mk("rect",{x:x0,y:t,width:Math.max(1,x1-x0),height:h-t-b,fill:"var(--head)",opacity:.08});
-    const i=P.findIndex(p=>p.d>=c.d1);mk("text",{x:x1,y:py(P[i].ele)-6,"text-anchor":"middle","font-size":10,fill:"var(--head)","font-family":"IBM Plex Mono,monospace"}).textContent=nf(c.max*100)+" %"});
+  C.forEach(c=>{const x0=px(c.d0),x1=px(c.d1);mk("rect",{x:x0,y:t,width:Math.max(1,x1-x0),height:h-t-b,fill:"var(--head)",opacity:.07})});
+  const st2=Math.max(1,Math.floor(P.length/300));
+  for(let i=st2;i<P.length;i+=st2){const p=P[i],q=P[i-st2],ww=wx(W,p.d,best.start+T[i]),hh=ww.ws*Math.cos(rad(ww.wd-p.brg));
+    mk("line",{x1:px(q.d).toFixed(1),y1:py(q.ele).toFixed(1),x2:px(p.d).toFixed(1),y2:py(p.ele).toFixed(1),stroke:`var(--${{face:"head",dos:"tail",trav:"cross"}[headCls(hh)]})`,"stroke-width":3,"stroke-linecap":"round"})}
+  C.forEach(c=>{const i=P.findIndex(p=>p.d>=c.d1);mk("text",{x:px(c.d1),y:py(P[i].ele)-8,"text-anchor":"middle","font-size":10,"font-weight":600,fill:"var(--fg)","font-family":"JetBrains Mono,monospace"}).textContent=nf(c.max*100)+" %"});
+  // survol : curseur + infobulle + point sur la carte
+  const cur=mk("line",{x1:0,x2:0,y1:t,y2:h-b,stroke:"var(--fg)","stroke-width":1,opacity:0});
+  const dot=mk("circle",{r:5,fill:"var(--fluo)",stroke:"var(--fg)","stroke-width":2,opacity:0});
+  const hit=mk("rect",{x:l,y:0,width:w-l-rr,height:h,fill:"transparent",style:"cursor:crosshair"});
+  const move=ev=>{
+    const bb=svg.getBoundingClientRect(),x=(ev.clientX-bb.left)/bb.width*w;
+    const dd=Math.max(0,Math.min(tot,(x-l)/(w-l-rr)*tot)),i=Math.min(P.length-1,Math.round(dd/100));
+    const p=P[i],ww=wx(W,p.d,best.start+T[i]),hh=ww.ws*Math.cos(rad(ww.wd-p.brg)),c=headCls(hh);
+    cur.setAttribute("x1",px(p.d));cur.setAttribute("x2",px(p.d));cur.setAttribute("opacity",.5);
+    dot.setAttribute("cx",px(p.d));dot.setAttribute("cy",py(p.ele));dot.setAttribute("opacity",1);
+    tip.hidden=false;tip.style.left=Math.min(bb.width-90,Math.max(90,(px(p.d)/w)*bb.width))+"px";
+    tip.innerHTML=`<b>km ${nf(p.d/1000,1)}</b> · ${nf(p.ele)} m · ${nf(p.grade*100)} %<br>passage ${fmtH(best.start+T[i])} · vent ${c==="face"?"de face":c==="dos"?"de dos":"travers"} ${nf(Math.abs(hh))} km/h`;
+    if(hoverMk){hoverMk.setLatLng([p.lat,p.lon]);hoverMk.setStyle({opacity:1,fillOpacity:1})}
+  };
+  const leave=()=>{tip.hidden=true;cur.setAttribute("opacity",0);dot.setAttribute("opacity",0);if(hoverMk)hoverMk.setStyle({opacity:0,fillOpacity:0})};
+  hit.addEventListener("pointermove",move);hit.addEventListener("pointerdown",move);hit.addEventListener("pointerleave",leave);
   const items=[...C.map(c=>({d:c.d0,html:`<span class="k">km ${nf(c.d0/1000,1)}</span><span>Montée de ${nf((c.d1-c.d0)/1000,1)} km, ${nf(c.avg*100,1)} % de moyenne</span><span class="g">+${nf(c.gain)} m · max ${nf(c.max*100)} %</span>`})),
     ...D.map(c=>({d:c.d0,html:`<span class="k">km ${nf(c.d0/1000,1)}</span><span>Descente de ${nf((c.d1-c.d0)/1000,1)} km, prudence si la route est mouillée</span><span class="g" style="color:var(--head)">−${nf(c.drop)} m · ${nf(c.avg*100,1)} %</span>`}))].sort((a,b)=>a.d-b.d);
   box.innerHTML=items.length?items.map(x=>`<div class="climb">${x.html}</div>`).join(""):'<p class="note">Aucune montée de plus de 25 m : parcours roulant.</p>';
@@ -564,6 +656,14 @@ function kit(b,r){
   else if(a>24)L.push("Deux bidons au moins, et un arrêt pour remplir sur les longues sorties.");
   $("kit").innerHTML=L.map(x=>`<li>${x}</li>`).join("");
 }
+
+// sous-navigation : section active
+(function(){
+  const links=[...document.querySelectorAll(".subnav a")];
+  if(!("IntersectionObserver" in window))return;
+  const io=new IntersectionObserver(es=>{es.forEach(e=>{if(e.isIntersecting){links.forEach(a=>a.classList.toggle("on",a.getAttribute("href")==="#"+e.target.id))}})},{rootMargin:"-40% 0px -55% 0px"});
+  links.forEach(a=>{const s=document.querySelector(a.getAttribute("href"));if(s)io.observe(s)});
+})();
 
 // ---------- lancement ----------
 $("form").addEventListener("submit",async e=>{
@@ -593,6 +693,9 @@ $("form").addEventListener("submit",async e=>{
   }catch(err){status(err.message||"L'analyse a échoué. Réessayez.",true)}
   go.disabled=false;
 });
+
+// lien « Voir un exemple » de l'accueil : charge la boucle et lance l'analyse
+if(location.hash==="#demo"){$("demo").click();$("form").requestSubmit()}
 </script>
 </body>
 </html>
