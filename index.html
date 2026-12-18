@@ -139,6 +139,27 @@ details p{color:var(--muted);margin-top:8px;max-width:46rem}
 .cta-final .in{padding-block:56px;display:flex;justify-content:space-between;align-items:center;gap:24px;flex-wrap:wrap}
 .cta-final h2{font-size:clamp(2rem,4.5vw,2.8rem)}
 .cta-final p{color:var(--hero-muted);margin-top:8px}
+/* relief 3D en direct */
+.relief{background:var(--hero);color:var(--hero-fg);border-top:1px solid rgba(255,255,255,.08)}
+.relief .in{padding-block:8px 56px}
+.relief .sh p{color:var(--hero-muted)}
+.relief .eyebrow{color:var(--hero-muted)}
+.stage{position:relative;height:min(64vh,560px);min-height:360px;border-radius:14px;overflow:hidden;background:rgba(0,0,0,.18);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}
+.stage canvas{display:block;width:100%;height:100%;cursor:grab}
+.stage canvas:active{cursor:grabbing}
+@media (max-width:720px){.stage{height:420px;min-height:0;border-radius:10px}}
+.stage .msg{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;color:var(--hero-muted);font-size:.95rem}
+.wx[hidden]{display:none}
+.wx{position:absolute;left:12px;top:12px;display:flex;flex-wrap:wrap;gap:8px;max-width:calc(100% - 24px);pointer-events:none}
+.wx div{background:rgba(9,24,36,.72);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);border-radius:8px;padding:6px 10px;font-size:.74rem;color:#a9c0d3;line-height:1.25}
+.wx b{display:block;font-family:var(--f-display);font-size:1.25rem;font-weight:600;color:#eef4f9}
+.wx .compass{display:inline-block;width:14px;height:14px;vertical-align:-2px;margin-left:4px;transition:transform .6s}
+.stage-foot{display:flex;justify-content:space-between;gap:8px 16px;flex-wrap:wrap;margin-top:12px;font-size:.8rem;color:var(--hero-muted)}
+.stage-foot .legend{color:var(--hero-muted)}
+.stage.fallback .wx{position:static;padding:16px;max-width:none}
+.stage.fallback{height:auto;min-height:0;display:grid;gap:4px;padding-bottom:16px}
+.stage.fallback .msg{position:static;padding:16px 16px 0;place-items:start;text-align:left}
+@media (max-width:720px){.wx{gap:6px;left:8px;top:8px}.wx div{padding:4px 8px;font-size:.68rem}.wx b{font-size:1rem}}
 footer{font-size:.82rem;color:var(--muted)}
 footer .in{padding-block:24px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
 </style>
@@ -153,6 +174,7 @@ footer .in{padding-block:24px;display:flex;justify-content:space-between;gap:12p
   </a>
   <ul>
     <li><a href="analyse.html">Analyser une sortie</a></li>
+    <li><a href="#relief">En direct</a></li>
     <li><a href="#fonctions">Fonctions</a></li>
     <li><a href="#comment">Comment ça marche</a></li>
     <li><a href="#exemple">Exemple</a></li>
@@ -191,6 +213,27 @@ footer .in{padding-block:24px;display:flex;justify-content:space-between;gap:12p
     <div class="mini"><div>Ressenti<b>0 °C</b></div><div>Vent<b>SO 7</b></div><div>Pluie<b>0,4 mm</b></div></div>
   </div>
 </div></header>
+
+<section class="relief" id="relief" aria-labelledby="relief-titre"><div class="in">
+  <div class="sh">
+    <div class="eyebrow">En direct · secteur de Serris</div>
+    <h2 id="relief-titre">Le vent du moment sur la boucle du dimanche</h2>
+    <p>Le relief entre la Marne et le Grand Morin, avec la boucle de 92 km de l'exemple. Le tracé, les flèches, les nuages et la pluie suivent la météo actuelle relevée à Serris : les tronçons rouges sont face au vent.</p>
+  </div>
+  <div class="stage" id="stage">
+    <div class="msg" id="stageMsg">Chargement du relief…</div>
+    <div class="wx" id="wx" aria-live="polite">
+      <div>Vent<b id="wxWind">…</b></div>
+      <div>Rafales<b id="wxGust">…</b></div>
+      <div>Température<b id="wxTemp">…</b></div>
+      <div>Ciel<b id="wxSky">…</b></div>
+    </div>
+  </div>
+  <div class="stage-foot">
+    <div class="legend"><span><i style="background:var(--tail)"></i>Vent de dos</span><span><i style="background:var(--cross)"></i>Travers</span><span><i style="background:var(--head)"></i>Vent de face</span><span id="wxWhen"></span></div>
+    <span id="stageHint">Glissez pour faire tourner le relief · Relief IGN, relief exagéré ×14</span>
+  </div>
+</div></section>
 
 <section class="band" id="fonctions"><div class="in">
   <div class="sh">
@@ -337,6 +380,63 @@ function brg(p,q){const a=rad(p[0]),b=rad(q[0]),dl=rad(q[1]-p[1]);return(Math.at
   for(let i=0;i<P.length-1;i++){const h=Math.cos(rad(wd-brg(P[i],P[i+1])));mk("path",{d:`M${X(P[i]).toFixed(1)},${Y(P[i]).toFixed(1)}L${X(P[i+1]).toFixed(1)},${Y(P[i+1]).toFixed(1)}`,stroke:h>.4?"var(--head)":h<-.4?"var(--tail)":"var(--cross)","stroke-width":6,"stroke-linecap":"round",fill:"none"})}
   mk("circle",{cx:X(P[0]),cy:Y(P[0]),r:6,fill:"var(--surface)",stroke:"var(--fg)","stroke-width":2.5});
   const t=mk("text",{x:X(P[0])+10,y:Y(P[0])-8,"font-size":13,fill:"var(--fg)","font-family":"Inter,system-ui,sans-serif"});t.textContent="Serris";
+})();
+</script>
+
+<script>
+/* Rendu 3D : météo actuelle à Serris (Open-Meteo), puis relief Three.js chargé à l'approche de la section */
+(function(){
+  const stage=document.getElementById("stage"),msg=document.getElementById("stageMsg"),$=id=>document.getElementById(id);
+  const card=["N","NE","E","SE","S","SO","O","NO"],dirTxt=d=>card[Math.round(d/45)%8];
+  const sky=(c,r,code)=>code>=95?"Orage":r>=2?"Pluie":r>0?"Pluie faible":code>=71&&code<=77?"Neige":code===45||code===48?"Brouillard":c<20?"Dégagé":c<60?"Nuageux":c<90?"Très nuageux":"Couvert";
+  let view=null,wx=null;
+  const weather=(async()=>{
+    try{
+      const u=new URL("https://api.open-meteo.com/v1/forecast");
+      u.searchParams.set("latitude","48.8535");u.searchParams.set("longitude","2.7880");
+      u.searchParams.set("current","temperature_2m,apparent_temperature,precipitation,cloud_cover,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,is_day");
+      u.searchParams.set("models","meteofrance_seamless");u.searchParams.set("timezone","Europe/Paris");
+      const r=await fetch(u);if(!r.ok)throw 0;const c=(await r.json()).current;
+      if(c.wind_direction_10m==null)throw 0;
+      wx={from:c.wind_direction_10m,speed:c.wind_speed_10m,gust:c.wind_gusts_10m??c.wind_speed_10m,cloud:c.cloud_cover??0,rain:c.precipitation??0,day:c.is_day??1};
+      $("wxWind").innerHTML=`${dirTxt(wx.from)} ${Math.round(wx.speed)} km/h<svg class="compass" viewBox="0 0 16 16" style="transform:rotate(${wx.from+180}deg)" aria-hidden="true"><path d="M8 1l4 10-4-2-4 2z" fill="currentColor"/></svg>`;
+      $("wxGust").textContent=Math.round(wx.gust)+" km/h";
+      $("wxTemp").textContent=Math.round(c.temperature_2m)+" °C";
+      $("wxTemp").parentNode.title="Ressenti "+Math.round(c.apparent_temperature)+" °C";
+      $("wxSky").textContent=sky(wx.cloud,wx.rain,c.weather_code);
+      $("wxWhen").textContent="Relevé de "+c.time.slice(11,16).replace(":"," h ")+", modèle Météo-France";
+    }catch(e){
+      $("wx").hidden=true;
+      $("wxWhen").textContent="Météo en direct indisponible : vent d'exemple (sud-ouest).";
+    }
+    if(view&&wx)view.setWeather(wx);
+  })();
+  function hasGL(){try{const c=document.createElement("canvas");return !!(window.WebGLRenderingContext&&(c.getContext("webgl2")||c.getContext("webgl")))}catch(e){return false}}
+  if(!hasGL()){
+    stage.classList.add("fallback");
+    msg.textContent="Votre navigateur n'affiche pas la 3D. Voici la météo actuelle à Serris ; l'analyse de sortie fonctionne normalement.";
+    $("stageHint").hidden=true;return;
+  }
+  const css=getComputedStyle(document.documentElement),v=n=>css.getPropertyValue(n).trim();
+  const light=matchMedia("(max-width:720px)").matches||(navigator.hardwareConcurrency||8)<=4||navigator.connection?.saveData;
+  let started=false;
+  const go=async()=>{
+    if(started)return;started=true;
+    try{
+      const m=await import("./js/relief3d.js");
+      view=m.start(stage,{route:P,light,background:v("--hero"),colors:{head:v("--head"),tail:v("--tail"),cross:v("--cross")}});
+      msg.remove();
+      await weather; if(wx)view.setWeather(wx);
+    }catch(e){
+      console.error(e);stage.classList.add("fallback");
+      msg.textContent="Le relief 3D n'a pas pu se charger. La météo actuelle reste affichée ci-dessus.";
+      $("stageHint").hidden=true;
+    }
+  };
+  if("IntersectionObserver" in window){
+    const io=new IntersectionObserver(es=>{if(es.some(e=>e.isIntersecting)){io.disconnect();go()}},{rootMargin:"300px"});
+    io.observe(stage);
+  }else go();
 })();
 </script>
 

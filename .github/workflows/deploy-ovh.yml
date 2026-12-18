@@ -42,3 +42,7 @@ jobs:
             .github/**
             README.md
             .nojekyll
+            src/**
+            package.json
+            package-lock.json
+            node_modules/**
