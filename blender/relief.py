@@ -1,9 +1,11 @@
 # Construit le relief 3D de l'accueil dans Blender, cuit l'éclairage sur la photo aérienne IGN
 # et exporte deux modèles glTF (bureau et mobile).
-# Usage : blender -b --python blender/relief.py -- <dem.json> <ortho.jpg> <dossier_sortie>
+# Usage : blender -b --python blender/relief.py -- <dem.json> <ortho.jpg> <dossier_sortie> [<préfixe>]
+# Si le JSON porte « lonc »/« latc », le bloc est placé par rapport à ce centre commun (tuiles jointives).
 import bpy, bmesh, json, base64, math, sys, os
 argv = sys.argv[sys.argv.index("--") + 1:]
 DEM_PATH, ORTHO_PATH, OUT = argv[0], argv[1], argv[2]
+PREFIX = argv[3] if len(argv) > 3 else "relief"
 EXAG = 7.0                     # exagération verticale (doit rester égale à celle de src/relief3d.js)
 KM_LAT = 111.2
 BASE = 0.35                    # épaisseur du socle sous le point le plus bas (km)
@@ -13,10 +15,13 @@ raw = base64.b64decode(dem["b64"])
 nx, ny = dem["nx"], dem["ny"]
 Z = [dem["min"] + (raw[2*i] | raw[2*i+1] << 8) * dem["scale"] for i in range(nx * ny)]
 zmin = dem["min"]
-latc = (dem["la0"] + dem["la1"]) / 2
+latc = dem.get("latc", (dem["la0"] + dem["la1"]) / 2)
+lonc = dem.get("lonc", (dem["lo0"] + dem["lo1"]) / 2)
 kx = math.cos(math.radians(latc)) * KM_LAT
 W = (dem["lo1"] - dem["lo0"]) * kx
 D = (dem["la1"] - dem["la0"]) * KM_LAT
+X0 = (dem["lo0"] - lonc) * kx          # bord ouest
+Y0 = (dem["la1"] - latc) * KM_LAT      # bord nord
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
@@ -29,12 +34,12 @@ def build(step, name):
     for j in range(gy):
         for i in range(gx):
             ii, jj = min(i * step, nx - 1), min(j * step, ny - 1)
-            x = ii / (nx - 1) * W - W / 2
-            y = D / 2 - jj / (ny - 1) * D          # nord = +Y Blender = -Z Three.js
+            x = X0 + ii / (nx - 1) * W
+            y = Y0 - jj / (ny - 1) * D             # nord = +Y Blender = -Z Three.js
             z = (Z[jj * nx + ii] - zmin) * EXAG / 1000
             verts.append(bm.verts.new((x, y, z)))
     def V(i, j): return verts[j * gx + i]
-    def U(v): return ((v.co.x + W / 2) / W, (v.co.y + D / 2) / D)
+    def U(v): return ((v.co.x - X0) / W, 1 - (Y0 - v.co.y) / D)
     for j in range(gy - 1):
         for i in range(gx - 1):
             f = bm.faces.new((V(i, j + 1), V(i + 1, j + 1), V(i + 1, j), V(i, j)))
@@ -80,7 +85,7 @@ so.rotation_euler = (math.radians(58), 0, math.radians(200))
 # cuisson de l'éclairage (diffus direct + indirect, avec la couleur de la photo)
 scene.render.engine = "CYCLES"; scene.cycles.device = "CPU"
 scene.cycles.samples = 48; scene.cycles.use_denoising = False
-BW, BH = 2048, 1248
+BW = 2048; BH = int(round(BW * D / W / 8)) * 8
 baked = bpy.data.images.new("cuit", BW, BH)
 bake_node = nt.nodes.new("ShaderNodeTexImage"); bake_node.image = baked; nt.nodes.active = bake_node
 # les flancs ne sont pas cuits sur cette image : on cuit uniquement le dessus
@@ -90,7 +95,7 @@ scene.render.bake.margin = 4
 m_side.use_nodes = True
 side_node = m_side.node_tree.nodes.new("ShaderNodeTexImage"); side_node.image = baked; m_side.node_tree.nodes.active = side_node
 bpy.ops.object.bake(type="DIFFUSE")
-baked.filepath_raw = os.path.join(OUT, "relief-cuit.png"); baked.file_format = "PNG"; baked.save()
+baked.filepath_raw = os.path.join(OUT, PREFIX + "-cuit.png"); baked.file_format = "PNG"; baked.save()
 
 # matériaux finaux, non éclairés (l'éclairage est dans la texture)
 scene.render.image_settings.file_format = "JPEG"
@@ -98,8 +103,8 @@ def save_jpeg(w, h, path, q):
     baked.scale(w, h); scene.render.image_settings.quality = q
     baked.save_render(path, scene=scene)
     return bpy.data.images.load(path)
-img_big = save_jpeg(BW, BH, os.path.join(OUT, "sol-2048.jpg"), 82)
-img_small = save_jpeg(1024, 624, os.path.join(OUT, "sol-1024.jpg"), 78)
+img_big = save_jpeg(BW, BH, os.path.join(OUT, PREFIX + "-sol-2048.jpg"), 82)
+img_small = save_jpeg(BW // 2, BH // 2, os.path.join(OUT, PREFIX + "-sol-1024.jpg"), 78)
 
 def unlit(mat, image=None, color=None):
     mat.node_tree.nodes.clear()
@@ -119,11 +124,11 @@ def export(ob, path):
         export_materials="EXPORT", export_yup=True, export_apply=True)
 
 unlit(m_top, img_big); unlit(m_side, color=(0.07, 0.055, 0.045, 1))
-export(terrain, os.path.join(OUT, "relief-bureau.glb"))
+export(terrain, os.path.join(OUT, PREFIX + "-bureau.glb"))
 # version mobile : maillage deux fois moins fin, texture 1024
 small = build(2, "relief_mobile")
 m_top2 = m_top.copy(); m_top2.name = "sol_mobile"
 small.data.materials.append(m_top2); small.data.materials.append(m_side)
 unlit(m_top2, img_small)
-export(small, os.path.join(OUT, "relief-mobile.glb"))
+export(small, os.path.join(OUT, PREFIX + "-mobile.glb"))
 print("OK", W, D)

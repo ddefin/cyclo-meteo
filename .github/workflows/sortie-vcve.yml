@@ -1,0 +1,37 @@
+name: Sortie VCVE de la semaine
+
+# Chaque jour, lit le calendrier du VCVE et choisit le parcours de la prochaine sortie
+# (js/sortie-vcve.json, affiché dans la 3D de l'accueil). S'il change, le commit est poussé
+# sur main et le déploiement OVH est relancé.
+on:
+  schedule:
+    - cron: "15 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: sortie-vcve
+  cancel-in-progress: false
+
+jobs:
+  sortie:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Choisir la sortie et son parcours
+        run: python3 tools/vcve/sortie.py
+      - name: Publier si la sortie a changé
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --quiet -- js/sortie-vcve.json; then echo "Pas de changement."; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add js/sortie-vcve.json
+          git commit -m "Sortie VCVE de la semaine : $(python3 -c 'import json;print(json.load(open("js/sortie-vcve.json"))["titre"])')"
+          git push
+          # un push fait avec le jeton du workflow ne déclenche pas les autres workflows : on lance le déploiement
+          gh workflow run deploy-ovh.yml --ref main
