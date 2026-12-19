@@ -13,7 +13,7 @@
 (function(){
   "use strict";
   // <dict-v>
-  const DICT_V = {"en":"9e6e4f1253","es":"abc2361b72"};
+  const DICT_V = {"en":"23e82ec733","es":"ef48ddb579"};
   // </dict-v>
   const LANGS = ["fr","en","es"];
   const NAMES = {fr:"Français",en:"English",es:"Español"};
