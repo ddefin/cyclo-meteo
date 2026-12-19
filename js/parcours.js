@@ -145,3 +145,15 @@ function evaluate(r,M,pause,W,start,sun){
   return {start,end:start+dur,dur,T,kj:tl.kj,rain,wet,head,ws,appMin,gustMax,dark,ice,iceKm,wetKm,fk,dk,tAvg:tN?tSum/tN:15,score};
 }
 
+
+// Pauses saisies en heures + minutes (#pauseH, #pauseM) ; #pause (caché) garde le total en minutes
+// pour le calcul et les réglages enregistrés.
+function initPauseHM(){
+  const P=document.getElementById("pause"),H=document.getElementById("pauseH"),Mi=document.getElementById("pauseM");
+  if(!P||!H||!Mi)return;
+  const show=()=>{const t=Math.max(0,Math.round(parseFloat(P.value)||0));H.value=Math.floor(t/60);Mi.value=t%60};
+  const sync=()=>{let h=Math.max(0,parseInt(H.value,10)||0),m=Math.max(0,parseInt(Mi.value,10)||0);
+    const t=Math.min(600,h*60+m);P.value=t;P.dispatchEvent(new Event("change"))};
+  show();
+  [H,Mi].forEach(el=>{el.addEventListener("input",sync);el.addEventListener("change",()=>{sync();show()})});
+}
