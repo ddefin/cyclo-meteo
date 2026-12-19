@@ -120,18 +120,19 @@ function wx(W,d,tMin){
 // ---------- évaluation d'un départ ----------
 function evaluate(r,M,pause,W,start,sun){
   const tl=timeline(r,M,pause,W,start),T=tl.T;
-  let rain=0,wet=0,headSum=0,len=0,appMin=99,gustMax=0,dark=0,ice=0,iceKm=0,wetKm=0,fk=0,dk=0,tSum=0,tN=0;
+  let rain=0,wet=0,headSum=0,wsSum=0,len=0,appMin=99,gustMax=0,dark=0,ice=0,iceKm=0,wetKm=0,fk=0,dk=0,tSum=0,tN=0;
   const step=Math.max(1,Math.floor(r.pts.length/300));
   for(let i=step;i<r.pts.length;i+=step){
     const p=r.pts[i],t=start+T[i],dt=T[i]-T[i-step],L=p.d-r.pts[i-step].d,w=wx(W,p.d,t);
     rain+=w.rain*dt/60; if(w.rain>=0.1)wet+=dt;
-    const hc=w.ws*Math.cos(rad(w.wd-p.brg));headSum+=hc*L;len+=L;if(hc>3)fk+=L;else if(hc<-3)dk+=L;
+    const hc=w.ws*Math.cos(rad(w.wd-p.brg));headSum+=hc*L;wsSum+=w.ws*L;len+=L;if(hc>3)fk+=L;else if(hc<-3)dk+=L;
     appMin=Math.min(appMin,w.app);gustMax=Math.max(gustMax,w.gust);tSum+=w.temp;tN++;
     if(t<sun.rise||t>sun.set)dark+=dt;
     if(w.road){if(w.road.l>=3){ice+=dt;iceKm+=L}else if(w.road.l>=1)wetKm+=L}
   }
-  const head=headSum/len,dur=T[T.length-1];
-  const score=rain*6+wet/60*3+dark*0.25+Math.max(0,head)*0.6+Math.max(0,2-appMin)*1.2+Math.max(0,gustMax-45)*0.4+ice*0.15;
-  return {start,end:start+dur,dur,T,kj:tl.kj,rain,wet,head,appMin,gustMax,dark,ice,iceKm,wetKm,fk,dk,tAvg:tN?tSum/tN:15,score};
+  const head=headSum/len,ws=wsSum/len,dur=T[T.length-1];
+  // head : composante nette face/dos (proche de 0 sur une boucle) ; ws : force moyenne du vent rencontré
+  const score=rain*6+wet/60*3+dark*0.25+Math.max(0,head)*0.6+Math.max(0,ws-15)*0.15+Math.max(0,2-appMin)*1.2+Math.max(0,gustMax-45)*0.4+ice*0.15;
+  return {start,end:start+dur,dur,T,kj:tl.kj,rain,wet,head,ws,appMin,gustMax,dark,ice,iceKm,wetKm,fk,dk,tAvg:tN?tSum/tN:15,score};
 }
 

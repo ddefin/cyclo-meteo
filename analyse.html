@@ -20,7 +20,7 @@
 <meta name="apple-mobile-web-app-title" content="Météo cyclo">
 <meta name="theme-color" content="#0b0d0c">
 <script>try{var t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t}catch(e){}document.documentElement.classList.remove("no-js");if(matchMedia("(display-mode: standalone)").matches||navigator.standalone)document.documentElement.classList.add("app")</script>
-<script src="js/i18n.js?v=4c23693c46"></script>
+<script src="js/i18n.js?v=67f93fe02e"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://api.open-meteo.com" crossorigin>
@@ -337,7 +337,7 @@ ul.kit li::before{content:"✓";width:26px;height:26px;border-radius:50%;backgro
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="js/vigilance.js?v=e226c7836f"></script>
 <script src="js/chaussee.js?v=a07bd6591e"></script>
-<script src="js/parcours.js?v=c2fca45359"></script>
+<script src="js/parcours.js?v=4ff671a965"></script>
 <script src="js/revetement.js?v=319b47661e"></script>
 <script>
 "use strict";
@@ -425,8 +425,9 @@ function render(r,T,W,model,best,cands,sun,date,alt){
   else if(worst.score-best.score>3)parts.push("À éviter : un départ à "+fmtH(worst.start)+".");
   $("vText").textContent=parts.join(" ");
   $("routeStats").innerHTML=`<span><b>${nf(r.total/1000,1)} km</b></span>`+(r.hasEle?`<span><b>${nf(r.up)} m</b> D+</span>`:"")+`<span>${r.loop?"Boucle":"Aller simple"}</span><span>Lever <b>${fmtH(sun.rise)}</b> · coucher <b>${fmtH(sun.set)}</b></span>`;
-  const hw=best.head>1?"de face":best.head<-1?"de dos":"neutre";
-  $("vKv").innerHTML=`<div><dt>Ressenti mini</dt><dd>${nf(best.appMin)} °C<small>au plus froid de la sortie</small></dd></div><div><dt>Vent moyen</dt><dd style="color:var(--${best.head>1?"head":best.head<-1?"tail":"fg"})">${nf(Math.abs(best.head))} km/h<small>${hw} sur le parcours</small></dd></div><div><dt>Rafales</dt><dd>${nf(best.gustMax)} km/h<small>au maximum</small></dd></div><div><dt>Pluie</dt><dd style="color:var(--${best.rain>=0.1?"rain":"fg"})">${nf(best.rain,1)} mm<small>${best.rain<0.1?"pendant la sortie":"pendant "+Math.round(best.wet)+" min"}</small></dd></div><div><dt>De nuit</dt><dd>${Math.round(best.dark)} min<small>${best.dark>0?"éclairage obligatoire":"tout de jour"}</small></dd></div><div><dt>Durée</dt><dd>${fmtDur(dur)}<small>pauses comprises</small></dd></div><div><dt>Chaussée</dt><dd style="color:var(--${best.ice>=1?"head":best.wetKm>=500||best.rain>=0.1?"rain":"fg"})">${best.ice>=1?"Verglas":best.rain>=0.1?"Mouillée":best.wetKm>=500?"Humide":"Sèche"}<small>${best.ice>=1?"risque sur "+nf(Math.max(1,best.iceKm/1000))+" km":best.wetKm>=500?"sur "+nf(best.wetKm/1000)+" km":"pas de pluie avant le départ"}</small></dd></div><div><dt>Énergie</dt><dd>${nf(Math.round(best.kj/50)*50)} kcal<small>environ ${nf(best.kj*1000/((dur-CTX.pause)*60))} W de moyenne</small></dd></div>`;
+  const fkm=Math.round(best.fk/1000),dkm=Math.round(best.dk/1000);
+  const hw=fkm<1&&dkm<1?"surtout de travers":dkm<1?"de face sur "+fkm+" km":fkm<1?"de dos sur "+dkm+" km":"de face sur "+fkm+" km, de dos sur "+dkm+" km";
+  $("vKv").innerHTML=`<div><dt>Ressenti mini</dt><dd>${nf(best.appMin)} °C<small>au plus froid de la sortie</small></dd></div><div><dt>Vent moyen</dt><dd style="color:var(--${best.head>1?"head":best.head<-1?"tail":"fg"})">${nf(best.ws)} km/h<small>${hw}</small></dd></div><div><dt>Rafales</dt><dd>${nf(best.gustMax)} km/h<small>au maximum</small></dd></div><div><dt>Pluie</dt><dd style="color:var(--${best.rain>=0.1?"rain":"fg"})">${nf(best.rain,1)} mm<small>${best.rain<0.1?"pendant la sortie":"pendant "+Math.round(best.wet)+" min"}</small></dd></div><div><dt>De nuit</dt><dd>${Math.round(best.dark)} min<small>${best.dark>0?"éclairage obligatoire":"tout de jour"}</small></dd></div><div><dt>Durée</dt><dd>${fmtDur(dur)}<small>pauses comprises</small></dd></div><div><dt>Chaussée</dt><dd style="color:var(--${best.ice>=1?"head":best.wetKm>=500||best.rain>=0.1?"rain":"fg"})">${best.ice>=1?"Verglas":best.rain>=0.1?"Mouillée":best.wetKm>=500?"Humide":"Sèche"}<small>${best.ice>=1?"risque sur "+nf(Math.max(1,best.iceKm/1000))+" km":best.wetKm>=500?"sur "+nf(best.wetKm/1000)+" km":"pas de pluie avant le départ"}</small></dd></div><div><dt>Énergie</dt><dd>${nf(Math.round(best.kj/50)*50)} kcal<small>environ ${nf(best.kj*1000/((dur-CTX.pause)*60))} W de moyenne</small></dd></div>`;
   // frise
   const tl=$("tl");tl.innerHTML="";const s0=Math.max(0,Math.min(sun.rise-60,best.start-30)),s1=Math.min(24*60,Math.max(sun.set+60,best.end+30));
   const pc=m=>(m-s0)/(s1-s0)*100;
@@ -448,7 +449,7 @@ function render(r,T,W,model,best,cands,sun,date,alt){
   const rec=alt||best;
   for(const c of cands){const tr=document.createElement("tr");if(c.start===best.start)tr.className="best";
     const av=c.start===rec.start?'<span class="pill ok">Recommandé</span>':alt&&c.start===best.start?'<span class="pill warn">Votre départ</span>':c.score<=okLimit+0.5?'<span class="pill ok">Possible</span>':c.score-bestScore<6?'<span class="pill warn">Moins bien</span>':'<span class="pill bad">À éviter</span>';
-    tr.innerHTML=`<td class="num">${fmtH(c.start)}</td><td class="num">${fmtH(c.end)}</td><td class="num">${c.rain<0.05?"—":nf(c.rain,1)+" mm"}</td><td class="num">${c.head>1?"face ":c.head<-1?"dos ":""}${nf(Math.abs(c.head))} km/h</td><td class="num">${nf(c.appMin)} °C</td><td class="num">${c.dark>0?Math.round(c.dark)+" min":"—"}</td><td>${av}</td>`;
+    tr.innerHTML=`<td class="num">${fmtH(c.start)}</td><td class="num">${fmtH(c.end)}</td><td class="num">${c.rain<0.05?"—":nf(c.rain,1)+" mm"}</td><td class="num">${nf(c.ws)} km/h</td><td class="num">${nf(c.appMin)} °C</td><td class="num">${c.dark>0?Math.round(c.dark)+" min":"—"}</td><td>${av}</td>`;
     tb.appendChild(tr)}
   // tronçons
   const nSeg=Math.max(4,Math.min(14,Math.round(r.total/8000)));const segLen=r.total/nSeg;const segs=[];
