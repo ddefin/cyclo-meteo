@@ -483,6 +483,10 @@ neutre	neutral	neutro
 sur le parcours	on the route	en el recorrido
 neutre sur le parcours	neutral on the route	neutro en el recorrido
 de face sur le parcours	headwind on the route	de cara en el recorrido
+surtout de travers	mostly crosswind	sobre todo lateral
+de face sur # km	headwind for # km	de cara durante # km
+de dos sur # km	tailwind for # km	a favor durante # km
+de face sur # km, de dos sur # km	headwind for # km, tailwind for # km	de cara durante # km, a favor durante # km
 de dos sur le parcours	tailwind on the route	a favor en el recorrido
 au maximum	at most	como máximo
 pendant la sortie	during the ride	durante la salida
