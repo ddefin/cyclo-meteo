@@ -21,7 +21,7 @@
 <meta name="apple-mobile-web-app-title" content="Météo cyclo">
 <meta name="theme-color" content="#0b0d0c">
 <script>try{var t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t}catch(e){}document.documentElement.classList.remove("no-js");if(matchMedia("(display-mode: standalone)").matches||navigator.standalone)document.documentElement.classList.add("app")</script>
-<script src="js/i18n.js?v=f1a1db9aa8"></script>
+<script src="js/i18n.js?v=66d3415299"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://api.open-meteo.com" crossorigin>
@@ -320,7 +320,7 @@ details p{color:var(--muted);margin-top:10px;max-width:46rem}
       </div>
     </div>
   </div>
-  <div class="ticker" aria-hidden="true"><div><span>AROME 1,3 km</span><span>Mis à jour chaque heure</span><span>Vent par tronçon</span><span>Heure de départ idéale</span><span>Partage WhatsApp</span><span>Relief IGN en 3D</span><span>Tenue conseillée</span><span>Vigilance Météo-France</span><span>Radar de pluie</span></div><div><span>AROME 1,3 km</span><span>Mis à jour chaque heure</span><span>Vent par tronçon</span><span>Heure de départ idéale</span><span>Partage WhatsApp</span><span>Relief IGN en 3D</span><span>Tenue conseillée</span><span>Vigilance Météo-France</span><span>Radar de pluie</span></div></div>
+  <div class="ticker" aria-hidden="true"><div><span>AROME 1,3 km</span><span>Mis à jour chaque heure</span><span>Vent par tronçon</span><span>Heure de départ idéale</span><span>Partage WhatsApp</span><span>Relief IGN en 3D</span><span>Tenue conseillée</span><span>Vigilance officielle en Europe</span><span>Radar de pluie</span></div><div><span>AROME 1,3 km</span><span>Mis à jour chaque heure</span><span>Vent par tronçon</span><span>Heure de départ idéale</span><span>Partage WhatsApp</span><span>Relief IGN en 3D</span><span>Tenue conseillée</span><span>Vigilance officielle en Europe</span><span>Radar de pluie</span></div></div>
 </section>
 
 <!-- 1. Quand rouler -->
@@ -361,9 +361,9 @@ details p{color:var(--muted);margin-top:10px;max-width:46rem}
   <div class="x-foot">
     <div class="panel"><h3>Tenue pour le créneau</h3><ul id="xKit"><li>…</li></ul></div>
     <div class="panel" id="alertes">
-      <h3>Vigilance Météo-France</h3>
+      <h3 id="vgTitre">Vigilance Météo-France</h3>
       <div id="xVigi" aria-live="polite"><p>Lecture de la vigilance…</p></div>
-      <p class="note" style="margin-top:12px">Bulletins officiels de Météo-France (relayés par MeteoAlarm), mis à jour au moins à 6 h et 16 h. Cartes complètes sur <a href="https://vigilance.meteofrance.fr/" target="_blank" rel="noopener">vigilance.meteofrance.fr</a>.</p>
+      <p class="note" style="margin-top:12px" id="vgSrc">Bulletins officiels de Météo-France (relayés par MeteoAlarm), mis à jour au moins à 6 h et 16 h. Cartes complètes sur <a href="https://vigilance.meteofrance.fr/" target="_blank" rel="noopener">vigilance.meteofrance.fr</a>.</p>
       <p class="note x-src" id="xSrc">Prévision Météo-France via Open-Meteo.</p>
     </div>
   </div>
@@ -495,7 +495,7 @@ details p{color:var(--muted);margin-top:10px;max-width:46rem}
     </div>
     <div>
       <details><summary>Faut-il un compte&nbsp;?</summary><p>Non. Tout fonctionne dans votre navigateur, sans inscription. Votre GPX n'est envoyé nulle part : seuls quelques points du tracé servent à demander la météo.</p></details>
-      <details><summary>Et les alertes météo&nbsp;?</summary><p>Le site affiche la vigilance officielle de Météo-France pour le département choisi, aujourd'hui et demain, et pour les départements traversés dans l'analyse GPX. Une vigilance orange ou rouge écarte les heures concernées du meilleur créneau. Les cartes complètes restent sur <a href="https://vigilance.meteofrance.fr/" target="_blank" rel="noopener">vigilance.meteofrance.fr</a>. Les calculs du site (vent par tronçon, horaires, tenue) sont des estimations, signalées comme telles.</p></details>
+      <details><summary>Et les alertes météo&nbsp;?</summary><p>Le site affiche la vigilance officielle de Météo-France pour le département choisi, aujourd'hui et demain, et pour les départements traversés dans l'analyse GPX. Hors de France, ce sont les alertes du service météo national (AEMET en Espagne, IPMA au Portugal, MétéoSuisse, DWD…) relayées par MeteoAlarm, pour la zone d'alerte du lieu. Une vigilance orange ou rouge écarte les heures concernées du meilleur créneau. Les cartes complètes restent sur <a href="https://vigilance.meteofrance.fr/" target="_blank" rel="noopener">vigilance.meteofrance.fr</a>. Les calculs du site (vent par tronçon, horaires, tenue) sont des estimations, signalées comme telles.</p></details>
       <details><summary>Le relief 3D ne s'affiche pas</summary><p>Il demande WebGL. Sur les appareils modestes, une version allégée est chargée ; sans WebGL, la météo prévue de la sortie reste affichée.</p></details>
     </div>
   </div>
@@ -506,12 +506,12 @@ details p{color:var(--muted);margin-top:10px;max-width:46rem}
   <div class="wrap">
     <div><div class="big">Bonne <span>route.</span></div><p>La météo du cyclo · fait par et pour les cyclotouristes, depuis Serris.</p></div>
     <div><h3>OUTILS</h3><ul><li><a href="#express">Quand rouler</a></li><li><a href="#radar">Radar de pluie</a></li><li><a href="analyse.html">Analyser un GPX</a></li><li><a href="comparer.html">Comparer des parcours</a></li><li><a href="#relief">Sortie du club en 3D</a></li><li><a href="https://pbp2027.lameteoducyclo.fr/">Paris-Brest-Paris 2027</a></li></ul></div>
-    <div><h3>DONNÉES</h3><ul><li><a href="https://open-meteo.com/" target="_blank" rel="noopener">Météo-France via Open-Meteo</a></li><li><a href="https://vigilance.meteofrance.fr/" target="_blank" rel="noopener">Vigilance Météo-France</a></li><li><a href="https://www.rainviewer.com/" target="_blank" rel="noopener">Radar RainViewer</a></li><li><a href="https://geoservices.ign.fr/" target="_blank" rel="noopener">Relief et photo IGN</a></li><li><a href="https://vcve.fr/" target="_blank" rel="noopener">Vélo Club Val d'Europe</a></li></ul></div>
+    <div><h3>DONNÉES</h3><ul><li><a href="https://open-meteo.com/" target="_blank" rel="noopener">Météo-France via Open-Meteo</a></li><li><a href="https://vigilance.meteofrance.fr/" target="_blank" rel="noopener">Vigilance Météo-France</a></li><li><a href="https://meteoalarm.org/" target="_blank" rel="noopener">Alertes européennes MeteoAlarm</a></li><li><a href="https://www.rainviewer.com/" target="_blank" rel="noopener">Radar RainViewer</a></li><li><a href="https://geoservices.ign.fr/" target="_blank" rel="noopener">Relief et photo IGN</a></li><li><a href="https://vcve.fr/" target="_blank" rel="noopener">Vélo Club Val d'Europe</a></li></ul></div>
   </div>
 </footer>
 
 <script src="js/site.js?v=f4bb2dd7e1" defer></script>
-<script src="js/vigilance.js?v=6b45b0e6e8"></script>
+<script src="js/vigilance.js?v=efc1eab3ae"></script>
 <script src="js/chaussee.js?v=a07bd6591e"></script>
 
 <script>
@@ -704,25 +704,33 @@ details p{color:var(--muted);margin-top:10px;max-width:46rem}
   $("dur").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;dur=+b.dataset.h;
     $("dur").querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",String(x===b)));if(H.length){drawHours();drawBest()}});
 
-  /* --- vigilance Météo-France du département --- */
+  /* --- vigilance officielle de la zone (Météo-France en France, AEMET en Espagne, etc. via MeteoAlarm) --- */
   let VG=null,vgD=null,vgSeq=0;
-  const vgAt=t=>VG&&vgD?Vigi.niveauVelo(Vigi.etat(VG,vgD.nom,Date.parse(t))):0;
-  function vgDay(iso){if(!VG||!vgD)return null;const a=new Date(iso.slice(0,10)+"T00:00").getTime();return Vigi.pire(VG,vgD.nom,Math.max(a,Date.now()),a+864e5-1)}
+  const vgAt=t=>VG&&vgD?Vigi.niveauVelo(Vigi.etat(VG,vgD,Date.parse(t))):0;
+  function vgDay(iso){if(!VG||!vgD)return null;const a=new Date(iso.slice(0,10)+"T00:00").getTime();return Vigi.pire(VG,vgD,Math.max(a,Date.now()),a+864e5-1)}
   async function vigi(){
     const p=place,id=++vgSeq,box=$("xVigi"),cv=$("cVigi");
     VG=null;vgD=null;
-    if(!inFrance(p)){cv.hidden=true;box.innerHTML='<p>La vigilance Météo-France couvre la France métropolitaine et la Corse.</p>';return}
-    const [data,d]=await Promise.all([Vigi.charger(),Vigi.dept(p.lat,p.lon)]);
+    const d=await Vigi.zone(p.lat,p.lon);
     if(id!==vgSeq)return;
-    if(!data||!d){cv.hidden=true;box.innerHTML='<p>La vigilance n\'a pas pu être lue. Consultez <a href="'+Vigi.OFFICIEL+'" target="_blank" rel="noopener">vigilance.meteofrance.fr</a> avant de partir.</p>';return}
+    if(d&&!d.pays){cv.hidden=true;$("vgTitre").textContent="Vigilance météo";$("vgSrc").hidden=true;box.innerHTML='<p>La vigilance officielle est disponible en France et dans 35 pays européens (MeteoAlarm). Ce lieu n\'en fait pas partie.</p>';return}
+    const data=d?await Vigi.charger(d.pays):null;
+    if(id!==vgSeq)return;
+    const sv=Vigi.service(d?d.pays:"fr",data);
+    $("vgTitre").innerHTML=d&&d.pays!=="fr"?'Vigilance <span translate="no">· '+Vigi.esc(sv.nom)+'</span>':"Vigilance Météo-France";
+    const src=$("vgSrc");src.hidden=false;
+    src.innerHTML=d&&d.pays!=="fr"
+      ?'Source :<b translate="no"> '+Vigi.esc(sv.nom)+'</b>, alertes officielles relayées par MeteoAlarm et lues toutes les 10 minutes. Détail sur <a href="'+Vigi.esc(sv.url)+'" target="_blank" rel="noopener">'+Vigi.esc(sv.url.replace(/^https?:\/\/(www\.)?/,"").replace(/\/.*$/,""))+'</a>.'
+      :'Bulletins officiels de Météo-France (relayés par MeteoAlarm), mis à jour au moins à 6 h et 16 h. Cartes complètes sur <a href="https://vigilance.meteofrance.fr/" target="_blank" rel="noopener">vigilance.meteofrance.fr</a>.';
+    if(!data||!d){cv.hidden=true;box.innerHTML='<p>La vigilance n\'a pas pu être lue. Consultez <a href="'+Vigi.esc(sv.url)+'" target="_blank" rel="noopener">'+Vigi.esc(sv.nom)+'</a> avant de partir.</p>';return}
     VG=data;vgD=d;
     const now=Date.now(),j0=new Date();j0.setHours(0,0,0,0);
-    const auj=Vigi.pire(data,d.nom,now,j0.getTime()+864e5-1),dem=Vigi.pire(data,d.nom,j0.getTime()+864e5,j0.getTime()+2*864e5-1);
-    const dn=Vigi.esc(d.nom)+" ("+Vigi.esc(d.code)+")";
-    cv.innerHTML=Vigi.pastille(auj)+"<small>"+dn+"</small>";cv.hidden=false;
-    cv.setAttribute("aria-label",(auj.l>=2?"Vigilance "+Vigi.NIV[auj.l]+" aujourd'hui":"Pas de vigilance aujourd'hui")+" en "+d.nom+" : voir le détail");
+    const auj=Vigi.pire(data,d,now,j0.getTime()+864e5-1),dem=Vigi.pire(data,d,j0.getTime()+864e5,j0.getTime()+2*864e5-1);
+    const dn=Vigi.esc(Vigi.libelle(d,data));
+    cv.innerHTML=Vigi.pastille(auj)+"<small translate=\"no\">"+dn+"</small>";cv.hidden=false;
+    cv.setAttribute("aria-label","Voir le détail de la vigilance");
     const jour=(lab,e)=>`<div class="vg-day"><b>${lab}</b>${Vigi.pastille(e)}${Vigi.liste(e,true)}</div>`;
-    box.innerHTML=`<p class="note" style="margin-bottom:6px">${dn}</p>`+jour("Aujourd'hui",auj)+jour("Demain",dem);
+    box.innerHTML=`<p class="note" style="margin-bottom:6px" translate="no">${dn}</p>`+jour("Aujourd'hui",auj)+jour("Demain",dem);
     if(H.length){H.forEach(x=>{x.vg=vgAt(x.t);x.p=pen(x)});drawHours();drawBest();drawDays()}
   }
 

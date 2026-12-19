@@ -1,16 +1,38 @@
 <?php
-// Vigilance météo de Météo-France, relayée par MeteoAlarm (EUMETNET) au format CAP.
-// Le flux public https://feeds.meteoalarm.org/api/v1/warnings/feeds-france n'a pas d'en-tête CORS :
-// ce relais le lit côté serveur, le garde 10 minutes en cache et ne renvoie que l'essentiel
-// (bulletins en français des 48 dernières heures). Le calcul des niveaux se fait dans js/vigilance.js.
+// Vigilance météo officielle des pays européens, relayée par MeteoAlarm (EUMETNET) au format CAP.
+//   api/vigilance.php            → France (Météo-France), comme avant
+//   api/vigilance.php?pays=es    → Espagne (AEMET), etc. ; &lang=fr|en|es choisit la langue des textes
+// Les flux publics https://feeds.meteoalarm.org/api/v1/warnings/feeds-<pays> n'ont pas d'en-tête CORS :
+// ce relais les lit côté serveur, les garde 10 minutes en cache et ne renvoie que l'essentiel.
+// Le calcul des niveaux se fait dans js/vigilance.js.
 declare(strict_types=1);
 date_default_timezone_set('Europe/Paris');
+@ini_set('memory_limit', '256M');
+@set_time_limit(60);
 
-const SOURCE = 'https://feeds.meteoalarm.org/api/v1/warnings/feeds-france';
+// code ISO → nom du flux MeteoAlarm
+const FLUX = [
+    'fr' => 'france', 'es' => 'spain', 'pt' => 'portugal', 'it' => 'italy', 'de' => 'germany', 'be' => 'belgium',
+    'nl' => 'netherlands', 'lu' => 'luxembourg', 'ch' => 'switzerland', 'at' => 'austria', 'ad' => 'andorra',
+    'gb' => 'united-kingdom', 'ie' => 'ireland', 'dk' => 'denmark', 'no' => 'norway', 'se' => 'sweden', 'fi' => 'finland',
+    'pl' => 'poland', 'cz' => 'czechia', 'sk' => 'slovakia', 'si' => 'slovenia', 'hr' => 'croatia', 'hu' => 'hungary',
+    'gr' => 'greece', 'ro' => 'romania', 'bg' => 'bulgaria', 'rs' => 'serbia', 'ee' => 'estonia', 'lv' => 'latvia',
+    'lt' => 'lithuania', 'is' => 'iceland', 'mt' => 'malta', 'cy' => 'cyprus', 'ba' => 'bosnia-herzegovina',
+    'me' => 'montenegro', 'mk' => 'republic-of-north-macedonia', 'md' => 'moldova',
+];
+const LANGUES = ['fr', 'en', 'es'];
 const TTL = 600;          // secondes
-const GARDE = 48 * 3600;  // bulletins plus anciens ignorés
+const GARDE = 48 * 3600;  // France : bulletins plus anciens ignorés
 
-$cache = (is_writable(__DIR__) ? __DIR__ : sys_get_temp_dir()) . '/.cache-vigilance.json';
+$pays = strtolower((string) ($_GET['pays'] ?? 'fr'));
+$lang = strtolower((string) ($_GET['lang'] ?? 'fr'));
+if (!isset(FLUX[$pays])) { http_response_code(400); header('Content-Type: application/json; charset=utf-8'); echo '{"erreur":"pays inconnu"}'; exit; }
+if (!in_array($lang, LANGUES, true)) $lang = 'fr';
+if ($pays === 'fr') $lang = 'fr';   // les bulletins de Météo-France restent en français
+
+$dir = is_writable(__DIR__) ? __DIR__ : sys_get_temp_dir();
+$cacheDe = fn(string $l) => $dir . '/.cache-vigilance' . ($pays === 'fr' ? '' : "-$pays-$l") . '.json';
+$cache = $cacheDe($lang);
 
 header('Content-Type: application/json; charset=utf-8');
 header('X-Content-Type-Options: nosniff');
@@ -21,8 +43,9 @@ function lire(string $url): ?string {
         curl_setopt_array($c, [
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_FOLLOWLOCATION => true,
-            CURLOPT_TIMEOUT => 12,
+            CURLOPT_TIMEOUT => 40,
             CURLOPT_CONNECTTIMEOUT => 6,
+            CURLOPT_ENCODING => '',
             CURLOPT_USERAGENT => 'lameteoducyclo.fr (vigilance)',
             CURLOPT_HTTPHEADER => ['Accept: application/json'],
         ]);
@@ -31,24 +54,68 @@ function lire(string $url): ?string {
         curl_close($c);
         return ($s !== false && $code === 200) ? $s : null;
     }
-    $ctx = stream_context_create(['http' => ['timeout' => 12, 'header' => "User-Agent: lameteoducyclo.fr (vigilance)\r\nAccept: application/json\r\n"]]);
+    $ctx = stream_context_create(['http' => ['timeout' => 40, 'header' => "User-Agent: lameteoducyclo.fr (vigilance)\r\nAccept: application/json\r\n"]]);
     $s = @file_get_contents($url, false, $ctx);
     return $s === false ? null : $s;
 }
+
+// Les flux peuvent peser plusieurs dizaines de Mo (Pays-Bas) : on décode alerte par alerte
+// pour ne jamais tenir tout le flux en tableaux PHP.
+function alertes(string $brut): ?array {
+    if (strpos($brut, '"warnings"') === false) return null;
+    $pos = [];
+    $o = 0;
+    while (($p = strpos($brut, '{"alert":', $o)) !== false) { $pos[] = $p; $o = $p + 9; }
+    if (!$pos) { $j = json_decode($brut, true); return is_array($j) && isset($j['warnings']) && is_array($j['warnings']) ? [] : null; }
+    $out = [];
+    $n = count($pos);
+    for ($k = 0; $k < $n; $k++) {
+        $fin = $k + 1 < $n ? $pos[$k + 1] : strlen($brut);
+        $morceau = rtrim(substr($brut, $pos[$k], $fin - $pos[$k]), " \t\r\n,");
+        $w = json_decode($morceau, true);
+        if (!is_array($w) && $k + 1 === $n) {   // dernier : retirer la fin du tableau et de l'objet
+            $m = preg_replace('/\]\s*(,\s*"[^"]*"\s*:\s*[^\]]*)?\}\s*$/s', '', $morceau);
+            $w = json_decode((string) $m, true);
+        }
+        if (is_array($w) && isset($w['alert']) && is_array($w['alert'])) $out[] = $w['alert'];
+    }
+    return $out;
+}
+
+function court(string $s, int $n): string { return function_exists('mb_substr') ? mb_substr($s, 0, $n) : substr($s, 0, $n); }
 
 function param(array $info, string $nom): string {
     foreach ($info['parameter'] ?? [] as $p) if (($p['valueName'] ?? '') === $nom) return (string) ($p['value'] ?? '');
     return '';
 }
 
-function compacter(string $brut): ?array {
-    $j = json_decode($brut, true);
-    if (!is_array($j) || !isset($j['warnings']) || !is_array($j['warnings'])) return null;
+// infos dans la langue voulue : la première de la liste qui existe, sinon la première venue
+function infosLangue(array $infos, array $prefs): array {
+    $par = [];
+    foreach ($infos as $i) $par[strtolower(substr((string) ($i['language'] ?? ''), 0, 2))][] = $i;
+    foreach ($prefs as $l) if (!empty($par[$l])) return $par[$l];
+    return $par ? reset($par) : [];
+}
+
+// "lat,lon lat,lon …" → [[lat,lon],…] arrondi au millième, points doublons retirés
+function polygone(string $s): array {
+    $r = [];
+    foreach (preg_split('/\s+/', trim($s)) as $pt) {
+        $xy = explode(',', $pt);
+        if (count($xy) < 2) continue;
+        $q = [round((float) $xy[0], 3), round((float) $xy[1], 3)];
+        $d = end($r);
+        if (!$d || $d[0] !== $q[0] || $d[1] !== $q[1]) $r[] = $q;
+    }
+    return count($r) >= 4 ? $r : [];
+}
+
+// France : règle Météo-France (bulletin le plus récent), zones = noms de départements
+function compacterFrance(array $alertes): array {
     $limite = time() - GARDE;
     $out = [];
-    foreach ($j['warnings'] as $w) {
-        $a = $w['alert'] ?? null;
-        if (!is_array($a) || ($a['status'] ?? '') !== 'Actual') continue;
+    foreach ($alertes as $a) {
+        if (($a['status'] ?? '') !== 'Actual') continue;
         $sent = strtotime((string) ($a['sent'] ?? ''));
         if (!$sent || $sent < $limite) continue;
         foreach ($a['info'] ?? [] as $i) {
@@ -76,7 +143,89 @@ function compacter(string $brut): ?array {
         }
     }
     usort($out, fn($x, $y) => strcmp($x['s'], $y['s']));
-    return $out;
+    return ['mode' => 'fr', 'source' => 'Météo-France via MeteoAlarm', 'infos' => $out];
+}
+
+// Autres pays : alertes en cours ou à venir, sans celles remplacées ou annulées.
+// Une alerte vise des zones par code (EMMA_ID, NUTS…) ou par polygone.
+function compacterEurope(array $alertes, array $prefs): array {
+    $remplacees = [];
+    foreach ($alertes as $a) {
+        foreach (preg_split('/\s+/', trim((string) ($a['references'] ?? ''))) as $ref) {
+            $p = explode(',', $ref);
+            if (count($p) >= 2) $remplacees[$p[1]] = true;
+        }
+    }
+    $maintenant = time();
+    $groupes = [];
+    $polys = [];
+    $noms = [];
+    $source = '';
+    $web = '';
+    foreach ($alertes as $a) {
+        if (($a['status'] ?? '') !== 'Actual' || ($a['msgType'] ?? '') === 'Cancel') continue;
+        if (isset($remplacees[(string) ($a['identifier'] ?? '')])) continue;
+        $sent = strtotime((string) ($a['sent'] ?? '')) ?: 0;
+        foreach (infosLangue($a['info'] ?? [], $prefs) as $i) {
+            // noms des zones, relevés aussi dans les bulletins verts (l'Espagne en publie pour toutes ses zones)
+            foreach ($i['area'] ?? [] as $ar) {
+                $desc = trim((string) ($ar['areaDesc'] ?? ''));
+                if ($desc === '' || strpos($desc, ',') !== false) continue;
+                foreach ($ar['geocode'] ?? [] as $g) if (($g['valueName'] ?? '') === 'EMMA_ID' && !isset($noms[(string) $g['value']])) $noms[(string) $g['value']] = html_entity_decode($desc, ENT_QUOTES, 'UTF-8');
+            }
+            $niv = (int) param($i, 'awareness_level');
+            $typ = (int) param($i, 'awareness_type');
+            if ($niv < 2 || !$typ) continue;
+            $ex = (string) ($i['expires'] ?? '');
+            $exT = strtotime($ex);
+            if ($exT && $exT < $maintenant) continue;
+            $on = (string) ($i['onset'] ?? $i['effective'] ?? $a['sent'] ?? '');
+            if ($source === '') { $source = (string) ($i['senderName'] ?? ''); $web = (string) ($i['web'] ?? ''); }
+            $codes = [];
+            $pids = [];
+            foreach ($i['area'] ?? [] as $ar) {
+                $desc = trim((string) ($ar['areaDesc'] ?? ''));
+                $emma = [];
+                $autres = [];
+                foreach ($ar['geocode'] ?? [] as $g) {
+                    $v = trim((string) ($g['value'] ?? ''));
+                    if ($v === '') continue;
+                    if (($g['valueName'] ?? '') === 'EMMA_ID') $emma[] = $v; else $autres[] = $v;
+                }
+                foreach ($emma ?: $autres as $v) $codes[$v] = true;
+                foreach ($ar['polygon'] ?? [] as $ps) {
+                    $poly = polygone((string) $ps);
+                    if (!$poly) continue;
+                    $id = 'p' . substr(md5(json_encode($poly)), 0, 8);
+                    if (!isset($polys[$id])) $polys[$id] = ['n' => $desc, 'p' => $poly];
+                    $pids[$id] = true;
+                }
+            }
+            if (!$codes && !$pids) continue;
+            $ev = (string) ($i['event'] ?? '');
+            $cle = implode('|', [$on, $ex, $niv, $typ, $ev]);
+            if (!isset($groupes[$cle])) {
+                $groupes[$cle] = [
+                    's' => $sent, 'on' => $on, 'ex' => $ex, 'l' => $niv, 't' => $typ, 'ev' => $ev,
+                    'g' => [], 'p' => [],
+                    'd' => court((string) ($i['description'] ?? ''), 600),
+                    'c' => $niv >= 3 ? court((string) ($i['instruction'] ?? ''), 600) : '',
+                ];
+            }
+            $groupes[$cle]['s'] = max($groupes[$cle]['s'], $sent);
+            $groupes[$cle]['g'] += $codes;
+            $groupes[$cle]['p'] += $pids;
+        }
+    }
+    $out = [];
+    foreach ($groupes as $g) {
+        $g['s'] = date('c', $g['s']);
+        $g['g'] = array_keys($g['g']);
+        $g['p'] = array_keys($g['p']);
+        $out[] = $g;
+    }
+    usort($out, fn($x, $y) => strcmp($x['s'], $y['s']));
+    return ['mode' => 'max', 'source' => $source, 'web' => $web, 'infos' => $out, 'poly' => (object) $polys, 'noms' => (object) $noms];
 }
 
 $age = is_file($cache) ? time() - (int) filemtime($cache) : PHP_INT_MAX;
@@ -86,12 +235,23 @@ if ($age < TTL) {
     exit;
 }
 
-$brut = lire(SOURCE);
-$infos = $brut !== null ? compacter($brut) : null;
-if ($infos !== null) {
-    $json = json_encode(['maj' => date('c'), 'source' => 'Météo-France via MeteoAlarm', 'infos' => $infos], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-    @file_put_contents($cache . '.tmp', $json);
-    @rename($cache . '.tmp', $cache);
+// VIGILANCE_SOURCE (tests) : dossier local contenant feeds-<pays>.json
+$src = getenv('VIGILANCE_SOURCE');
+$brut = $src ? (@file_get_contents($src . '/feeds-' . FLUX[$pays] . '.json') ?: null) : lire('https://feeds.meteoalarm.org/api/v1/warnings/feeds-' . FLUX[$pays]);
+$alertes = $brut !== null ? alertes($brut) : null;
+unset($brut);
+if ($alertes !== null) {
+    // une seule lecture du flux sert les trois langues
+    $json = '';
+    foreach ($pays === 'fr' ? ['fr'] : LANGUES as $l) {
+        $prefs = array_values(array_unique([$l, 'en', 'fr', 'es']));
+        $r = $pays === 'fr' ? compacterFrance($alertes) : compacterEurope($alertes, $prefs);
+        $j = json_encode(['maj' => date('c'), 'pays' => $pays] + $r, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
+        $f = $cacheDe($l);
+        @file_put_contents($f . '.tmp', $j);
+        @rename($f . '.tmp', $f);
+        if ($l === $lang) $json = $j;
+    }
     header('Cache-Control: public, max-age=' . TTL);
     echo $json;
     exit;
