@@ -573,7 +573,7 @@ details p{color:var(--muted);margin-top:10px;max-width:46rem}
   function saved(){try{const s=JSON.parse(localStorage.getItem("lieu")||"null");if(s&&isFinite(s.lat)&&isFinite(s.lon))return s}catch(e){}return null}
   function setPlace(p,save){
     place=p;if(save){try{localStorage.setItem("lieu",JSON.stringify(p))}catch(e){}}
-    $("cPlace").textContent=p.name;$("q").value="";
+    $("cPlace").textContent=p.name;$("xPlace").textContent=p.name+" · 36 prochaines heures";$("q").value="";
     load();vigi();nowcast();radar.move(p);
   }
 
@@ -868,7 +868,7 @@ details p{color:var(--muted);margin-top:10px;max-width:46rem}
     return {set(f,s){from=f;speed=s;run()}};
   })();
 
-  const s=saved();if(s){place=s;$("cPlace").textContent=s.name;}
+  const s=saved();if(s){place=s;$("cPlace").textContent=s.name;$("xPlace").textContent=s.name+" · 36 prochaines heures";$("rPlace").textContent=s.name+" · radar et 2 prochaines heures";}
   load();vigi();nowcast();
 })();
 </script>
