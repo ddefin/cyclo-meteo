@@ -214,6 +214,26 @@ avant de partir.	before you leave.	antes de salir.
 Pas de vigilance	No warning	Sin avisos
 Vigilance indisponible	Warnings unavailable	Avisos no disponibles
 Vigilance pas encore publiée	Warnings not yet published	Avisos aún no publicados
+# --- vigilance européenne (MeteoAlarm) ---
+Vigilance officielle en Europe	Official warnings across Europe	Avisos oficiales en Europa
+Vigilance météo	Weather warnings	Avisos meteorológicos
+Alertes européennes MeteoAlarm	MeteoAlarm European warnings	Avisos europeos MeteoAlarm
+MeteoAlarm	MeteoAlarm	MeteoAlarm
+Source :	Source:	Fuente:
+, alertes officielles relayées par MeteoAlarm et lues toutes les # minutes. Détail sur	, official warnings relayed by MeteoAlarm and read every # minutes. Details on	, avisos oficiales difundidos por MeteoAlarm y leídos cada # minutos. Detalle en
+La vigilance officielle est disponible en France et dans # pays européens (MeteoAlarm). Ce lieu n'en fait pas partie.	Official warnings are available for France and # European countries (MeteoAlarm). This place is not one of them.	Los avisos oficiales están disponibles en Francia y en # países europeos (MeteoAlarm). Este lugar no forma parte de ellos.
+Voir le détail de la vigilance	See warning details	Ver el detalle de los avisos
+Le site affiche la vigilance officielle de Météo-France pour le département choisi, aujourd'hui et demain, et pour les départements traversés dans l'analyse GPX. Hors de France, ce sont les alertes du service météo national (AEMET en Espagne, IPMA au Portugal, MétéoSuisse, DWD…) relayées par MeteoAlarm, pour la zone d'alerte du lieu. Une vigilance orange ou rouge écarte les heures concernées du meilleur créneau. Les cartes complètes restent sur	The site shows the official Météo-France warnings for the chosen département, today and tomorrow, and for the départements crossed in the GPX analysis. Outside France, it shows the warnings of the national weather service (AEMET in Spain, IPMA in Portugal, MeteoSwiss, DWD…) relayed by MeteoAlarm, for the warning area of the place. An orange or red warning removes those hours from the best window. Full maps remain on	La web muestra los avisos oficiales de Météo-France para el departamento elegido, hoy y mañana, y para los departamentos atravesados en el análisis GPX. Fuera de Francia, son los avisos del servicio meteorológico nacional (AEMET en España, IPMA en Portugal, MeteoSuiza, DWD…) difundidos por MeteoAlarm, para la zona de aviso del lugar. Un aviso naranja o rojo descarta esas horas de la mejor franja. Los mapas completos siguen en
+Lecture de la vigilance officielle…	Reading official warnings…	Leyendo los avisos oficiales…
+La vigilance n'a pas pu être lue : consultez	The warnings could not be read: check	No se pudieron leer los avisos: consulta
+pour les zones traversées.	for the areas crossed.	para las zonas atravesadas.
+pour les départements traversés.	for the départements crossed.	para los departamentos atravesados.
+Une partie des alertes n'a pas pu être lue.	Some of the warnings could not be read.	No se pudo leer una parte de los avisos.
+Les alertes officielles sont publiées un à deux jours avant : revenez la veille de la sortie.	Official warnings are published one to two days ahead: come back the day before the ride.	Los avisos oficiales se publican con uno o dos días de antelación: vuelve la víspera de la salida.
+: le service météo officiel demande d'être très prudent. Reportez la sortie si possible.	: the official weather service urges great caution. Postpone the ride if you can.	: el servicio meteorológico oficial pide mucha prudencia. Aplaza la salida si puedes.
+Vigilance officielle pendant la sortie :	Official warnings during the ride:	Avisos oficiales durante la salida:
+La vigilance des zones traversées (en haut, avec le verdict) vient des bulletins officiels de Météo-France, relayés par MeteoAlarm (cartes complètes sur	Warnings for the areas crossed (at the top, with the verdict) come from official Météo-France bulletins, relayed by MeteoAlarm (full maps on	Los avisos de las zonas atravesadas (arriba, con el veredicto) vienen de los boletines oficiales de Météo-France, vía MeteoAlarm (mapas completos en
+). Hors de France, ce sont les alertes du service météo national (AEMET, IPMA, MétéoSuisse, DWD…), relayées par	). Outside France, they are the warnings of the national weather service (AEMET, IPMA, MeteoSwiss, DWD…), relayed by	). Fuera de Francia, son los avisos del servicio meteorológico nacional (AEMET, IPMA, MeteoSuiza, DWD…), difundidos por
 Météo-France la publie pour aujourd'hui et demain : revenez la veille de la sortie.	Météo-France publishes them for today and tomorrow: come back the day before your ride.	Météo-France los publica para hoy y mañana: vuelve la víspera de la salida.
 verte	green	verde
 jaune	yellow	amarillo

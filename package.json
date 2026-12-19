@@ -8,6 +8,7 @@
   },
   "devDependencies": {
     "esbuild": "^0.25.0",
+    "mapshaper": "^0.8.23",
     "three": "0.187.0"
   }
 }

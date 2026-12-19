@@ -1,5 +1,9 @@
-/* Vigilance météo Météo-France, commune à l'accueil et à l'analyse.
-   Données : bulletins CAP de Météo-France relayés par MeteoAlarm, lus par api/vigilance.php.
+/* Vigilance météo officielle (Météo-France, AEMET, et les services de 35 pays européens),
+   commune à l'accueil et à l'analyse.
+   Données : bulletins CAP relayés par MeteoAlarm, lus par api/vigilance.php?pays=xx.
+   Zones : départements (IGN) en France ; ailleurs, zones MeteoAlarm (data/vigilance/, tools/vigilance/zones.mjs)
+   ou polygones joints aux alertes.
+   France :
    Chaque bulletin couvre une période (aujourd'hui : de l'émission à minuit ; demain : 0 h → 0 h).
    Pour un département, un phénomène et un instant, le bulletin le plus récent qui couvre l'instant
    l'emporte ; un bulletin vert sans durée (« fin de vigilance ») annule les précédents. */
@@ -13,17 +17,90 @@ window.Vigi=(function(){
   const NIV=["","verte","jaune","orange","rouge"];
   const cle=s=>String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]/g,"");
 
-  let promesse=null,charge=0;
-  function charger(){
-    if(promesse&&Date.now()-charge<10*60e3)return promesse;
-    charge=Date.now();
-    promesse=fetch(URL_API,{cache:"no-cache"}).then(r=>{if(!r.ok)throw new Error("HTTP "+r.status);return r.json()}).then(j=>{
+  // pays couverts par MeteoAlarm : service officiel et page des alertes (sinon le nom donné par le flux)
+  const SERVICES={
+    fr:["Météo-France","https://vigilance.meteofrance.fr/"],
+    es:["AEMET","https://www.aemet.es/es/eltiempo/prediccion/avisos"],
+    pt:["IPMA","https://www.ipma.pt/pt/otempo/prev-sam/"],
+    it:["Aeronautica Militare","https://www.meteoam.it/it/allerte"],
+    de:["DWD","https://www.dwd.de/warnungen"],
+    be:["IRM","https://www.meteo.be/fr/belgique"],
+    nl:["KNMI","https://www.knmi.nl/nederland-nu/weer/waarschuwingen"],
+    lu:["MeteoLux","https://www.meteolux.lu/"],
+    ch:["MétéoSuisse","https://www.meteosuisse.admin.ch/"],
+    at:["GeoSphere Austria","https://warnungen.zamg.at/"],
+    ad:["Servei Meteorològic d'Andorra","https://www.meteo.ad/alertes"],
+    ie:["Met Éireann","https://www.met.ie/warnings"],
+    dk:["DMI","https://www.dmi.dk/varsler/"],
+    no:["MET Norway","https://www.yr.no/"],
+    se:["SMHI","https://www.smhi.se/vader/prognoser-och-varningar/varningar-och-meddelanden/varningar"],
+    fi:["FMI","https://www.ilmatieteenlaitos.fi/varoitukset"],
+    pl:["IMGW","https://meteo.imgw.pl/"],
+    cz:["ČHMÚ","https://vystrahy-cr.chmi.cz/"],
+    sk:["SHMÚ","https://www.shmu.sk/"],
+    si:["ARSO","https://meteo.arso.gov.si/met/sl/warning/"],
+    hr:["DHMZ","https://meteo.hr/upozorenja.php"],
+    hu:["HungaroMet","https://www.met.hu/idojaras/veszelyjelzes/"],
+    gr:["EMY","https://www.emy.gr/"],
+    ro:["ANM","https://www.meteoromania.ro/avertizari/"],
+    bg:["NIMH","https://weather.bg/"],
+    rs:["RHMZ","https://www.meteoalarm.rs/"],
+    ee:["Keskkonnaagentuur","https://www.ilmateenistus.ee/ilm/prognoosid/hoiatused/"],
+    lv:["LVĢMC","https://bridinajumi.meteo.lv/"],
+    lt:["LHMT","https://www.meteo.lt/"],
+    is:["Veðurstofa Íslands","https://www.vedur.is/"],
+    mt:["Malta Met","https://www.maltairport.com/weather/"],
+    cy:["Cyprus Met","https://www.dom.org.cy/"],
+    ba:["FHMZ / RHMZ","https://www.fhmzbih.gov.ba/"],
+    me:["ZHMS","https://www.meteo.co.me/"],
+    mk:["UHMR","https://uhmr.gov.mk/"],
+    md:["SHS","https://www.meteo.md/"]
+  };
+  // pays dont les zones d'alerte sont décrites par code (fichier data/vigilance/zones-xx.json)
+  const ZONES=new Set("at ba be bg cy cz de dk es fi gr hr hu ie is it lt md me mk mt nl pl pt ro rs si sk".split(" "));
+  const MEMBRES=new Set(Object.keys(SERVICES));
+  const langue=()=>(window.I18N&&I18N.lang)||"fr";
+
+  const promesses=new Map();
+  function charger(pays){
+    pays=pays||"fr";
+    const k=pays+"|"+langue(),m=promesses.get(k);
+    if(m&&Date.now()-m.t<10*60e3)return m.p;
+    const p=fetch(URL_API+(pays==="fr"?"":"?pays="+pays+"&lang="+langue()),{cache:"no-cache"}).then(r=>{if(!r.ok)throw new Error("HTTP "+r.status);return r.json()}).then(j=>{
       if(!j||!Array.isArray(j.infos))throw new Error("format");
-      j.infos.forEach(i=>{i._on=Date.parse(i.on);i._ex=Date.parse(i.ex);i._s=Date.parse(i.s);i._k=new Set(i.z.map(cle))});
+      j.pays=j.pays||pays;j.mode=j.mode||"fr";
+      j.infos.forEach(i=>{i._on=Date.parse(i.on);i._ex=Date.parse(i.ex);i._s=Date.parse(i.s);
+        if(i.z)i._k=new Set(i.z.map(cle));
+        i._g=new Set(i.g||[]);i._p=(i.p||[]).map(id=>j.poly&&j.poly[id]).filter(Boolean)});
       return j;
-    }).catch(e=>{console.warn("Vigilance indisponible",e);promesse=null;return null});
-    return promesse;
+    }).catch(e=>{console.warn("Vigilance indisponible",pays,e);promesses.delete(k);return null});
+    promesses.set(k,{p,t:Date.now()});
+    return p;
   }
+
+  // --- géographie : dans quel pays et quelle zone d'alerte tombe un point ---
+  const json=u=>fetch(u).then(r=>{if(!r.ok)throw new Error("HTTP "+r.status);return r.json()});
+  const fichiers=new Map();
+  const fichier=u=>{if(!fichiers.has(u))fichiers.set(u,json(u).catch(e=>{fichiers.delete(u);throw e}));return fichiers.get(u)};
+  function dansAnneau(x,y,r){let c=false;for(let i=0,j=r.length-1;i<r.length;j=i++){const xi=r[i][0],yi=r[i][1],xj=r[j][0],yj=r[j][1];if((yi>y)!==(yj>y)&&x<(xj-xi)*(y-yi)/(yj-yi)+xi)c=!c}return c}
+  const dansGeom=(x,y,g)=>g.reduce((c,r)=>dansAnneau(x,y,r)?!c:c,false);
+  const dansBoite=(x,y,b,m=0)=>x>=b[0]-m&&x<=b[2]+m&&y>=b[1]-m&&y<=b[3]+m;
+  const distBoite=(x,y,b)=>Math.hypot(Math.max(b[0]-x,0,x-b[2]),Math.max(b[1]-y,0,y-b[3]));
+  // polygones CAP : [[lat,lon],…]
+  function dansCap(lat,lon,r){let c=false;for(let i=0,j=r.length-1;i<r.length;j=i++){const yi=r[i][0],xi=r[i][1],yj=r[j][0],xj=r[j][1];if((yi>lat)!==(yj>lat)&&lon<(xj-xi)*(lat-yi)/(yj-yi)+xi)c=!c}return c}
+
+  async function paysDe(lat,lon){
+    let P;try{P=await fichier("data/vigilance/pays.json")}catch(e){return null}
+    let best=null,dmin=1e9;
+    for(const c of P){
+      if(!dansBoite(lon,lat,c.b,.1))continue;
+      if(dansGeom(lon,lat,c.g))return c.a==="LI"?"ch":c.a.toLowerCase(); // Liechtenstein : alertes de MétéoSuisse
+      // près d'une côte ou d'une frontière, les contours simplifiés peuvent rater le point de quelques centaines de mètres
+      for(const r of c.g)for(let i=0;i<r.length;i+=1){const d=Math.hypot(r[i][0]-lon,r[i][1]-lat);if(d<dmin){dmin=d;best=c.a}}
+    }
+    return dmin<.05?(best==="LI"?"ch":best.toLowerCase()):null;
+  }
+  const nomPays=a=>{try{return new Intl.DisplayNames([window.I18N?I18N.loc:"fr-FR"],{type:"region"}).of(a.toUpperCase())}catch(e){return a.toUpperCase()}};
 
   // département d'un point (IGN) : {code, nom}
   const deptCache=new Map();
@@ -39,19 +116,83 @@ window.Vigi=(function(){
     deptCache.set(k,out);return out;
   }
 
-  // état d'un département à l'instant t (ms) : {l, risques:[{t,l,nom,ex,d,c,velo}]}
-  function etat(data,nom,t){
-    const k=cle(nom),par={};
+  /* Zone d'alerte d'un point :
+     {pays:"fr", code:"77", nom:"Seine-et-Marne"}                       France, par département
+     {pays:"es", code:"ES219", codes:Set, nom:"…", pts:[[lat,lon]]}      pays à zones codées
+     {pays:"ch", code:"CH", codes:Set(), nom:"Suisse", pts:[…], entier}  pays à alertes par polygone
+     {pays:null}                                                          hors des pays couverts
+     null                                                                 lecture impossible */
+  const zoneCache=new Map();
+  async function zone(lat,lon){
+    const k=lat.toFixed(3)+","+lon.toFixed(3);
+    if(zoneCache.has(k))return zoneCache.get(k);
+    let pays=await paysDe(lat,lon),out;
+    if(pays===null&&lat>41&&lat<51.6&&lon>-5.6&&lon<9.9)pays="fr"; // contours indisponibles : France par défaut
+    if(!pays||!MEMBRES.has(pays))out={pays:null};
+    else if(pays==="fr"){const d=await dept(lat,lon);out=d?{pays,code:d.code,nom:d.nom}:null}
+    else if(ZONES.has(pays)){
+      try{
+        const Z=await fichier("data/vigilance/zones-"+pays+".json");
+        let z=Z.find(z=>dansBoite(lon,lat,z.b)&&dansGeom(lon,lat,z.g));
+        if(!z){let dm=1e9;for(const c of Z){const d=distBoite(lon,lat,c.b);if(d<dm){dm=d;z=c}}if(dm>.3)z=null}
+        out=z?{pays,code:z.c[0],codes:new Set(z.c),nom:z.n,pts:[[lat,lon]]}:{pays,code:pays.toUpperCase(),codes:new Set(),nom:nomPays(pays),pts:[[lat,lon]],entier:true};
+      }catch(e){out=null}
+    }else out={pays,code:pays.toUpperCase(),codes:new Set(),nom:nomPays(pays),pts:[[lat,lon]],entier:true};
+    if(out)zoneCache.set(k,out);
+    return out;
+  }
+  // regroupe les zones de plusieurs points (une zone par code ; pays entier : on garde tous les points)
+  function regrouper(zs){
+    const out=[];
+    for(const z of zs){if(!z||!z.pays)continue;
+      const d=out.find(x=>x.pays===z.pays&&x.code===z.code);
+      if(d){if(z.pts)d.pts=d.pts.concat(z.pts)}else out.push({...z,pts:z.pts?z.pts.slice():undefined})}
+    return out;
+  }
+  // nom affiché : le nom donné par le flux officiel (accents justes), sinon celui du fichier de zones
+  function libelle(z,data){
+    if(!z)return "";
+    if(z.pays==="fr")return z.nom+" ("+z.code+")";
+    const n=(data&&data.noms&&data.noms[z.code])||z.nom;
+    return z.entier?n:n+" · "+nomPays(z.pays);
+  }
+  function service(pays,data){
+    const s=SERVICES[pays];
+    if(s)return {nom:s[0],url:s[1]};
+    return {nom:(data&&data.source)||"MeteoAlarm",url:(data&&data.web)||"https://meteoalarm.org/"};
+  }
+
+  // une alerte (hors France) concerne-t-elle la zone ?
+  function concerne(i,z){
+    for(const c of i._g)if(z.codes&&z.codes.has(c))return true;
+    if(z.pts)for(const poly of i._p)for(const [la,lo] of z.pts)if(dansCap(la,lo,poly.p))return true;
+    return !!(z.entier&&!i._p.length&&i._g.size); // pays sans carte des zones : toute alerte du pays compte
+  }
+  // fin à 23:59:59 → affichée « minuit »
+  const risque=(t,l,i)=>({t:+t,l,nom:TYPES[t]||i.ev.replace(/^Vigilance \S+ /,""),ex:i._ex%60e3===59e3?i._ex+1e3:i._ex,d:i.d,c:i.c,velo:!!VELO[t]});
+
+  // état d'une zone à l'instant t (ms) : {l, risques:[{t,l,nom,ex,d,c,velo}]}
+  // z : zone (ou, pour la France, simple nom de département comme avant)
+  function etat(data,z,t){
+    const par={};
     if(!data)return {l:0,risques:[]};
-    for(const i of data.infos){
-      if(!i._k.has(k)||i._on>t)continue;
-      const fin=i._ex<=i._on; // bulletin sans durée : fin de vigilance
-      if(!fin&&i._ex<=t)continue;
-      const cur=par[i.t],l=fin?1:i.l;
-      if(!cur||i._s>cur.s||(i._s===cur.s&&l>cur.l))par[i.t]={s:i._s,l,i};
+    if(data.mode!=="fr"){
+      // hors France : chaque alerte vaut pour sa période ; on garde le niveau le plus fort par phénomène
+      for(const i of data.infos){
+        if(i._on>t||!(i._ex>t)||!concerne(i,z))continue;
+        const cur=par[i.t];if(!cur||i.l>cur.l||(i.l===cur.l&&i._ex>cur.i._ex))par[i.t]={l:i.l,i};
+      }
+    }else{
+      const k=cle(typeof z==="string"?z:z.nom);
+      for(const i of data.infos){
+        if(!i._k||!i._k.has(k)||i._on>t)continue;
+        const fin=i._ex<=i._on; // bulletin sans durée : fin de vigilance
+        if(!fin&&i._ex<=t)continue;
+        const cur=par[i.t],l=fin?1:i.l;
+        if(!cur||i._s>cur.s||(i._s===cur.s&&l>cur.l))par[i.t]={s:i._s,l,i};
+      }
     }
-    const risques=Object.entries(par).filter(([,v])=>v.l>=2).map(([t,v])=>({t:+t,l:v.l,nom:TYPES[t]||v.i.ev.replace(/^Vigilance \S+ /,""),ex:v.i._ex,d:v.i.d,c:v.i.c,velo:!!VELO[t]}))
-      .sort((a,b)=>b.l-a.l||b.velo-a.velo);
+    const risques=Object.entries(par).filter(([,v])=>v.l>=2).map(([t,v])=>risque(t,v.l,v.i)).sort((a,b)=>b.l-a.l||b.velo-a.velo);
     return {l:risques.reduce((m,r)=>Math.max(m,r.l),1),risques};
   }
   // pire état entre t0 et t1 (pas d'une heure), en fusionnant les phénomènes
@@ -83,5 +224,5 @@ window.Vigi=(function(){
     if(!e||e.l<2)return "";
     return '<ul class="vg-list">'+e.risques.map(r=>`<li class="l${r.l}"><b>${esc(r.nom)}</b> <span>${NIV[r.l]}${avecFin&&r.ex?" · "+jusqua(r.ex):""}</span>${r.l>=3&&r.c?`<small translate="no" lang="fr">${esc(r.c)}</small>`:""}</li>`).join("")+"</ul>";
   }
-  return {charger,dept,etat,pire,niveauVelo,pastille,liste,NIV,TYPES,OFFICIEL,esc,cle};
+  return {charger,dept,zone,regrouper,libelle,service,nomPays,etat,pire,niveauVelo,pastille,liste,NIV,TYPES,OFFICIEL,esc,cle};
 })();
