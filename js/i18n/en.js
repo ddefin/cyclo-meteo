@@ -2,6 +2,7 @@
    Ne pas modifier à la main : modifier le TSV puis relancer « node tools/i18n/build.mjs » et « node tools/version.mjs ». */
 I18N.add({
 ", accalmie prévue vers":", a lull expected around",
+", alertes officielles lues toutes les # minutes. Détail sur":", official warnings read every # minutes. Details on",
 ", alertes officielles relayées par MeteoAlarm et lues toutes les # minutes. Détail sur":", official warnings relayed by MeteoAlarm and read every # minutes. Details on",
 ", consultée à":", retrieved at",
 ", environ # mm sur # heures.":", about # mm over # hours.",
@@ -433,7 +434,7 @@ I18N.add({
 "La vigilance Météo-France couvre la France métropolitaine et la Corse.":"Météo-France warnings cover mainland France and Corsica.",
 "La vigilance n'a pas pu être lue : consultez":"The warnings could not be read: check",
 "La vigilance n'a pas pu être lue. Consultez":"The warnings could not be read. Check",
-"La vigilance officielle est disponible en France et dans # pays européens (MeteoAlarm). Ce lieu n'en fait pas partie.":"Official warnings are available for France and # European countries (MeteoAlarm). This place is not one of them.",
+"La vigilance officielle est disponible en France, dans # pays européens (MeteoAlarm), aux États-Unis et au Canada. Ce lieu n'en fait pas partie.":"Official warnings are available for France, # European countries (MeteoAlarm), the United States and Canada. This place is not one of them.",
 "Lâchez le GPX":"Drop the GPX",
 "Lâchez les GPX":"Drop the GPX files",
 "Laissez « Ouvrir comme app web » activé, puis touchez":"Leave “Open as Web App” on, then tap",
@@ -455,7 +456,7 @@ I18N.add({
 "Le relief #D ne s'affiche pas":"The #D terrain doesn't show",
 "Le relief entre la Marne et le Grand Morin, vu d'avion, avec la boucle de # km de l'exemple. Le tracé, les flèches, les nuages et la pluie suivent la météo actuelle relevée à Serris : les tronçons rouges sont face au vent.":"The terrain between the Marne and the Grand Morin, seen from the air, with the #-km sample loop. The track, arrows, clouds and rain follow the current weather at Serris: red sections face the wind.",
 "Le service météo ne répond pas (":"The weather service is not responding (",
-"Le site affiche la vigilance officielle de Météo-France pour le département choisi, aujourd'hui et demain, et pour les départements traversés dans l'analyse GPX. Hors de France, ce sont les alertes du service météo national (AEMET en Espagne, IPMA au Portugal, MétéoSuisse, DWD…) relayées par MeteoAlarm, pour la zone d'alerte du lieu. Une vigilance orange ou rouge écarte les heures concernées du meilleur créneau. Les cartes complètes restent sur":"The site shows the official Météo-France warnings for the chosen département, today and tomorrow, and for the départements crossed in the GPX analysis. Outside France, it shows the warnings of the national weather service (AEMET in Spain, IPMA in Portugal, MeteoSwiss, DWD…) relayed by MeteoAlarm, for the warning area of the place. An orange or red warning removes those hours from the best window. Full maps remain on",
+"Le site affiche la vigilance officielle de Météo-France pour le département choisi, aujourd'hui et demain, et pour les départements traversés dans l'analyse GPX. Hors de France, ce sont les alertes du service météo national (AEMET en Espagne, IPMA au Portugal, MétéoSuisse, DWD…) relayées par MeteoAlarm, pour la zone d'alerte du lieu, et celles du NWS aux États-Unis et d'Environnement Canada. Une vigilance orange ou rouge écarte les heures concernées du meilleur créneau. Les cartes complètes restent sur":"The site shows the official Météo-France warnings for the chosen département, today and tomorrow, and for the départements crossed in the GPX analysis. Outside France, it shows the warnings of the national weather service (AEMET in Spain, IPMA in Portugal, MeteoSwiss, DWD…) relayed by MeteoAlarm, for the warning area of the place, and those of the NWS in the United States and Environment Canada. An orange or red warning removes those hours from the best window. Full maps remain on",
 "Le site affiche la vigilance officielle de Météo-France pour le département choisi, aujourd'hui et demain, et pour les départements traversés dans l'analyse GPX. Une vigilance orange ou rouge écarte les heures concernées du meilleur créneau. Les cartes complètes restent sur":"The site shows the official Météo-France warnings for the chosen département, today and tomorrow, and for the départements crossed in the GPX analysis. An orange or red warning removes those hours from the best window. Full maps remain on",
 "Le site classe tous les parcours du Vélo Club Val d'Europe qui correspondent, avec la même prévision, et garde les meilleurs.":"The site ranks every matching Vélo Club Val d'Europe route with the same forecast, and keeps the best.",
 "Le site compare les départs de la journée (pluie, vent, froid, nuit) et recommande le meilleur. Ou fixe l'heure du groupe.":"The site compares the day's start times (rain, wind, cold, darkness) and recommends the best. Or set the group's time.",

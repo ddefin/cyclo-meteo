@@ -54,19 +54,28 @@ window.Vigi=(function(){
     ba:["FHMZ / RHMZ","https://www.fhmzbih.gov.ba/"],
     me:["ZHMS","https://www.meteo.co.me/"],
     mk:["UHMR","https://uhmr.gov.mk/"],
-    md:["SHS","https://www.meteo.md/"]
+    md:["SHS","https://www.meteo.md/"],
+    us:["NWS","https://www.weather.gov/"],
+    ca:["Environnement Canada","https://meteo.gc.ca/"]
   };
+  // États-Unis et Canada : alertes lues pour un point (api/alertes-amerique.php)
+  const AMERIQUE=new Set(["us","ca"]);
+  const quart=v=>Math.round(v*4)/4;
   // pays dont les zones d'alerte sont décrites par code (fichier data/vigilance/zones-xx.json)
   const ZONES=new Set("at ba be bg cy cz de dk es fi gr hr hu ie is it lt md me mk mt nl pl pt ro rs si sk".split(" "));
   const MEMBRES=new Set(Object.keys(SERVICES));
   const langue=()=>(window.I18N&&I18N.lang)||"fr";
 
   const promesses=new Map();
-  function charger(pays){
+  function charger(pays,z){
     pays=pays||"fr";
-    const k=pays+"|"+langue(),m=promesses.get(k);
+    const am=AMERIQUE.has(pays),pt=am&&z&&z.pts?z.pts[0]:null;
+    if(am&&!pt)return Promise.resolve(null);
+    const url=am?"api/alertes-amerique.php?pays="+pays+"&lat="+quart(pt[0])+"&lon="+quart(pt[1])+"&lang="+langue()
+      :URL_API+(pays==="fr"?"":"?pays="+pays+"&lang="+langue());
+    const k=url,m=promesses.get(k);
     if(m&&Date.now()-m.t<10*60e3)return m.p;
-    const p=fetch(URL_API+(pays==="fr"?"":"?pays="+pays+"&lang="+langue()),{cache:"no-cache"}).then(r=>{if(!r.ok)throw new Error("HTTP "+r.status);return r.json()}).then(j=>{
+    const p=fetch(url,{cache:"no-cache"}).then(r=>{if(!r.ok)throw new Error("HTTP "+r.status);return r.json()}).then(j=>{
       if(!j||!Array.isArray(j.infos))throw new Error("format");
       j.pays=j.pays||pays;j.mode=j.mode||"fr";
       j.infos.forEach(i=>{i._on=Date.parse(i.on);i._ex=Date.parse(i.ex);i._s=Date.parse(i.s);
@@ -90,7 +99,7 @@ window.Vigi=(function(){
   function dansCap(lat,lon,r){let c=false;for(let i=0,j=r.length-1;i<r.length;j=i++){const yi=r[i][0],xi=r[i][1],yj=r[j][0],xj=r[j][1];if((yi>lat)!==(yj>lat)&&lon<(xj-xi)*(lat-yi)/(yj-yi)+xi)c=!c}return c}
 
   async function paysDe(lat,lon){
-    let P;try{P=await fichier("data/vigilance/pays.json")}catch(e){return null}
+    let P;try{P=await fichier(lon<-32?"data/vigilance/pays-amerique.json":"data/vigilance/pays.json")}catch(e){return null}
     let best=null,dmin=1e9;
     for(const c of P){
       if(!dansBoite(lon,lat,c.b,.1))continue;
@@ -98,7 +107,7 @@ window.Vigi=(function(){
       // près d'une côte ou d'une frontière, les contours simplifiés peuvent rater le point de quelques centaines de mètres
       for(const r of c.g)for(let i=0;i<r.length;i+=1){const d=Math.hypot(r[i][0]-lon,r[i][1]-lat);if(d<dmin){dmin=d;best=c.a}}
     }
-    return dmin<.05?(best==="LI"?"ch":best.toLowerCase()):null;
+    return dmin<(lon<-32?.15:.05)?(best==="LI"?"ch":best.toLowerCase()):null;
   }
   const nomPays=a=>{try{return new Intl.DisplayNames([window.I18N?I18N.loc:"fr-FR"],{type:"region"}).of(a.toUpperCase())}catch(e){return a.toUpperCase()}};
 
@@ -130,6 +139,7 @@ window.Vigi=(function(){
     if(pays===null&&lat>41&&lat<51.6&&lon>-5.6&&lon<9.9)pays="fr"; // contours indisponibles : France par défaut
     if(!pays||!MEMBRES.has(pays))out={pays:null};
     else if(pays==="fr"){const d=await dept(lat,lon);out=d?{pays,code:d.code,nom:d.nom}:null}
+    else if(AMERIQUE.has(pays)){const a=quart(lat),o=quart(lon);out={pays,code:pays.toUpperCase()+a+","+o,codes:new Set(["*"]),nom:nomPays(pays),pts:[[a,o]]}}
     else if(ZONES.has(pays)){
       try{
         const Z=await fichier("data/vigilance/zones-"+pays+".json");
@@ -153,11 +163,12 @@ window.Vigi=(function(){
   function libelle(z,data){
     if(!z)return "";
     if(z.pays==="fr")return z.nom+" ("+z.code+")";
-    const n=(data&&data.noms&&data.noms[z.code])||z.nom;
+    const n=(data&&data.noms&&(data.noms[z.code]||(z.codes&&z.codes.has("*")&&data.noms["*"])))||z.nom;
     return z.entier?n:n+" · "+nomPays(z.pays);
   }
   function service(pays,data){
     const s=SERVICES[pays];
+    if(s&&pays==="ca"&&langue()!=="fr")return {nom:"Environment Canada",url:"https://weather.gc.ca/"};
     if(s)return {nom:s[0],url:s[1]};
     return {nom:(data&&data.source)||"MeteoAlarm",url:(data&&data.web)||"https://meteoalarm.org/"};
   }

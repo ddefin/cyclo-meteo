@@ -7,6 +7,7 @@
 // Sorties, en coordonnées arrondies au millième de degré (≈ 100 m) :
 //  - data/vigilance/pays.json : [{a:"ES", b:[ouest,sud,est,nord], g:[[anneau…]]}]
 //  - tools/vigilance/noms.json (dans le dépôt) : noms corrigés, relevés dans les flux MeteoAlarm
+//  - data/vigilance/pays-amerique.json : États-Unis et Canada, même format que pays.json
 //  - data/vigilance/zones-xx.json : [{c:["ES188",…alias], n:"Depresión central de Lleida", b:[…], g:[…]}]
 // La France n'a pas de fichier : sa vigilance se lit par département (géocodage IGN), comme avant.
 import { execFileSync } from "node:child_process";
@@ -103,4 +104,15 @@ for (const f of JSON.parse(readFileSync(paysSimples, "utf8")).features) {
 pays.sort((a, b) => a.a.localeCompare(b.a));
 writeFileSync(join(SORTIE, "pays.json"), JSON.stringify(pays));
 console.log("pays.json :", pays.map(p => p.a).join(" "));
+// 3) États-Unis et Canada (alertes lues par api/alertes-amerique.php), contours plus simplifiés (~8 km)
+const amSimples = join(TMP, "amerique.json");
+mapshaper("-i", ne, "-each", "a=(ISO_A2_EH && ISO_A2_EH!='-99')?ISO_A2_EH:ISO_A2", "-filter", "a=='US'||a=='CA'",
+  "-filter-fields", "a", "-clip", "bbox=-180,14,-50,84", "-simplify", "interval=8000", "keep-shapes", "-o", "format=geojson", "precision=0.01", amSimples, "force");
+const am = [];
+for (const f of JSON.parse(readFileSync(amSimples, "utf8")).features) {
+  const g = anneaux(f.geometry);
+  if (g.length) am.push({ a: f.properties.a, b: bbox(g), g });
+}
+writeFileSync(join(SORTIE, "pays-amerique.json"), JSON.stringify(am));
+console.log("pays-amerique.json :", am.map(p => p.a).join(" "));
 if (!process.argv.includes("--garder")) rmSync(TMP, { recursive: true, force: true });
