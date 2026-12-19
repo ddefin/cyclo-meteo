@@ -15,7 +15,18 @@ Site statique : `index.html` et `analyse.html`, servis tels quels.
   3. la sortie du club en 3D (inchangée côté fonctionnement) ;
   4. l'exemple d'analyse GPX, l'espace Entre cyclos, PBP 2027 et la FAQ.
 - Analyse (`analyse.html`) : GPX déposé n'importe où dans la page, réglages mémorisés, verdict, frise, carte (fond assombri en thème sombre), tronçons, profil coloré selon le vent et lié à la carte au survol, tenue, partage WhatsApp. `analyse.html#demo` lance directement l'exemple.
-- `npm run build` (ou seulement `node tools/version.mjs`) met aussi à jour l'empreinte `?v=` de `css/site.css`, `js/site.js` et `js/vigilance.js` dans les deux pages : à relancer après chaque modification de ces fichiers.
+- `npm run build` (ou seulement `node tools/version.mjs`) met aussi à jour l'empreinte `?v=` de `js/i18n.js`, `css/site.css`, `js/site.js` et `js/vigilance.js` dans les pages : à relancer après chaque modification de ces fichiers.
+
+## Langues : français, anglais, espagnol
+
+Le site est écrit en français et se lit aussi en anglais et en espagnol. Un petit drapeau dans l'en-tête (à gauche du bouton de thème, aussi dans l'appli installée) ouvre le choix de la langue ; le choix est mémorisé (`localStorage` « langue »). Sans choix, la langue du navigateur décide (français, espagnol, sinon anglais). `?lang=en`, `?lang=es` ou `?lang=fr` dans l'adresse force une langue (utile pour un lien partagé).
+
+- `js/i18n.js`, chargé en premier dans chaque page : pour l'anglais et l'espagnol, il charge `js/i18n/en.js` ou `js/i18n/es.js` et traduit la page au fil de l'eau, y compris tout ce que les scripts écrivent ensuite (verdicts, créneaux, tableaux, messages d'erreur, attributs `aria-label`, `title`, `placeholder`). Les pages restent écrites en français, rien à dupliquer.
+- Les clés sont les phrases françaises telles qu'elles s'affichent, nombres remplacés par `#`. Quand une phrase construite par le code n'est pas connue en entier, les morceaux connus qu'elle contient sont traduits. Les heures « 9 h 30 » deviennent « 9:30 », les points cardinaux O/SO/NO deviennent W/SW/NW en anglais.
+- Les noms (parcours du club, communes, titre de la sortie VCVE) et le texte officiel des bulletins de vigilance restent tels quels (`translate="no"`).
+- Les dates (jours, mois) viennent du navigateur dans la bonne langue (`I18N.loc`). Les messages WhatsApp et le libellé « Départ » de la 3D passent par `I18N.t()`.
+- **Ajouter ou corriger une traduction** : `tools/i18n/traductions.tsv` (français, anglais, espagnol séparés par une tabulation), puis `npm run langues` (ou `node tools/i18n/build.mjs && node tools/version.mjs`). Les combinaisons répétitives (directions du vent, niveaux de vigilance) sont générées dans `tools/i18n/build.mjs`.
+- Repérer un texte oublié : dans la console du navigateur, `localStorage.setItem("i18n-collect","1")`, choisir l'anglais, parcourir la page, puis `I18N.missing()` liste les phrases sans traduction entière.
 
 ## Application iPhone et Android (PWA)
 

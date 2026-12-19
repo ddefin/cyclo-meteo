@@ -69,8 +69,8 @@ window.Vigi=(function(){
   function jusqua(ms){
     const d=new Date(ms),now=new Date(),j0=new Date(now.getFullYear(),now.getMonth(),now.getDate()).getTime();
     const n=Math.round((new Date(d.getFullYear(),d.getMonth(),d.getDate()).getTime()-j0)/864e5);
-    if(d.getHours()===0&&d.getMinutes()===0)return n===1?"jusqu'à ce soir minuit":n===2?"jusqu'à demain soir minuit":"jusqu'au "+d.toLocaleDateString("fr-FR",{weekday:"long",day:"numeric"})+" 0 h";
-    return "jusqu'à "+(n===0?"":n===1?"demain ":d.toLocaleDateString("fr-FR",{weekday:"long"})+" ")+heure(ms);
+    if(d.getHours()===0&&d.getMinutes()===0)return n===1?"jusqu'à ce soir minuit":n===2?"jusqu'à demain soir minuit":"jusqu'au "+d.toLocaleDateString((window.I18N?I18N.loc:"fr-FR"),{weekday:"long",day:"numeric"})+" 0 h";
+    return "jusqu'à "+(n===0?"":n===1?"demain ":d.toLocaleDateString((window.I18N?I18N.loc:"fr-FR"),{weekday:"long"})+" ")+heure(ms);
   }
   // pastille courte : « Vigilance orange orages »
   function pastille(e){
@@ -81,7 +81,7 @@ window.Vigi=(function(){
   // liste détaillée des phénomènes
   function liste(e,avecFin){
     if(!e||e.l<2)return "";
-    return '<ul class="vg-list">'+e.risques.map(r=>`<li class="l${r.l}"><b>${esc(r.nom)}</b> <span>${NIV[r.l]}${avecFin&&r.ex?" · "+jusqua(r.ex):""}</span>${r.l>=3&&r.c?`<small>${esc(r.c)}</small>`:""}</li>`).join("")+"</ul>";
+    return '<ul class="vg-list">'+e.risques.map(r=>`<li class="l${r.l}"><b>${esc(r.nom)}</b> <span>${NIV[r.l]}${avecFin&&r.ex?" · "+jusqua(r.ex):""}</span>${r.l>=3&&r.c?`<small translate="no" lang="fr">${esc(r.c)}</small>`:""}</li>`).join("")+"</ul>";
   }
   return {charger,dept,etat,pire,niveauVelo,pastille,liste,NIV,TYPES,OFFICIEL,esc,cle};
 })();
