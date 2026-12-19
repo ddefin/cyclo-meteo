@@ -919,3 +919,6 @@ Parcours trop long pour lire le revêtement (# km au plus).	Route too long to re
 🪨 Revêtement : # % bitume	🪨 Surface: # % tarmac	🪨 Firme: # % asfalto
 Lecture du revêtement sur OpenStreetMap… # %	Reading the road surface from OpenStreetMap… # %	Leyendo el firme en OpenStreetMap… # %
 # km n'ont pas pu être lus (serveurs OpenStreetMap saturés) : relancez l'analyse plus tard pour compléter.	# km could not be read (OpenStreetMap servers busy): run the analysis again later to complete it.	No se han podido leer # km (servidores de OpenStreetMap saturados): vuelve a lanzar el análisis más tarde para completarlo.
+Pauses au total	Total stops	Paradas en total
+Heures de pause	Hours of stops	Horas de paradas
+Minutes de pause	Minutes of stops	Minutos de paradas

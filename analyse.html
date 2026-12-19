@@ -20,13 +20,13 @@
 <meta name="apple-mobile-web-app-title" content="Météo cyclo">
 <meta name="theme-color" content="#0b0d0c">
 <script>try{var t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t}catch(e){}document.documentElement.classList.remove("no-js");if(matchMedia("(display-mode: standalone)").matches||navigator.standalone)document.documentElement.classList.add("app")</script>
-<script src="js/i18n.js?v=67f93fe02e"></script>
+<script src="js/i18n.js?v=827160ad21"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://api.open-meteo.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;800;900&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
-<link rel="stylesheet" href="css/site.css?v=236536f87e">
+<link rel="stylesheet" href="css/site.css?v=99d107da9c">
 <style>
 .top{position:relative;overflow:hidden;background:radial-gradient(100% 120% at 100% 0%,#1a2213 0%,transparent 55%),var(--bg)}
 .top .wrap{padding-block:48px 120px;display:grid;gap:14px}
@@ -217,7 +217,7 @@ ul.kit li::before{content:"✓";width:26px;height:26px;border-radius:50%;backgro
     <div class="field"><span class="lab" id="dayLab">Jour de la sortie</span><div class="days" id="dayChips" role="radiogroup" aria-labelledby="dayLab"></div><select id="day" hidden aria-hidden="true" tabindex="-1"></select></div>
     <div class="row2">
       <div class="field"><label for="speed">Vitesse sur le plat, sans vent (km/h)</label><input id="speed" type="number" inputmode="decimal" min="8" max="45" step="0.5" value="25"></div>
-      <div class="field"><label for="pause">Pauses au total (min)</label><input id="pause" type="number" inputmode="numeric" min="0" max="600" step="5" value="20"></div>
+      <div class="field"><span class="lab" id="pauseLab">Pauses au total</span><div class="hm" role="group" aria-labelledby="pauseLab"><label class="hm-u"><input id="pauseH" type="number" inputmode="numeric" min="0" max="10" step="1" value="0" aria-label="Heures de pause"><span>h</span></label><label class="hm-u"><input id="pauseM" type="number" inputmode="numeric" min="0" max="59" step="5" value="20" aria-label="Minutes de pause"><span>min</span></label></div><input id="pause" type="hidden" value="20"></div>
     </div>
     <div class="field"><label for="fixed">Heure de départ du groupe <span style="font-weight:400">(facultatif)</span></label><input id="fixed" type="time" value=""><span class="note">Sortie club à heure fixe&nbsp;: l'analyse et le message de partage se font pour cette heure, avec le meilleur créneau en comparaison.</span></div>
     <details class="more"><summary>Plage de départ et poids</summary>
@@ -337,7 +337,7 @@ ul.kit li::before{content:"✓";width:26px;height:26px;border-radius:50%;backgro
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="js/vigilance.js?v=e226c7836f"></script>
 <script src="js/chaussee.js?v=a07bd6591e"></script>
-<script src="js/parcours.js?v=c7aa60b97f"></script>
+<script src="js/parcours.js?v=bb37ae0f37"></script>
 <script src="js/revetement.js?v=319b47661e"></script>
 <script>
 "use strict";
@@ -356,6 +356,7 @@ let CTX={noWind:0,pause:0,rev:null}; // modèle du cycliste, durée sans vent, p
 const KEEP=["speed","pause","earliest","latest","poids"];
 try{const s=JSON.parse(localStorage.getItem("reglages")||"{}");KEEP.forEach(k=>{if(s[k])$(k).value=s[k]})}catch(e){}
 KEEP.forEach(k=>$(k).addEventListener("change",()=>{try{const s={};KEEP.forEach(x=>s[x]=$(x).value);localStorage.setItem("reglages",JSON.stringify(s))}catch(e){}}));
+initPauseHM();
 
 // ---------- jours ----------
 (function(){
