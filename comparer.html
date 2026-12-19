@@ -20,12 +20,13 @@
 <meta name="apple-mobile-web-app-title" content="Météo cyclo">
 <meta name="theme-color" content="#0b0d0c">
 <script>try{var t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t}catch(e){}document.documentElement.classList.remove("no-js");if(matchMedia("(display-mode: standalone)").matches||navigator.standalone)document.documentElement.classList.add("app")</script>
+<script src="js/i18n.js?v=150048175e"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://api.open-meteo.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;800;900&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
-<link rel="stylesheet" href="css/site.css?v=c7ff7f7a36">
+<link rel="stylesheet" href="css/site.css?v=236536f87e">
 <style>
 .top{position:relative;overflow:hidden;background:radial-gradient(100% 120% at 100% 0%,#1a2213 0%,transparent 55%),var(--bg)}
 .top .wrap{padding-block:48px 120px;display:grid;gap:14px}
@@ -310,7 +311,7 @@ td .btn{min-height:34px;padding:6px 12px;font-size:.8rem}
 <script>
 "use strict";
 const $=id=>document.getElementById(id);
-const nf=(x,d=0)=>{let v=Number(x.toFixed(d));if(Object.is(v,-0)||v===0)v=0;return v.toLocaleString("fr-FR",{minimumFractionDigits:d,maximumFractionDigits:d})};
+const nf=(x,d=0)=>{let v=Number(x.toFixed(d));if(Object.is(v,-0)||v===0)v=0;return v.toLocaleString((window.I18N?I18N.loc:"fr-FR"),{minimumFractionDigits:d,maximumFractionDigits:d})};
 const fmtH=m=>{m=Math.round(m);const h=Math.floor(m/60),mm=((m%60)+60)%60;return String(h).padStart(2,"0")+" h "+String(mm).padStart(2,"0")};
 const fmtDur=m=>{m=Math.round(m);return Math.floor(m/60)+" h "+String(m%60).padStart(2,"0")};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
@@ -351,7 +352,7 @@ let DAY="";
 })();
 function dayLabel(iso){
   const d=new Date(iso+"T12:00"),t=new Date();t.setHours(12,0,0,0);const n=Math.round((d-t)/864e5);
-  const s=d.toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long"});
+  const s=d.toLocaleDateString((window.I18N?I18N.loc:"fr-FR"),{weekday:"long",day:"numeric",month:"long"});
   return n===0?"aujourd'hui":n===1?"demain":s;
 }
 
@@ -374,7 +375,7 @@ function addRoute(route,label,sub,club){
 function drawSlots(){
   const ul=$("slots");ul.innerHTML="";
   slots.forEach((s,i)=>{const li=document.createElement("li");li.className="slot";li.style.setProperty("--c",s.color);
-    li.innerHTML=`<span class="dot" aria-hidden="true">${"ABCD"[i]}</span><span><b>${esc(s.label)}</b><small>${nf(s.route.total/1000,1)} km${s.route.hasEle?" · "+nf(s.route.up)+" m D+":" · sans altitude"}${s.route.loop?" · boucle":""}${s.sub?" · "+esc(s.sub):""}</small></span><button class="x" type="button" aria-label="Retirer ${esc(s.label)}">×</button>`;
+    li.innerHTML=`<span class="dot" aria-hidden="true">${"ABCD"[i]}</span><span><b><span translate="no">${esc(s.label)}</span></b><small>${nf(s.route.total/1000,1)} km${s.route.hasEle?" · "+nf(s.route.up)+" m D+":" · sans altitude"}${s.route.loop?" · boucle":""}${s.sub?" · "+esc(s.sub):""}</small></span><button class="x" type="button" aria-label="Retirer ${esc(s.label)}">×</button>`;
     li.querySelector(".x").addEventListener("click",()=>{slots.splice(i,1);refresh();saveKeep2()});ul.appendChild(li)});
   for(let i=slots.length;i<2;i++){const li=document.createElement("li");li.className="slot empty";li.innerHTML=`<span class="dot" aria-hidden="true">${"ABCD"[i]}</span><span>${i===0?"Premier":"Deuxième"} parcours à ajouter</span>`;ul.appendChild(li)}
   $("addBox").hidden=slots.length>=MAX;
@@ -422,7 +423,7 @@ async function loadClub(){
     const sel=$("clubSel");sel.innerHTML='<option value="">Choisir un parcours…</option>';
     for(const s of ["Hiver","Printemps","Été","Automne"]){const list=CLUB.filter(p=>p.saison===s);if(!list.length)continue;
       const og=document.createElement("optgroup");og.label="Parcours d'"+(s==="Hiver"?"hiver":s==="Printemps"?"printemps":s==="Été"?"été":"automne");
-      list.sort((a,b)=>a.base.localeCompare(b.base,"fr")||a.km-b.km).forEach(p=>{const o=document.createElement("option");o.value=p.nom;o.textContent=`${p.base} · ${p.groupes.join("-")} · ${nf(p.km)} km`;og.appendChild(o)});
+      list.sort((a,b)=>a.base.localeCompare(b.base,"fr")||a.km-b.km).forEach(p=>{const o=document.createElement("option");o.value=p.nom;o.translate=false;o.textContent=`${p.base} · ${p.groupes.join("-")} · ${nf(p.km)} km`;og.appendChild(o)});
       sel.appendChild(og)}
     // parcours du club choisis la dernière fois
     try{const s=JSON.parse(localStorage.getItem("comparateur")||"{}");(s.club||[]).forEach(n=>{const p=CLUB.find(x=>x.nom===n);if(p&&slots.length<MAX&&!slots.some(x=>x.club===n))slots.push({route:clubRoute(p),label:p.base,sub:p.groupes.join("-")+" · "+p.saison.toLowerCase(),club:p.nom,color:nextColor()})})}catch(e){}
@@ -567,7 +568,7 @@ function drawMap(show,best){
   L.marker([s.lat,s.lon],{icon:L.divIcon({className:"",iconSize:[46,46],iconAnchor:[23,23],html:`<div class="windmk" title="Vent"><svg viewBox="0 0 24 24" style="transform:rotate(${(w.wd+180)%360}deg)"><path d="M12 3v18M12 3l-5 6M12 3l5 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></div>`})})
     .bindTooltip(`Vent de ${capName(w.wd)} ${nf(w.ws)} km/h, rafales ${nf(w.gust)} km/h à ${fmtH(best.c.start)}`,{direction:"top",offset:[0,-24]}).addTo(lay);
   map.fitBounds(bounds,{padding:[24,24]});setTimeout(()=>map.invalidateSize(),50);
-  $("mapLeg").innerHTML=show.map(x=>`<span><i class="ln" style="background:${x.color}"></i>${esc(nameOf(x))}</span>`).join("")+`<span>Flèches : sens de roulage · rond noir : vent au départ</span>`;
+  $("mapLeg").innerHTML=show.map(x=>`<span><i class="ln" style="background:${x.color}"></i><span translate="no">${esc(nameOf(x))}</span></span>`).join("")+`<span>Flèches : sens de roulage · rond noir : vent au départ</span>`;
   $("mapLab").textContent=`vent de ${capName(w.wd)} · ${nf(w.ws)} km/h à ${fmtH(best.c.start)}`;
 }
 // tracé d'origine (pas le tracé rééchantillonné) pour que l'analyse retrouve la même distance et le même D+
@@ -587,10 +588,10 @@ function render(O){
   $("vPill").className="pill "+k;$("vPill").textContent=nf(best.g.note,1)+"/10 · "+(k==="ok"?"bonnes conditions":k==="warn"?"conditions moyennes":"conditions difficiles");
   $("vName").style.setProperty("--c",best.color);
   const gap=best.g.note-second.g.note,w=why(best,second);
-  $("vName").innerHTML=gap<0.4&&second.label!==best.label?`<i>${esc(best.label)}</i> <small>ou</small> <i style="--c:${second.color}">${esc(second.label)}</i>`:`<i>${esc(best.label)}</i>${best.rev?"<br>dans l'autre sens":""}`;
+  $("vName").innerHTML=gap<0.4&&second.label!==best.label?`<i><span translate="no">${esc(best.label)}</span></i> <small>ou</small> <i style="--c:${second.color}"><span translate="no">${esc(second.label)}</span></i>`:`<i><span translate="no">${esc(best.label)}</span></i>${best.rev?"<br>dans l'autre sens":""}`;
   let txt;
-  if(gap<0.4)txt=`Match nul : ${esc(nameOf(best))} (${nf(best.g.note,1)}/10) et ${esc(nameOf(second))} (${nf(second.g.note,1)}/10) auront quasiment la même météo, choisissez selon l'envie.${best.rev||second.rev?" Le classement vous dit dans quel sens rouler chacun.":""}`;
-  else txt=`Devant ${esc(nameOf(second))} (${nf(second.g.note,1)}/10)${w.length?" : "+w.map(esc).join(", "):""}.`;
+  if(gap<0.4)txt=`Match nul : <span translate="no">${esc(nameOf(best))}</span> (${nf(best.g.note,1)}/10) et <span translate="no">${esc(nameOf(second))}</span> (${nf(second.g.note,1)}/10) auront quasiment la même météo, choisissez selon l'envie.${best.rev||second.rev?" Le classement vous dit dans quel sens rouler chacun.":""}`;
+  else txt=`Devant <span translate="no">${esc(nameOf(second))}</span> (${nf(second.g.note,1)}/10)${w.length?" : "+w.map(esc).join(", "):""}.`;
   if(gap>=0.4&&best.rev&&best.fwd)txt+=` Dans ce sens, il gagne ${nf(best.g.note-best.fwd.g.note,1)} point sur le sens habituel.`;
   if(libre)txt+=` Départ conseillé à ${fmtH(best.c.start)}, retour vers ${fmtH(best.c.end)}.`;
   if(k==="bad")txt+=" Même le meilleur reste difficile : pensez à reporter.";
@@ -602,7 +603,7 @@ function render(O){
   show.forEach((x,i)=>{
     const li=document.createElement("li");li.className="panel card"+(i===0?" first":"");li.style.setProperty("--c",x.color);
     const kk=cls(x.g.note);
-    li.innerHTML=`<div class="hd"><span class="rk" aria-label="Rang ${i+1}">${i+1}</span><div><h3>${esc(x.label)}</h3><div class="meta">${nf(x.r.total/1000,1)} km · ${x.r.hasEle?nf(x.r.up)+" m D+":"sans altitude"}${x.sub?" · "+esc(x.sub):""}</div></div><div class="note10">${nf(x.g.note,1)}<small>SUR 10</small></div></div>
+    li.innerHTML=`<div class="hd"><span class="rk" aria-label="Rang ${i+1}">${i+1}</span><div><h3><span translate="no">${esc(x.label)}</span></h3><div class="meta">${nf(x.r.total/1000,1)} km · ${x.r.hasEle?nf(x.r.up)+" m D+":"sans altitude"}${x.sub?" · "+esc(x.sub):""}</div></div><div class="note10">${nf(x.g.note,1)}<small>SUR 10</small></div></div>
       <div class="gauge ${kk}" aria-hidden="true"><i style="width:${x.g.note*10}%"></i></div>
       ${x.rev?`<div><span class="tag">${ICON.turn.replace('<svg','<svg width="12" height="12" style="vertical-align:-2px"')} Dans l'autre sens</span></div>`:""}
       <ul class="facts">${facts(x)}</ul>
@@ -616,7 +617,7 @@ function render(O){
   res.forEach((x,i)=>{
     const c=x.c,g=x.g,wm=Math.round(g.windMin);
     const tr=document.createElement("tr");if(i===0)tr.className="best";if(i>=10)tr.hidden=true;tr.style.setProperty("--c",x.color);
-    tr.innerHTML=`<td><span class="sw" aria-hidden="true"></span><b>${esc(x.label)}</b>${x.rev?" <small>(autre sens)</small>":""}${x.sub?`<br><small class="note">${esc(x.sub)}</small>`:""}</td>
+    tr.innerHTML=`<td><span class="sw" aria-hidden="true"></span><b><span translate="no">${esc(x.label)}</span></b>${x.rev?" <small>(autre sens)</small>":""}${x.sub?`<br><small class="note">${esc(x.sub)}</small>`:""}</td>
       <td class="num"><b>${nf(g.note,1)}</b>/10</td>
       <td class="num">${nf(x.r.total/1000,1)} km<br><small>${x.r.hasEle?nf(x.r.up)+" m D+":"—"}</small></td>
       <td class="num">${fmtH(c.start)} → ${fmtH(c.end)}<br><small>${fmtDur(c.dur)}</small></td>
@@ -633,14 +634,14 @@ function render(O){
   const ab=$("allRows");ab.hidden=res.length<=10;ab.textContent=`Voir les ${res.length} parcours`;
   ab.onclick=()=>{$("rows").querySelectorAll("tr[hidden]").forEach(r=>r.hidden=false);ab.hidden=true};
   $("srcModel").textContent=model==="meteofrance_seamless"?"Météo-France (AROME et ARPEGE)":"meilleur modèle disponible";
-  $("srcTime").textContent=new Date().toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"});
+  $("srcTime").textContent=new Date().toLocaleTimeString((window.I18N?I18N.loc:"fr-FR"),{hour:"2-digit",minute:"2-digit"});
   // partage
   const L=[`🚴 Quel parcours ${dl} ?${libre?"":" Départ "+fmtH(best.c.start).replace(" h ","h")+"."}`];
   show.slice(0,3).forEach((x,i)=>{const c=x.c,b=[];b.push(nf(x.r.total/1000)+" km");if(Math.round(x.g.windMin)>0)b.push("vent +"+Math.round(x.g.windMin)+" min");b.push(c.wet<1?"au sec":fmtDur(c.wet)+" de pluie");if(c.ice>=5)b.push("route glissante");if(libre)b.push("départ "+fmtH(c.start).replace(" h ","h"));
     L.push(`${["🥇","🥈","🥉"][i]} ${nameOf(x)} : ${nf(x.g.note,1)}/10 (${b.join(", ")})`)});
   const w0=wx(best.W,0,best.c.start);L.push(`💨 Vent de ${capName(w0.wd)} ${nf(w0.ws)} km/h, rafales ${nf(w0.gust)} km/h · ressenti mini ${nf(best.c.appMin)} °C`);
   L.push("Comparé sur lameteoducyclo.fr/comparer.html");
-  SHARE=L.join("\n");
+  SHARE=window.I18N?I18N.t(L.join("\n")):L.join("\n");
   $("shareWa").href="https://wa.me/?text="+encodeURIComponent(SHARE);
 }
 $("shareCopy").addEventListener("click",async()=>{try{await navigator.clipboard.writeText(SHARE);$("shareMsg").textContent="Message copié."}catch(e){$("shareMsg").textContent="La copie a échoué : sélectionnez le texte à la main."}});

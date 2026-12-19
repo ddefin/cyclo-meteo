@@ -21,11 +21,12 @@
 <meta name="apple-mobile-web-app-title" content="Météo cyclo">
 <meta name="theme-color" content="#0b0d0c">
 <script>try{var t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t}catch(e){}document.documentElement.classList.remove("no-js");if(matchMedia("(display-mode: standalone)").matches||navigator.standalone)document.documentElement.classList.add("app")</script>
+<script src="js/i18n.js?v=150048175e"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://api.open-meteo.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;800;900&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="css/site.css?v=c7ff7f7a36">
+<link rel="stylesheet" href="css/site.css?v=236536f87e">
 <style>
 /* ---------- héros : le vent réel souffle sur la page ---------- */
 .hero{position:relative;overflow:hidden;isolation:isolate;background:radial-gradient(120% 90% at 85% 10%,#1a2213 0%,transparent 55%),radial-gradient(90% 70% at 0% 100%,#0f1a1f 0%,transparent 60%),var(--bg)}
@@ -116,6 +117,8 @@
 .h.night{background:repeating-linear-gradient(135deg,transparent 0 6px,color-mix(in srgb,var(--fg) 4%,transparent) 6px 7px)}
 .h.inbest{background:color-mix(in srgb,var(--tail) 12%,transparent)}
 .h.inbest.first::before{content:"Créneau";position:absolute;top:-1px;left:-1px;font:700 .6rem/1 var(--f-mono);letter-spacing:.08em;text-transform:uppercase;background:var(--tail);color:#04140b;padding:3px 6px;border-radius:0 0 6px 0}
+html:lang(en) .h.inbest.first::before{content:"Best"}
+html:lang(es) .h.inbest.first::before{content:"Franja"}
 .h .hh{font:600 .76rem/1 var(--f-mono);color:var(--muted)}
 .h.newday .hh{color:var(--fg)}
 .h.newday{border-left:2px solid var(--fg)}
@@ -508,7 +511,7 @@ details p{color:var(--muted);margin-top:10px;max-width:46rem}
 </footer>
 
 <script src="js/site.js?v=f4bb2dd7e1" defer></script>
-<script src="js/vigilance.js?v=960c447ba6"></script>
+<script src="js/vigilance.js?v=6b45b0e6e8"></script>
 <script src="js/chaussee.js?v=a07bd6591e"></script>
 
 <script>
@@ -519,7 +522,7 @@ details p{color:var(--muted);margin-top:10px;max-width:46rem}
   const SERRIS={name:"Serris",lat:48.8535,lon:2.788};
   const DIRS=["N","NE","E","SE","S","SO","O","NO"],dirTxt=d=>DIRS[Math.round(((d%360)+360)%360/45)%8];
   const DIRL={N:"du nord",NE:"du nord-est",E:"de l'est",SE:"du sud-est",S:"du sud",SO:"du sud-ouest",O:"de l'ouest",NO:"du nord-ouest"};
-  const nf=(x,d=0)=>{let v=Number((+x).toFixed(d));if(Object.is(v,-0))v=0;return v.toLocaleString("fr-FR",{minimumFractionDigits:d,maximumFractionDigits:d})};
+  const nf=(x,d=0)=>{let v=Number((+x).toFixed(d));if(Object.is(v,-0))v=0;return v.toLocaleString((window.I18N?I18N.loc:"fr-FR"),{minimumFractionDigits:d,maximumFractionDigits:d})};
   const inFrance=p=>p.lat>41&&p.lat<51.6&&p.lon>-5.6&&p.lon<9.9;
   const reduce=matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -592,7 +595,7 @@ details p{color:var(--muted);margin-top:10px;max-width:46rem}
       H.forEach(x=>{x.vg=vgAt(x.t);x.p=pen(x)});
       nowWx={...c,rain3:H.slice(0,3).reduce((s,x)=>s+x.rain,0),road:H.length?H[0].road:null};
       D=b&&b.daily?b.daily:null;
-      $("xSrc").textContent="Prévision "+(fr?"Météo-France (AROME, ARPEGE)":"du meilleur modèle disponible")+" via Open-Meteo, consultée à "+new Date().toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"})+". Les notes et la tenue sont des estimations.";
+      $("xSrc").textContent="Prévision "+(fr?"Météo-France (AROME, ARPEGE)":"du meilleur modèle disponible")+" via Open-Meteo, consultée à "+new Date().toLocaleTimeString((window.I18N?I18N.loc:"fr-FR"),{hour:"2-digit",minute:"2-digit"})+". Les notes et la tenue sont des estimations.";
       $("cSrc").textContent=fr?"Météo-France AROME":"Open-Meteo";
       drawNow();drawHours();drawBest();drawDays();
       wind.set(c.wind_direction_10m,c.wind_speed_10m);
@@ -626,7 +629,7 @@ details p{color:var(--muted);margin-top:10px;max-width:46rem}
   }
 
   const hLab=t=>+t.slice(11,13)+" h";
-  const dayName=(iso,ref)=>{const d=new Date(iso.slice(0,10)+"T12:00"),r=new Date(ref.slice(0,10)+"T12:00"),n=Math.round((d-r)/864e5);return n===0?"Aujourd'hui":n===1?"Demain":d.toLocaleDateString("fr-FR",{weekday:"long"})};
+  const dayName=(iso,ref)=>{const d=new Date(iso.slice(0,10)+"T12:00"),r=new Date(ref.slice(0,10)+"T12:00"),n=Math.round((d-r)/864e5);return n===0?"Aujourd'hui":n===1?"Demain":d.toLocaleDateString((window.I18N?I18N.loc:"fr-FR"),{weekday:"long"})};
   let best=null;
   function findBest(){
     const n=Math.min(dur,H.length);let bi=0,bs=Infinity;
@@ -640,7 +643,7 @@ details p{color:var(--muted);margin-top:10px;max-width:46rem}
       const nd=prev&&x.t.slice(0,10)!==prev;prev=x.t.slice(0,10);
       const inb=i>=best.i&&i<best.i+best.n;
       const rh=Math.min(100,x.rain/3*100);
-      const lab=(i===0?"Maint.":nd?new Date(x.t.slice(0,10)+"T12:00").toLocaleDateString("fr-FR",{weekday:"short"}):hLab(x.t));
+      const lab=(i===0?"Maint.":nd?new Date(x.t.slice(0,10)+"T12:00").toLocaleDateString((window.I18N?I18N.loc:"fr-FR"),{weekday:"short"}):hLab(x.t));
       return `<div class="h${x.day?"":" night"}${inb?" inbest":""}${inb&&i===best.i?" first":""}${nd?" newday":""}" role="listitem" aria-label="${hLab(x.t)} : ${nf(x.temp)} degrés, ${skyTxt(x.code,x.rain)}, vent ${dirTxt(x.wd)} ${nf(x.ws)} kilomètres heure, ${x.rain>=0.1?nf(x.rain,1)+" millimètres":"sec"}${x.road&&x.road.l>=1?", "+x.road.t.toLowerCase():""}">
         <span class="hh">${lab}</span><span class="sky">${icon(x.code,x.day,x.rain)}</span><b class="t">${nf(x.temp)}°</b>
         <span class="rain" title="${nf(x.rain,1)} mm"><i style="height:${x.rain>=0.1?Math.max(6,rh):0}%"></i></span><span class="rmm">${x.rain>=0.1?nf(x.rain,1):""}</span>
@@ -692,7 +695,7 @@ details p{color:var(--muted);margin-top:10px;max-width:46rem}
       if(tx==null)return"";
       const c=r<0.5&&g<45&&tx>=4&&D.weather_code[i]<95?"ok":r<3&&g<60?"warn":"bad";
       const lab=c==="ok"?"Idéal":c==="warn"?"Jouable":"Difficile";
-      const dn=i===0?"Auj.":i===1?"Demain":new Date(t+"T12:00").toLocaleDateString("fr-FR",{weekday:"short",day:"numeric"});
+      const dn=i===0?"Auj.":i===1?"Demain":new Date(t+"T12:00").toLocaleDateString((window.I18N?I18N.loc:"fr-FR"),{weekday:"short",day:"numeric"});
       const vd=i<2?vgDay(t):null;
       return `<article class="d ${c}"><span class="dn">${dn}</span><span class="pill ${c}">${lab}</span>${vd&&vd.l>=2?Vigi.pastille(vd).replace("Vigilance ",""):""}<span class="sky">${icon(D.weather_code[i],1,r/6)}</span><span class="tt">${nf(tx)}° <small>/ ${nf(tn)}°</small></span>
       <dl><dt>Pluie</dt><dd>${r<0.1?"—":nf(r,1)+" mm"}</dd><dt>Vent</dt><dd>${dirTxt(D.wind_direction_10m_dominant[i]??0)} ${nf(ws)}</dd><dt>Rafales</dt><dd>${nf(g)} km/h</dd></dl></article>`}).join("");
@@ -805,7 +808,7 @@ details p{color:var(--muted);margin-top:10px;max-width:46rem}
     const id=++seq;let out=[];
     try{const r=await fetch("https://data.geopf.fr/geocodage/search?q="+encodeURIComponent(s)+"&type=municipality&limit=6&autocomplete=1");
       if(r.ok){const j=await r.json();out=j.features.map(f=>({name:f.properties.name||f.properties.city,sub:(f.properties.postcode||"")+" · "+(f.properties.context||"").split(",").slice(1).join(",").trim(),lat:f.geometry.coordinates[1],lon:f.geometry.coordinates[0]}))}}catch(e){}
-    if(!out.length&&!/^\d+$/.test(s)){try{const r=await fetch("https://geocoding-api.open-meteo.com/v1/search?count=6&language=fr&format=json&name="+encodeURIComponent(s));
+    if(!out.length&&!/^\d+$/.test(s)){try{const r=await fetch("https://geocoding-api.open-meteo.com/v1/search?count=6&language="+(window.I18N?I18N.lang:"fr")+"&format=json&name="+encodeURIComponent(s));
       if(r.ok){const j=await r.json();out=(j.results||[]).map(x=>({name:x.name,sub:[x.admin1,x.country].filter(Boolean).join(" · "),lat:x.latitude,lon:x.longitude}))}}catch(e){}}
     if(id!==seq)return null;return out;
   }
@@ -898,7 +901,7 @@ function brg(p,q){const a=rad(p[0]),b=rad(q[0]),dl=rad(q[1]-p[1]);return(Math.at
   const card=["N","NE","E","SE","S","SO","O","NO"],dirTxt=d=>card[Math.round(d/45)%8];
   const sky=(c,r,code)=>code>=95?"Orage":r>=2?"Pluie":r>0?"Pluie faible":code>=71&&code<=77?"Neige":code===45||code===48?"Brouillard":c<20?"Dégagé":c<60?"Nuageux":c<90?"Très nuageux":"Couvert";
   const fmtH=t=>t.slice(11,16).replace(/^0/,"").replace(":00"," h").replace(":"," h ");
-  const jour=d=>d.toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long",timeZone:"Europe/Paris"});
+  const jour=d=>d.toLocaleDateString((window.I18N?I18N.loc:"fr-FR"),{weekday:"long",day:"numeric",month:"long",timeZone:"Europe/Paris"});
   let view=null,wx=null,sortie=null,group=null;
 
   const sortieP=fetch("js/sortie-vcve.json",{cache:"no-cache"}).then(r=>r.ok?r.json():null).then(s=>{
@@ -942,7 +945,7 @@ function brg(p,q){const a=rad(p[0]),b=rad(q[0]),dl=rad(q[1]-p[1]);return(Math.at
       const g0=s.groupes.G1||Object.values(s.groupes)[0];
       const dep=new Date(s.depart);
       $("reliefEyebrow").textContent="Sortie du VCVE · "+jour(dep)+" à "+fmtH(s.depart.slice(0,16).replace("T"," "));
-      $("relief-titre").textContent=s.titre.replace(/\s*\.\s*RDV.*$/i,"");
+      $("relief-titre").translate=false;$("relief-titre").textContent=s.titre.replace(/\s*\.\s*RDV.*$/i,"");
       $("reliefLead").innerHTML="La prochaine sortie du calendrier du Vélo Club Val d'Europe, sur le relief et la photo aérienne de l'IGN. Le tracé, les flèches, les nuages et la pluie suivent la prévision à l'heure du départ : les tronçons rouges sont face au vent."+(s.url?` <a href="${encodeURI(s.url)}">Voir le rendez-vous sur vcve.fr</a>`:"");
       try{showWx(await meteo(g0.pts[0][0],g0.pts[0][1],dep.getTime()))}catch(e){try{showWx(await meteo(48.8535,2.788))}catch(e2){noWx()}}
     }else{
@@ -971,7 +974,7 @@ function brg(p,q){const a=rad(p[0]),b=rad(q[0]),dl=rad(q[1]-p[1]);return(Math.at
     if(!msg){msg=document.createElement("div");msg.className="msg";stage.prepend(msg)}
     msg.textContent="Chargement du relief…";
     mod=mod||await import("./js/relief3d.js?v=a6009e4fa5");
-    const vw=await mod.start(stage,{route,light,startLabel:sortie?"Départ":"Serris",manifest:"js/relief/tuiles.json?v=c153e75c1a",colors:{head:v("--head"),tail:v("--tail"),cross:v("--cross")}});
+    const vw=await mod.start(stage,{route,light,startLabel:sortie?(window.I18N?I18N.t("Départ"):"Départ"):"Serris",manifest:"js/relief/tuiles.json?v=c153e75c1a",colors:{head:v("--head"),tail:v("--tail"),cross:v("--cross")}});
     if(group!==g){vw.destroy();return}
     view=vw;msg.remove();msg=null;
     if(wx)view.setWeather(wx);

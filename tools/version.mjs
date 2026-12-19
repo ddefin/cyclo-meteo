@@ -18,12 +18,19 @@ for (const f of ["js/relief3d.js", "js/relief/tuiles.json"]) {
   html = html.replace(re, `${f}?v=${h(f)}`);
 }
 writeFileSync("index.html", html);
+// Langues : empreinte des dictionnaires (js/i18n/en.js, es.js) écrite dans js/i18n.js, qui les charge.
+const LANGUES=["en","es"];
+let i18n=readFileSync("js/i18n.js","utf8");
+const bi=/\/\/ <dict-v>[\s\S]*?\/\/ <\/dict-v>/;
+if(!bi.test(i18n))throw new Error("bloc <dict-v> absent de js/i18n.js");
+i18n=i18n.replace(bi,`// <dict-v>\n  const DICT_V = ${JSON.stringify(Object.fromEntries(LANGUES.map(l=>[l,h(`js/i18n/${l}.js`)])))};\n  // </dict-v>`);
+writeFileSync("js/i18n.js",i18n);
 // Feuille et scripts communs, page par page.
 const PAGES={
-  "index.html":["css/site.css","js/site.js","js/vigilance.js","js/chaussee.js"],
-  "analyse.html":["css/site.css","js/site.js","js/vigilance.js","js/chaussee.js","js/parcours.js"],
-  "comparer.html":["css/site.css","js/site.js","js/chaussee.js","js/parcours.js"],
-  "hors-ligne.html":["css/site.css"]
+  "index.html":["js/i18n.js","css/site.css","js/site.js","js/vigilance.js","js/chaussee.js"],
+  "analyse.html":["js/i18n.js","css/site.css","js/site.js","js/vigilance.js","js/chaussee.js","js/parcours.js"],
+  "comparer.html":["js/i18n.js","css/site.css","js/site.js","js/chaussee.js","js/parcours.js"],
+  "hors-ligne.html":["js/i18n.js","css/site.css"]
 };
 for (const [page, files] of Object.entries(PAGES)) {
   let t = readFileSync(page, "utf8");
@@ -40,10 +47,11 @@ for (const [page, files] of Object.entries(PAGES)) {
 const COMMUNS=[...new Set(Object.values(PAGES).flat())];
 const IMAGES=["icone-velo.svg","icone-velo-180.png","icones/icone-192.png","manifest.webmanifest"];
 const PAGES_SW=Object.keys(PAGES);
-const version=createHash("sha256").update([...PAGES_SW,...COMMUNS,...IMAGES].map(f=>readFileSync(f)).join("\n")).digest("hex").slice(0,10);
+const version=createHash("sha256").update([...PAGES_SW,...COMMUNS,...LANGUES.map(l=>`js/i18n/${l}.js`),...IMAGES].map(f=>readFileSync(f)).join("\n")).digest("hex").slice(0,10);
 const precache=[
   "/", ...PAGES_SW.filter(f=>f!=="index.html").map(f=>"/"+f),
   ...COMMUNS.map(f=>`/${f}?v=${h(f)}`),
+  ...LANGUES.map(l=>`/js/i18n/${l}.js?v=${h(`js/i18n/${l}.js`)}`),
   ...IMAGES.map(f=>"/"+f)
 ];
 let sw=readFileSync("sw.js","utf8");

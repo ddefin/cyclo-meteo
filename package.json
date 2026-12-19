@@ -3,7 +3,8 @@
   "private": true,
   "description": "Outils de construction du rendu 3D de la page d'accueil. Le site reste statique : seul js/relief3d.js est servi.",
   "scripts": {
-    "build": "esbuild src/relief3d.js --bundle --minify --format=esm --target=es2020 --legal-comments=none --outfile=js/relief3d.js && node tools/version.mjs"
+    "build": "esbuild src/relief3d.js --bundle --minify --format=esm --target=es2020 --legal-comments=none --outfile=js/relief3d.js && node tools/i18n/build.mjs && node tools/version.mjs",
+    "langues": "node tools/i18n/build.mjs && node tools/version.mjs"
   },
   "devDependencies": {
     "esbuild": "^0.25.0",
