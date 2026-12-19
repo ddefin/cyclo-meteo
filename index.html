@@ -177,6 +177,8 @@
 .wx b{display:block;font:800 1.5rem/1.05 var(--f-display);letter-spacing:0;color:#f1f3ee;text-transform:none;margin-top:2px}
 .wx .compass{display:inline-block;width:15px;height:15px;vertical-align:-1px;margin-left:5px;transition:transform .6s;color:var(--fluo)}
 .stage-foot{display:flex;justify-content:space-between;gap:8px 16px;flex-wrap:wrap;margin-top:14px;font-size:.8rem;color:var(--muted)}
+.club-cmp{margin:18px 0 0}
+.club-cmp .btn{white-space:normal;text-align:center}
 .stage.fallback .wx{position:static;padding:16px;max-width:none}
 .stage.fallback{height:auto;min-height:0;display:grid;gap:4px;padding-bottom:16px}
 .stage.fallback .msg{position:static;padding:16px 16px 0;place-items:start;text-align:left}
@@ -249,6 +251,7 @@ details p{color:var(--muted);margin-top:10px;max-width:46rem}
         <li><a href="#express">Quand rouler</a></li>
         <li><a href="#radar">Radar</a></li>
         <li><a href="#relief">Sortie du club</a></li>
+        <li><a href="comparer.html">Comparer</a></li>
         <li><a href="https://pbp2027.lameteoducyclo.fr/">PBP 2027</a></li>
         <li><a class="cta" href="analyse.html">Analyser un GPX</a></li>
       </ul>
@@ -408,6 +411,7 @@ details p{color:var(--muted);margin-top:10px;max-width:46rem}
     <div class="legend"><span><i style="background:var(--tail)"></i>Vent de dos</span><span><i style="background:var(--cross)"></i>Travers</span><span><i style="background:var(--head)"></i>Vent de face</span><span id="wxWhen"></span></div>
     <span id="stageHint">Glissez pour faire tourner le relief · Photo aérienne et relief IGN, relief exagéré ×7</span>
   </div>
+  <p class="club-cmp"><a class="btn ghost" href="comparer.html#club">Quel parcours du club rouler demain&nbsp;? Les comparer <span class="arr" aria-hidden="true">→</span></a></p>
 </div></section>
 
 <!-- 4. Analyse GPX -->
@@ -423,6 +427,7 @@ details p{color:var(--muted);margin-top:10px;max-width:46rem}
         <li><b>Vent tronçon par tronçon</b><span>De face, de dos ou de travers, à l'heure où vous y passerez. Avec les rafales.</span></li>
         <li><b>Heure de départ idéale</b><span>Le site compare les départs de la journée (pluie, vent, froid, nuit) et recommande le meilleur. Ou fixe l'heure du groupe.</span></li>
         <li><b>Pentes et descentes humides</b><span>Montées avec leur pourcentage max, descentes à surveiller si la route est mouillée, profil interactif.</span></li>
+        <li><b>Plusieurs parcours en tête&nbsp;?</b><span>Le <a href="comparer.html">comparateur</a> met 2 à 4 GPX (ou tous les parcours du club) face à la même prévision et dit lequel rouler.</span></li>
         <li><b>Un message prêt pour le groupe</b><span>Pluie, vent, tenue&nbsp;: tout le résumé à coller dans WhatsApp en un geste.</span></li>
       </ol>
       <a class="btn primary" href="analyse.html">Analyser mon parcours <span class="arr" aria-hidden="true">→</span></a>
@@ -493,7 +498,7 @@ details p{color:var(--muted);margin-top:10px;max-width:46rem}
 <footer class="foot">
   <div class="wrap">
     <div><div class="big">Bonne <span>route.</span></div><p>La météo du cyclo · fait par et pour les cyclotouristes, depuis Serris.</p></div>
-    <div><h3>OUTILS</h3><ul><li><a href="#express">Quand rouler</a></li><li><a href="#radar">Radar de pluie</a></li><li><a href="analyse.html">Analyser un GPX</a></li><li><a href="#relief">Sortie du club en 3D</a></li><li><a href="https://pbp2027.lameteoducyclo.fr/">Paris-Brest-Paris 2027</a></li></ul></div>
+    <div><h3>OUTILS</h3><ul><li><a href="#express">Quand rouler</a></li><li><a href="#radar">Radar de pluie</a></li><li><a href="analyse.html">Analyser un GPX</a></li><li><a href="comparer.html">Comparer des parcours</a></li><li><a href="#relief">Sortie du club en 3D</a></li><li><a href="https://pbp2027.lameteoducyclo.fr/">Paris-Brest-Paris 2027</a></li></ul></div>
     <div><h3>DONNÉES</h3><ul><li><a href="https://open-meteo.com/" target="_blank" rel="noopener">Météo-France via Open-Meteo</a></li><li><a href="https://vigilance.meteofrance.fr/" target="_blank" rel="noopener">Vigilance Météo-France</a></li><li><a href="https://www.rainviewer.com/" target="_blank" rel="noopener">Radar RainViewer</a></li><li><a href="https://geoservices.ign.fr/" target="_blank" rel="noopener">Relief et photo IGN</a></li><li><a href="https://vcve.fr/" target="_blank" rel="noopener">Vélo Club Val d'Europe</a></li></ul></div>
   </div>
 </footer>
