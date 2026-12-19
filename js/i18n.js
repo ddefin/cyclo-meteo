@@ -184,9 +184,11 @@
   function setLang(l){
     if(!LANGS.includes(l)) return;
     try{ localStorage.setItem("langue", l); }catch(e){}
+    // Recharger la page : location.replace() vers la même adresse ne recharge pas quand elle a une ancre
+    // (#radar, #express…), d'où un rechargement explicite si l'adresse ne change pas.
     const u = new URL(location.href);
-    if(u.searchParams.has("lang")) u.searchParams.set("lang", l);
-    location.replace(u.toString());
+    if(u.searchParams.has("lang") && u.searchParams.get("lang") !== l){ u.searchParams.set("lang", l); location.replace(u.toString()); }
+    else location.reload();
   }
   function picker(){
     if(document.querySelector(".lang-pick")) return;
