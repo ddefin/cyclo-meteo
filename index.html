@@ -21,7 +21,7 @@
 <meta name="apple-mobile-web-app-title" content="Météo cyclo">
 <meta name="theme-color" content="#0b0d0c">
 <script>try{var t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t}catch(e){}document.documentElement.classList.remove("no-js");if(matchMedia("(display-mode: standalone)").matches||navigator.standalone)document.documentElement.classList.add("app")</script>
-<script src="js/i18n.js?v=66d3415299"></script>
+<script src="js/i18n.js?v=f2beb8371a"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://api.open-meteo.com" crossorigin>
@@ -495,7 +495,7 @@ details p{color:var(--muted);margin-top:10px;max-width:46rem}
     </div>
     <div>
       <details><summary>Faut-il un compte&nbsp;?</summary><p>Non. Tout fonctionne dans votre navigateur, sans inscription. Votre GPX n'est envoyé nulle part : seuls quelques points du tracé servent à demander la météo.</p></details>
-      <details><summary>Et les alertes météo&nbsp;?</summary><p>Le site affiche la vigilance officielle de Météo-France pour le département choisi, aujourd'hui et demain, et pour les départements traversés dans l'analyse GPX. Hors de France, ce sont les alertes du service météo national (AEMET en Espagne, IPMA au Portugal, MétéoSuisse, DWD…) relayées par MeteoAlarm, pour la zone d'alerte du lieu. Une vigilance orange ou rouge écarte les heures concernées du meilleur créneau. Les cartes complètes restent sur <a href="https://vigilance.meteofrance.fr/" target="_blank" rel="noopener">vigilance.meteofrance.fr</a>. Les calculs du site (vent par tronçon, horaires, tenue) sont des estimations, signalées comme telles.</p></details>
+      <details><summary>Et les alertes météo&nbsp;?</summary><p>Le site affiche la vigilance officielle de Météo-France pour le département choisi, aujourd'hui et demain, et pour les départements traversés dans l'analyse GPX. Hors de France, ce sont les alertes du service météo national (AEMET en Espagne, IPMA au Portugal, MétéoSuisse, DWD…) relayées par MeteoAlarm, pour la zone d'alerte du lieu, et celles du NWS aux États-Unis et d'Environnement Canada. Une vigilance orange ou rouge écarte les heures concernées du meilleur créneau. Les cartes complètes restent sur <a href="https://vigilance.meteofrance.fr/" target="_blank" rel="noopener">vigilance.meteofrance.fr</a>. Les calculs du site (vent par tronçon, horaires, tenue) sont des estimations, signalées comme telles.</p></details>
       <details><summary>Le relief 3D ne s'affiche pas</summary><p>Il demande WebGL. Sur les appareils modestes, une version allégée est chargée ; sans WebGL, la météo prévue de la sortie reste affichée.</p></details>
     </div>
   </div>
@@ -511,7 +511,7 @@ details p{color:var(--muted);margin-top:10px;max-width:46rem}
 </footer>
 
 <script src="js/site.js?v=f4bb2dd7e1" defer></script>
-<script src="js/vigilance.js?v=efc1eab3ae"></script>
+<script src="js/vigilance.js?v=e226c7836f"></script>
 <script src="js/chaussee.js?v=a07bd6591e"></script>
 
 <script>
@@ -713,14 +713,14 @@ details p{color:var(--muted);margin-top:10px;max-width:46rem}
     VG=null;vgD=null;
     const d=await Vigi.zone(p.lat,p.lon);
     if(id!==vgSeq)return;
-    if(d&&!d.pays){cv.hidden=true;$("vgTitre").textContent="Vigilance météo";$("vgSrc").hidden=true;box.innerHTML='<p>La vigilance officielle est disponible en France et dans 35 pays européens (MeteoAlarm). Ce lieu n\'en fait pas partie.</p>';return}
-    const data=d?await Vigi.charger(d.pays):null;
+    if(d&&!d.pays){cv.hidden=true;$("vgTitre").textContent="Vigilance météo";$("vgSrc").hidden=true;box.innerHTML='<p>La vigilance officielle est disponible en France, dans 35 pays européens (MeteoAlarm), aux États-Unis et au Canada. Ce lieu n\'en fait pas partie.</p>';return}
+    const data=d?await Vigi.charger(d.pays,d):null;
     if(id!==vgSeq)return;
     const sv=Vigi.service(d?d.pays:"fr",data);
     $("vgTitre").innerHTML=d&&d.pays!=="fr"?'Vigilance <span translate="no">· '+Vigi.esc(sv.nom)+'</span>':"Vigilance Météo-France";
     const src=$("vgSrc");src.hidden=false;
     src.innerHTML=d&&d.pays!=="fr"
-      ?'Source :<b translate="no"> '+Vigi.esc(sv.nom)+'</b>, alertes officielles relayées par MeteoAlarm et lues toutes les 10 minutes. Détail sur <a href="'+Vigi.esc(sv.url)+'" target="_blank" rel="noopener">'+Vigi.esc(sv.url.replace(/^https?:\/\/(www\.)?/,"").replace(/\/.*$/,""))+'</a>.'
+      ?'Source :<b translate="no"> '+Vigi.esc(sv.nom)+'</b>'+(d.pays==="us"||d.pays==="ca"?', alertes officielles lues toutes les 10 minutes. Détail sur <a href="':', alertes officielles relayées par MeteoAlarm et lues toutes les 10 minutes. Détail sur <a href="')+Vigi.esc(sv.url)+'" target="_blank" rel="noopener">'+Vigi.esc(sv.url.replace(/^https?:\/\/(www\.)?/,"").replace(/\/.*$/,""))+'</a>.'
       :'Bulletins officiels de Météo-France (relayés par MeteoAlarm), mis à jour au moins à 6 h et 16 h. Cartes complètes sur <a href="https://vigilance.meteofrance.fr/" target="_blank" rel="noopener">vigilance.meteofrance.fr</a>.';
     if(!data||!d){cv.hidden=true;box.innerHTML='<p>La vigilance n\'a pas pu être lue. Consultez <a href="'+Vigi.esc(sv.url)+'" target="_blank" rel="noopener">'+Vigi.esc(sv.nom)+'</a> avant de partir.</p>';return}
     VG=data;vgD=d;

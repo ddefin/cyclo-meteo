@@ -20,7 +20,7 @@
 <meta name="apple-mobile-web-app-title" content="Météo cyclo">
 <meta name="theme-color" content="#0b0d0c">
 <script>try{var t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t}catch(e){}document.documentElement.classList.remove("no-js");if(matchMedia("(display-mode: standalone)").matches||navigator.standalone)document.documentElement.classList.add("app")</script>
-<script src="js/i18n.js?v=66d3415299"></script>
+<script src="js/i18n.js?v=f2beb8371a"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://api.open-meteo.com" crossorigin>
@@ -314,7 +314,7 @@ ul.kit li::before{content:"✓";width:26px;height:26px;border-radius:50%;backgro
 
 <script src="js/site.js?v=f4bb2dd7e1" defer></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script src="js/vigilance.js?v=efc1eab3ae"></script>
+<script src="js/vigilance.js?v=e226c7836f"></script>
 <script src="js/chaussee.js?v=a07bd6591e"></script>
 <script src="js/parcours.js?v=c2fca45359"></script>
 <script>
@@ -486,11 +486,18 @@ async function vigiRoute(r,T,b,date){
   const paysL=[...new Set(zs.map(z=>z.pays))];
   const noms=paysL.map(p=>Vigi.service(p).nom).join(", ");
   if(t0>=j0.getTime()+2*864e5){box.innerHTML='<div class="vg-h"><span class="vg l1">Vigilance pas encore publiée</span></div><small>'+(paysL.length===1&&paysL[0]==="fr"?'Météo-France la publie pour aujourd\'hui et demain : revenez la veille de la sortie.':'Les alertes officielles sont publiées un à deux jours avant : revenez la veille de la sortie.')+'</small>';return}
-  const D={};(await Promise.all(paysL.map(p=>Vigi.charger(p)))).forEach((d,k)=>D[paysL[k]]=d);
+  // une lecture par pays (par point aux États-Unis et au Canada, où les alertes se lisent pour un lieu)
+  const cle=z=>z.pays==="us"||z.pays==="ca"?z.pays+z.code:z.pays;
+  const D={};await Promise.all(zs.map(async z=>{const k=cle(z);if(!(k in D)){D[k]=null;D[k]=await Vigi.charger(z.pays,z)}}));
   if(id!==vgSeq)return;
-  const lus=zs.filter(z=>D[z.pays]);
+  const lus=zs.filter(z=>D[cle(z)]);
   if(!lus.length){const sv=Vigi.service(zs[0].pays);box.innerHTML='<small>La vigilance n\'a pas pu être lue : consultez <a href="'+Vigi.esc(sv.url)+'" target="_blank" rel="noopener">'+Vigi.esc(sv.nom)+'</a> pour les zones traversées.</small>';return}
-  const E=lus.map(d=>({d,lab:Vigi.libelle(d,D[d.pays]),e:Vigi.pire(D[d.pays],d,Math.max(t0,Date.now()),t1)}));
+  const E=[];
+  // aux États-Unis et au Canada, plusieurs points d'un même comté portent le même nom : une seule ligne
+  lus.forEach(d=>{const x={d,lab:Vigi.libelle(d,D[cle(d)]),e:Vigi.pire(D[cle(d)],d,Math.max(t0,Date.now()),t1)},y=E.find(y=>y.lab===x.lab);
+    if(!y){E.push(x);return}
+    x.e.risques.forEach(q=>{const o=y.e.risques.find(r=>r.t===q.t);if(!o)y.e.risques.push(q);else if(q.l>o.l)Object.assign(o,q)});
+    y.e.l=Math.max(y.e.l,x.e.l)});
   const par={};E.forEach(x=>x.e.risques.forEach(q=>{if(!par[q.t]||q.l>par[q.t].l)par[q.t]=q}));
   const tout={risques:Object.values(par).sort((a,c)=>c.l-a.l||c.velo-a.velo)};tout.l=tout.risques.reduce((m,q)=>Math.max(m,q.l),1);
   const liste=E.length>6?E.slice(0,6).map(x=>Vigi.esc(x.lab)).join(", ")+" +"+(E.length-6):E.map(x=>Vigi.esc(x.lab)).join(", ");
