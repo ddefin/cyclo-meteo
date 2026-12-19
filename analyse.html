@@ -20,7 +20,7 @@
 <meta name="apple-mobile-web-app-title" content="Météo cyclo">
 <meta name="theme-color" content="#0b0d0c">
 <script>try{var t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t}catch(e){}document.documentElement.classList.remove("no-js");if(matchMedia("(display-mode: standalone)").matches||navigator.standalone)document.documentElement.classList.add("app")</script>
-<script src="js/i18n.js?v=f2beb8371a"></script>
+<script src="js/i18n.js?v=0dfb560f11"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://api.open-meteo.com" crossorigin>
@@ -126,6 +126,7 @@ td.num{font-family:var(--f-mono);font-variant-numeric:tabular-nums;white-space:n
 :root[data-theme="dark"] #map .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.85) contrast(.9) saturate(.6)}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) #map .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.85) contrast(.9) saturate(.6)}}
 .leaflet-container{font-family:var(--f-body)}
+#map .leaflet-surf-pane svg{max-width:none!important;max-height:none!important}
 .vvigi{display:grid;gap:6px;margin-top:14px;padding-top:12px;border-top:1px dashed var(--line-strong)}
 .vvigi .vg-h{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .vvigi small{color:var(--muted);font-size:.8rem}
@@ -152,6 +153,15 @@ ul.kit.fuel li::before{content:"";background:var(--accent-soft) url("data:image/
 @media (max-width:640px){.revbox{grid-template-columns:1fr}}
 .road{font:600 .74rem/1 var(--f-mono);white-space:nowrap}
 .road.l1,.road.l2{color:var(--rain)} .road.l3,.road.l4{color:#3a9ad9;font-weight:800}
+.sbar{display:flex;height:22px;border-radius:6px;overflow:hidden;background:var(--surface-2);margin:4px 0 12px}
+.sbar span{height:100%;min-width:2px}
+.sbar span.est{background-image:repeating-linear-gradient(135deg,rgba(255,255,255,.35) 0 4px,transparent 4px 9px)}
+#surfSum{margin:12px 0 0;font-size:1rem;max-width:48rem}
+#surfList{margin-top:14px}
+#surfList:empty{display:none}
+.surf-k{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:baseline}
+.surf-pill{font:600 .74rem/1 var(--f-mono);white-space:nowrap;padding:4px 8px;border-radius:99px;background:var(--surface-2)}
+.surf-pill.m1{color:var(--cross)} .surf-pill.m2,.surf-pill.m3{color:var(--head);font-weight:800}
 ul.kit li{display:grid;grid-template-columns:26px 1fr;gap:10px;align-items:start}
 ul.kit li::before{content:"✓";width:26px;height:26px;border-radius:50%;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center;font-weight:800;font-size:.8rem}
 </style>
@@ -225,7 +235,7 @@ ul.kit li::before{content:"✓";width:26px;height:26px;border-radius:50%;backgro
 <div id="results" hidden>
 
 <nav class="subnav" aria-label="Sections de l'analyse"><ul>
-  <li><a href="#r-verdict">Verdict</a></li><li><a href="#r-journee">La journée</a></li><li><a href="#r-carte">Carte du vent</a></li><li><a href="#r-troncons">Tronçons</a></li><li><a href="#r-profil">Profil</a></li><li><a href="#r-tenue">Tenue et ravito</a></li>
+  <li><a href="#r-verdict">Verdict</a></li><li><a href="#r-journee">La journée</a></li><li><a href="#r-carte">Carte du vent</a></li><li><a href="#r-revetement">Revêtement</a></li><li><a href="#r-troncons">Tronçons</a></li><li><a href="#r-profil">Profil</a></li><li><a href="#r-tenue">Tenue et ravito</a></li>
 </ul></nav>
 
 <section id="r-verdict" aria-label="Verdict">
@@ -273,6 +283,17 @@ ul.kit li::before{content:"✓";width:26px;height:26px;border-radius:50%;backgro
   <div class="revbox" id="revBox" hidden></div>
 </section>
 
+<section id="r-revetement" aria-label="Revêtement">
+  <div class="sec-h"><h2>Revêtement et chemins</h2><small>d'après OpenStreetMap</small></div>
+  <div class="panel" aria-live="polite">
+    <div class="sbar" id="surfBar" aria-hidden="true"></div>
+    <div class="legend" id="surfLeg"></div>
+    <p id="surfSum">Lecture du revêtement sur OpenStreetMap…</p>
+    <div id="surfList"></div>
+  </div>
+  <p class="note" style="margin-top:10px">Revêtement et état des voies tels que renseignés dans <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> par ses contributeurs. Quand il manque, il est déduit du type de voie (route, chemin agricole, sentier) : ces parts sont hachurées. Les petits chemins ne sont pas toujours renseignés. Boue estimée d'après la pluie des quatre derniers jours et l'évaporation. Le bouton « Revêtement » de la carte colore le tracé.</p>
+</section>
+
 <section id="r-troncons" aria-label="Tronçons">
   <div class="sec-h"><h2>Tronçon par tronçon</h2></div>
   <div class="tablewrap" style="margin-top:0"><table>
@@ -317,6 +338,7 @@ ul.kit li::before{content:"✓";width:26px;height:26px;border-radius:50%;backgro
 <script src="js/vigilance.js?v=e226c7836f"></script>
 <script src="js/chaussee.js?v=a07bd6591e"></script>
 <script src="js/parcours.js?v=c2fca45359"></script>
+<script src="js/revetement.js?v=b7e349f016"></script>
 <script>
 "use strict";
 const DEMO=[[48.85352,2.78805,0.0,121],[48.85358,2.79799,0.93,130],[48.8599,2.80592,1.86,127],[48.85957,2.81376,2.78,128],[48.86691,2.817,3.71,105],[48.87414,2.82308,4.63,85],[48.88154,2.82851,5.57,63],[48.88673,2.82839,6.49,51],[48.89287,2.82639,7.42,45],[48.89758,2.83308,8.35,56],[48.89742,2.84457,9.27,78],[48.90007,2.85552,10.2,101],[48.898,2.86484,11.12,123],[48.89833,2.87499,12.05,126],[48.89773,2.88708,12.98,131],[48.89878,2.89939,13.91,106],[48.89416,2.9076,14.83,117],[48.89303,2.91943,15.76,141],[48.8904,2.93138,16.69,152],[48.89197,2.94254,17.61,159],[48.88907,2.95425,18.54,159],[48.88764,2.96472,19.47,158],[48.89061,2.97638,20.39,160],[48.88847,2.98803,21.32,159],[48.88493,2.9993,22.25,157],[48.87912,3.0019,23.17,157],[48.8719,2.99839,24.1,154],[48.867,2.99708,25.02,151],[48.86151,3.00661,25.95,147],[48.85609,3.01608,26.88,144],[48.84836,3.01869,27.81,135],[48.84269,3.02407,28.73,137],[48.84542,3.0332,29.66,142],[48.85202,3.04097,30.59,147],[48.85271,3.05133,31.51,143],[48.85074,3.06311,32.44,143],[48.85076,3.07547,33.37,131],[48.84525,3.08348,34.29,129],[48.84132,3.0944,35.22,129],[48.83433,3.0968,36.15,96],[48.82753,3.09806,37.08,131],[48.82043,3.09982,38.0,129],[48.8147,3.10864,38.93,80],[48.80897,3.10932,39.86,71],[48.80892,3.0974,40.78,78],[48.80497,3.09477,41.71,76],[48.79804,3.09531,42.64,112],[48.79045,3.09722,43.56,152],[48.78295,3.09672,44.49,148],[48.77499,3.09916,45.41,138],[48.7692,3.09289,46.34,133],[48.76394,3.08764,47.27,124],[48.76054,3.07652,48.19,120],[48.75973,3.06523,49.13,115],[48.7589,3.05285,50.05,114],[48.75738,3.04224,50.98,111],[48.75547,3.03127,51.9,107],[48.76153,3.02391,52.83,115],[48.76861,3.01725,53.76,115],[48.77609,3.01162,54.69,114],[48.78369,3.00655,55.61,123],[48.78424,2.9962,56.54,126],[48.78518,2.98667,57.46,128],[48.77764,2.98326,58.39,123],[48.77098,2.97558,59.32,122],[48.76591,2.96805,60.25,120],[48.77258,2.96189,61.17,119],[48.78054,2.95798,62.1,126],[48.78776,2.95233,63.03,127],[48.7943,2.94931,63.95,133],[48.80115,2.9453,64.88,137],[48.80406,2.93778,65.81,139],[48.80687,2.92926,66.74,126],[48.81382,2.9225,67.66,92],[48.81863,2.91236,68.58,60],[48.82308,2.90258,69.51,58],[48.82979,2.89946,70.44,67],[48.82692,2.8883,71.37,112],[48.82258,2.87778,72.3,134],[48.81882,2.86687,73.22,137],[48.81674,2.85468,74.15,134],[48.81529,2.84237,75.07,131],[48.81415,2.82991,76.0,132],[48.81807,2.81939,76.93,131],[48.81672,2.80855,77.85,126],[48.81653,2.79617,78.78,126],[48.81802,2.7856,79.71,130],[48.82238,2.77485,80.63,130],[48.8263,2.76471,81.56,145],[48.83096,2.75535,82.48,135],[48.83904,2.75302,83.42,129],[48.845,2.74562,84.34,123],[48.84927,2.73518,85.26,109],[48.85567,2.73983,86.19,119],[48.85818,2.75108,87.12,124],[48.8648,2.75713,88.05,120],[48.86516,2.765,88.98,123],[48.85989,2.77041,89.9,128],[48.85686,2.77979,90.83,129],[48.85354,2.7878,91.76,130]]; // [lat,lon,km,alt]
@@ -373,7 +395,7 @@ let map=null,layer=null,hoverMk=null;
 function cssVar(n){return getComputedStyle(document.documentElement).getPropertyValue(n).trim()}
 const headCls=h=>h>3?"face":h<-3?"dos":"trav";
 function render(r,T,W,model,best,cands,sun,date,alt){
-  $("results").hidden=false;
+  $("results").hidden=false;SURF=null;
   const dur=T[T.length-1];
   const dayLabel=$("day").selectedOptions[0].textContent;
   $("vDay").textContent=dayLabel+" · "+nf(r.total/1000,1)+" km";
@@ -445,7 +467,7 @@ function render(r,T,W,model,best,cands,sun,date,alt){
   // carte
   $("mapLab").textContent="départ "+fmtH(best.start);
   if(window.L){
-    if(!map){map=L.map("map",{scrollWheelZoom:false});L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:18,attribution:"© OpenStreetMap"}).addTo(map);radarSetup()}
+    if(!map){map=L.map("map",{scrollWheelZoom:false});L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:18,attribution:"© OpenStreetMap"}).addTo(map);radarSetup();surfSetup()}
     if(layer)layer.remove();layer=L.layerGroup().addTo(map);
     const st=Math.max(1,Math.floor(r.pts.length/400));
     const col={face:cssVar("--head"),dos:cssVar("--tail"),trav:cssVar("--cross")};
@@ -467,6 +489,7 @@ function render(r,T,W,model,best,cands,sun,date,alt){
   $("srcTime").textContent=new Date().toLocaleTimeString((window.I18N?I18N.loc:"fr-FR"),{hour:"2-digit",minute:"2-digit"});
   buildShare(r,best,sun,dayLabel,model,W,T,alt);
   vigiRoute(r,T,best,date);
+  surfRoute(r,T,best,W,date);
 }
 
 // ---------- vigilance officielle des zones traversées (Météo-France, AEMET… via MeteoAlarm) ----------
@@ -513,6 +536,104 @@ async function vigiRoute(r,T,b,date){
     vgShare=em+(paysL.length===1&&paysL[0]==="fr"?" Vigilance Météo-France pendant la sortie : ":" Vigilance officielle pendant la sortie : ")+E.filter(x=>x.e.l>=2).map(x=>x.e.risques.map(q=>q.nom.toLowerCase()+" "+Vigi.NIV[q.l]).join(", ")+" ("+court(x)+")").join(" ; ");
     const L_=shareText.split("\n");L_.splice(2,0,window.I18N?I18N.t(vgShare):vgShare);shareText=L_.join("\n");
     $("shareWa").href="https://wa.me/?text="+encodeURIComponent(shareText);
+  }
+}
+
+// ---------- revêtement des voies (OpenStreetMap) et boue des chemins ----------
+let SURF=null,surfSeq=0,surfBtn=null,surfLayer=null,surfData=null;
+const HWN={track:"chemin agricole ou forestier",path:"sentier",footway:"chemin piéton",bridleway:"chemin cavalier",cycleway:"piste cyclable",
+  residential:"rue",living_street:"rue",pedestrian:"voie piétonne",service:"voie de desserte",unclassified:"petite route",tertiary:"petite route",
+  tertiary_link:"petite route",secondary:"route",secondary_link:"route",primary:"grande route",primary_link:"grande route",trunk:"voie rapide",steps:"escalier"};
+function surfSetup(){
+  map.createPane("surf").style.zIndex=430;
+  const c=L.control({position:"topright"});
+  c.onAdd=()=>{const b=L.DomUtil.create("button","radar-toggle");b.type="button";b.textContent="Revêtement";b.setAttribute("aria-pressed","false");b.disabled=true;b.title="Colorer le tracé selon le revêtement";
+    b.style.marginTop="6px";L.DomEvent.disableClickPropagation(b);b.addEventListener("click",()=>{b.setAttribute("aria-pressed",b.getAttribute("aria-pressed")==="true"?"false":"true");drawSurf()});surfBtn=b;return b};
+  c.addTo(map);
+}
+function drawSurf(){
+  if(surfLayer){surfLayer.remove();surfLayer=null}
+  if(!surfData||!surfBtn||surfBtn.getAttribute("aria-pressed")!=="true")return;
+  const {r,S}=surfData,C=Revetement.CATS;surfLayer=L.layerGroup().addTo(map);
+  let k0=1;
+  for(let k=2;k<=r.pts.length;k++){
+    if(k<r.pts.length&&S[k].cat===S[k0].cat&&S[k].est===S[k0].est&&(S[k].etat>=2)===(S[k0].etat>=2))continue;
+    const s=S[k0],ll=r.pts.slice(k0-1,k).map(p=>[p.lat,p.lon]);
+    const tip=C[s.cat].nom+(s.est?" (estimé)":"")+(s.etat>=2?" · "+Revetement.ETATS[s.etat]:"");
+    L.polyline(ll,{pane:"surf",color:"#0b0d0c",weight:10,opacity:.7}).addTo(surfLayer);
+    L.polyline(ll,{pane:"surf",color:C[s.cat].coul,weight:6,opacity:1,dashArray:s.est?"10 7":null}).bindTooltip(tip,{sticky:true}).addTo(surfLayer);
+    if(s.etat>=2)L.polyline(ll,{pane:"surf",color:cssVar("--head"),weight:2,opacity:1,dashArray:"2 6"}).addTo(surfLayer);
+    k0=k;
+  }
+}
+async function surfRoute(r,T,b,W,date){
+  const id=++surfSeq;surfData=null;drawSurf();
+  const sum=$("surfSum");$("surfBar").innerHTML="";$("surfLeg").innerHTML="";$("surfList").innerHTML="";
+  const btnReset=t=>{if(surfBtn){surfBtn.disabled=t==null;surfBtn.textContent=t||"Revêtement"}};
+  btnReset(null);if(surfBtn)surfBtn.textContent="Revêtement…";
+  if(!window.Revetement){sum.textContent="Le revêtement n'a pas pu être chargé.";btnReset(null);surfBtn&&(surfBtn.textContent="Revêtement");return}
+  if(r.total>600e3){sum.textContent="Parcours trop long pour lire le revêtement (600 km au plus).";btnReset(null);surfBtn&&(surfBtn.textContent="Revêtement");return}
+  sum.textContent="Lecture du revêtement sur OpenStreetMap…";
+  let S,jours=null;
+  try{
+    const pj=Revetement.pluiePassee(r.pts[Math.floor(r.pts.length/2)],date).catch(()=>null);
+    S=await Revetement.charger(r,(m,n)=>{if(id===surfSeq&&n>1)sum.textContent="Lecture du revêtement sur OpenStreetMap… ("+(m+1)+"/"+n+")"});
+    jours=await pj;
+  }catch(e){
+    if(id!==surfSeq)return;
+    sum.textContent="Le revêtement n'a pas pu être lu sur OpenStreetMap (service saturé ou hors ligne). Relancez l'analyse dans quelques minutes.";
+    btnReset(null);if(surfBtn)surfBtn.textContent="Revêtement";return;
+  }
+  if(id!==surfSeq)return;
+  SURF=S;surfData={r,S};btnReset("Revêtement");drawSurf();
+  const C=Revetement.CATS,O=Revetement.ORDRE,B=Revetement.bilan(r,S),km=B.km,tot=r.total;
+  // barre et légende
+  $("surfBar").innerHTML=O.filter(c=>km[c]>0).map(c=>{const k=km[c]-B.kmEst[c],e=B.kmEst[c];
+    return (k>0?`<span style="width:${k/tot*100}%;background:${C[c].coul}"></span>`:"")+(e>0?`<span class="est" style="width:${e/tot*100}%;background-color:${C[c].coul}"></span>`:"")}).join("");
+  $("surfLeg").innerHTML=O.filter(c=>km[c]>=50).map(c=>`<span><i style="background:${C[c].coul};height:10px"></i>${C[c].nom} <b>${nf(km[c]/tot*100)} %</b> · ${nf(km[c]/1000,1)} km</span>`).join("");
+  // eau dans le sol au passage : 4 jours précédents + pluie du jour avant le passage (point de prévision le plus proche)
+  const rainBefore=(d,t)=>{let w=W[0];for(const x of W)if(Math.abs(x.d-d)<Math.abs(w.d-d))w=x;let s=0;for(let h=0;h<Math.min(24,Math.floor(t/60));h++)s+=w.h.precipitation[h]||0;return s};
+  const eau=(d,t)=>jours?Revetement.humidite(jours,rainBefore(d,t)):null;
+  const G=Revetement.troncons(r,S,s=>(s.cat!=="bitume"&&s.cat!=="inconnu")||s.etat>=2).filter(g=>g.d1-g.d0>=200||g.cat==="terre"&&g.d1-g.d0>=100);
+  let mudMax=0,mudKm=0,pavesMouilles=false;
+  G.forEach(g=>{g.t=b.start+T[g.i0];const w=wx(W,g.d0,g.t);
+    g.m=eau(g.d0,g.t)==null?null:Revetement.boue(g.cat,eau(g.d0,g.t),w.temp);
+    if(g.m&&g.m.l>mudMax)mudMax=g.m.l;if(g.m&&g.m.l>=2)mudKm+=g.d1-g.d0;
+    g.glisse=g.cat==="paves"&&w.road&&w.road.l>=1;if(g.glisse)pavesMouilles=true});
+  // synthèse
+  const nonRev=km.gravier+km.terre,P=[];
+  if(nonRev<300&&km.paves<300)P.push("Parcours entièrement revêtu : idéal en vélo de route.");
+  if(nonRev>=300){const p=nonRev/tot;
+    P.push(km.terre>=100?nf(nonRev/1000,1)+" km de chemins non revêtus ("+nf(p*100)+" % du parcours), dont "+nf(km.terre/1000,1)+" km de terre ou d'herbe.":nf(nonRev/1000,1)+" km de chemins non revêtus ("+nf(p*100)+" % du parcours), surtout du gravier ou du stabilisé.");
+    P.push(p<0.05&&km.terre<1000?"Ça passe en vélo de route avec des pneus de 28 mm ou plus.":p<0.3?"Vélo gravel ou pneus de 32 mm et plus conseillés.":"Un vrai parcours gravel : pneus de 35 mm et plus, voire VTT.")}
+  if(km.paves>=300)P.push(nf(km.paves/1000,1)+" km de pavés : pneus un peu moins gonflés.");
+  if(B.degr>=300)P.push(nf(B.degr/1000,1)+" km de voies signalées en mauvais état (nids-de-poule, ornières).");
+  if(jours&&nonRev>=300){const r4=jours.reduce((a,j)=>a+j.pluie,0);
+    if(mudMax>=2)P.push(nf(r4)+" mm de pluie ces quatre derniers jours : chemins boueux sur environ "+nf(Math.max(0.1,mudKm/1000),1)+" km. Garde-boue conseillés, et prévoyez de nettoyer le vélo.");
+    else if(mudMax===1)P.push("Chemins un peu gras après "+nf(r4)+" mm de pluie ces quatre derniers jours : prudence dans les virages.");
+    else P.push(r4<1?"Pas de pluie ces quatre derniers jours : chemins secs.":"Chemins secs : la pluie des derniers jours ("+nf(r4)+" mm) a eu le temps de sécher.")}
+  else if(!jours&&nonRev>=300)P.push("La pluie des derniers jours n'a pas pu être lue : état des chemins inconnu.");
+  if(pavesMouilles)P.push("Pavés mouillés au passage : très glissants, ne freinez pas dessus.");
+  if(km.inconnu>tot*0.05)P.push(nf(km.inconnu/1000,1)+" km hors des voies connues d'OpenStreetMap (tracé approximatif ou chemin absent de la carte).");
+  sum.textContent=P.join(" ");
+  // tronçons notables
+  const MAX=12,rows=G.slice(0,MAX).map(g=>{
+    const bits=[];if(HWN[g.hw])bits.push(`<span>${HWN[g.hw]}</span>`);if(g.etat>=2)bits.push(`<span>état ${Revetement.ETATS[g.etat]}</span>`);if(g.est)bits.push(`<span>revêtement estimé</span>`);
+    bits.push(`<span>passage vers ${fmtH(g.t)}</span>`);
+    const pill=g.glisse?`<span class="surf-pill m2">glissants</span>`:g.m&&g.m.t?`<span class="surf-pill m${g.m.l}">${g.m.t}</span>`:"";
+    return `<div class="climb"><span class="k">km ${nf(g.d0/1000,1)}</span><span><i class="surf-k" style="background:${C[g.cat].coul}"></i><b>${C[g.cat].nom}</b> · <span>${nf((g.d1-g.d0)/1000,1)} km</span><br><small class="note">${bits.join(" · ")}</small></span><span class="g">${pill}</span></div>`});
+  if(G.length>MAX)rows.push(`<p class="note" style="margin:10px 0 0">Et ${G.length-MAX} autres tronçons plus loin.</p>`);
+  $("surfList").innerHTML=rows.join("");
+  // verdict et message de partage
+  if(nonRev>=1000||mudMax>=2||km.paves>=1000){
+    const v=document.createElement("span");
+    v.textContent=" "+(nonRev>=1000?(mudMax>=2?nf(nonRev/1000,1)+" km de chemins non revêtus, probablement boueux après la pluie des derniers jours.":nf(nonRev/1000,1)+" km de chemins non revêtus."):"")+(km.paves>=1000?" "+nf(km.paves/1000,1)+" km de pavés.":"");
+    $("vText").appendChild(v);
+    const comp=O.filter(c=>c!=="inconnu"&&km[c]>=tot*0.01).map(c=>nf(km[c]/tot*100)+" % "+C[c].court).join(", ");
+    let line="🪨 Revêtement : "+comp+(mudMax>=2?" (chemins boueux)":mudMax===1?" (chemins gras)":"");
+    if(window.I18N)line=I18N.t(line);
+    const A=shareText.split("\n");let i=A.findIndex(x=>x.includes("lameteoducyclo.fr/analyse.html"));if(i<0)i=A.length;if(A[i-1]==="")i--;
+    A.splice(i,0,line);shareText=A.join("\n");$("shareWa").href="https://wa.me/?text="+encodeURIComponent(shareText);
   }
 }
 
@@ -645,7 +766,7 @@ function drawProfile(r,T,W,best){
     cur.setAttribute("x1",px(p.d));cur.setAttribute("x2",px(p.d));cur.setAttribute("opacity",.5);
     dot.setAttribute("cx",px(p.d));dot.setAttribute("cy",py(p.ele));dot.setAttribute("opacity",1);
     tip.hidden=false;tip.style.left=Math.min(bb.width-90,Math.max(90,(px(p.d)/w)*bb.width))+"px";
-    tip.innerHTML=`<b>km ${nf(p.d/1000,1)}</b> · ${nf(p.ele)} m · ${nf(p.grade*100)} %<br>passage ${fmtH(best.start+T[i])} · vent ${c==="face"?"de face":c==="dos"?"de dos":"travers"} ${nf(Math.abs(hh))} km/h`;
+    tip.innerHTML=`<b>km ${nf(p.d/1000,1)}</b> · ${nf(p.ele)} m · ${nf(p.grade*100)} %<br>passage ${fmtH(best.start+T[i])} · vent ${c==="face"?"de face":c==="dos"?"de dos":"travers"} ${nf(Math.abs(hh))} km/h`+(SURF&&SURF[i]&&SURF[i].cat!=="inconnu"?"<br>"+Revetement.CATS[SURF[i].cat].nom+(SURF[i].etat>=2?" · "+Revetement.ETATS[SURF[i].etat]:""):"");
     if(hoverMk){hoverMk.setLatLng([p.lat,p.lon]);hoverMk.setStyle({opacity:1,fillOpacity:1})}
   };
   const leave=()=>{tip.hidden=true;cur.setAttribute("opacity",0);dot.setAttribute("opacity",0);if(hoverMk)hoverMk.setStyle({opacity:0,fillOpacity:0})};
