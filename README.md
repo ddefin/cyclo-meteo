@@ -29,6 +29,14 @@ Site statique : `index.html` et `analyse.html`, servis tels quels.
 - Accueil : verdict « Verglas » ou « Givre » dans le compteur, état de la route sous la pluie, badges VERGLAS / GIVRE sur les heures concernées, heures écartées du meilleur créneau, conseil de tenue.
 - Analyse : les heures de passage viennent d'un modèle à effort constant (puissance calée sur la vitesse sur le plat sans vent et le poids cycliste + vélo, CdA 0,36, Crr 0,0055, vent à 10 m × 0,75, descentes plafonnées à 55 km/h). Chaque heure de départ est recalculée avec le vent de son heure. On en tire : le temps que coûte (ou fait gagner) le vent, l'énergie dépensée, la colonne « Route » des tronçons, les descentes sur route mouillée, la tuile « Chaussée », et pour une boucle la comparaison avec l'autre sens (bouton « Analyser dans l'autre sens »). Le bloc « Boire et manger » donne l'eau (selon la température moyenne), les bidons, les glucides et l'énergie.
 
+## Comparateur de parcours
+
+- `comparer.html` : 2 à 4 parcours (GPX déposés ou parcours du club pris dans `data/parcours-vcve.json`, désormais envoyé sur OVH), ou l'onglet « Tous les parcours du club » qui classe tous ceux d'une plage de distance et de groupes (`comparer.html#club` lance directement le classement pour demain).
+- Même moteur que l'analyse, sorti dans `js/parcours.js` (lecture GPX, modèle à effort constant, prévision Open-Meteo, évaluation d'un départ). Heure de départ commune ou meilleure heure pour chacun, boucles testées dans les deux sens.
+- Note sur 10 ramenée à la durée de la sortie : temps et quantité de pluie, route glissante ou mouillée, minutes perdues à cause du vent par rapport à une journée sans vent, rafales au-delà de 40 km/h, froid ressenti, nuit. Un parcours plus long n'est pas pénalisé pour sa longueur.
+- Parcours du club : une seule requête Open-Meteo sur une grille d'environ 9 km couvrant la zone. Mes parcours : un appel par tracé.
+- « Analyse détaillée » ouvre `analyse.html#comparateur` avec le tracé, le sens, le jour et l'heure (passés par sessionStorage).
+
 ## Relief 3D de l'accueil : la sortie VCVE de la semaine
 
 La section 3D de l'accueil montre la prochaine sortie du calendrier du Vélo Club Val d'Europe : son parcours (G1, G2, G3) sur le relief et la photo aérienne de l'IGN, coloré selon le vent prévu à l'heure du départ (Open-Meteo, appelé depuis le navigateur), avec nuages, pluie et flèches de vent animés.

@@ -1,0 +1,659 @@
+<!doctype html>
+<html lang="fr" class="no-js">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Comparer des parcours · La météo du cyclo</title>
+<meta name="description" content="Donnez 2 à 4 GPX, ou laissez le site classer les parcours du club : il dit lequel rouler selon le vent, la pluie et l'état de la route, pour le jour et l'heure de départ choisis.">
+<meta property="og:title" content="Comparer des parcours · La météo du cyclo">
+<meta property="og:description" content="Quel parcours rouler demain ? Vent, pluie et route glissante comparés sur vos GPX.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://www.lameteoducyclo.fr/comparer.html">
+<link rel="canonical" href="https://www.lameteoducyclo.fr/comparer.html">
+<link rel="icon" href="icone-velo.svg" type="image/svg+xml">
+<link rel="icon" href="icone-velo.ico" sizes="48x48">
+<link rel="apple-touch-icon" href="icone-velo-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0b0d0c">
+<script>try{var t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t}catch(e){}document.documentElement.classList.remove("no-js")</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://api.open-meteo.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;800;900&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="css/site.css?v=2b2c48a945">
+<style>
+.top{position:relative;overflow:hidden;background:radial-gradient(100% 120% at 100% 0%,#1a2213 0%,transparent 55%),var(--bg)}
+.top .wrap{padding-block:48px 120px;display:grid;gap:14px}
+.top h1{font-size:clamp(3.2rem,9vw,7rem);font-weight:900;line-height:.85}
+.top h1 span{color:var(--fluo)}
+.top p{color:var(--muted);max-width:46rem;font-size:1.08rem}
+.top .forks{position:absolute;right:-40px;top:-30px;width:600px;max-width:70%;opacity:.18;pointer-events:none;color:var(--fluo)}
+main>.wrap{display:flex;flex-direction:column;gap:56px;padding-bottom:72px}
+
+.setup{display:grid;grid-template-columns:1.15fr 1fr;gap:16px;margin-top:-84px;position:relative}
+@media (max-width:860px){.setup{grid-template-columns:1fr}}
+.step-h{display:flex;align-items:center;gap:12px;margin-bottom:16px}
+.step-h .n{width:30px;height:30px;border-radius:50%;background:var(--fg);color:var(--bg);display:grid;place-items:center;font:800 1rem/1 var(--f-display);flex:none}
+.step-h h2{font-size:1.6rem}
+
+/* onglets : mes GPX / parcours du club */
+.tabs{display:flex;gap:4px;padding:4px;background:var(--surface-2);border:1px solid var(--line);border-radius:99px;margin-bottom:16px}
+.tabs button{flex:1;min-height:42px;border:0;border-radius:99px;background:transparent;color:var(--muted);font:700 .9rem/1.1 var(--f-body);cursor:pointer;padding:8px 10px}
+.tabs button[aria-selected="true"]{background:var(--fg);color:var(--bg)}
+.tabs button:focus-visible{outline:3px solid var(--fluo);outline-offset:2px}
+
+.slots{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:8px}
+.slot{display:grid;grid-template-columns:34px 1fr auto;gap:12px;align-items:center;padding:10px 10px 10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2)}
+.slot .dot{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font:900 1.1rem/1 var(--f-display);color:#fff;background:var(--c);box-shadow:inset 0 0 0 2px rgba(0,0,0,.15)}
+.slot b{display:block;font-weight:600;font-size:.95rem;line-height:1.25;overflow-wrap:anywhere}
+.slot small{font:500 .74rem/1.3 var(--f-mono);color:var(--muted)}
+.slot .x{width:36px;height:36px;border-radius:50%;border:1px solid var(--line);background:transparent;color:var(--muted);cursor:pointer;font-size:1.2rem;line-height:1}
+.slot .x:hover{color:var(--head);border-color:var(--head)}
+.slot.empty{border-style:dashed;background:transparent;color:var(--muted);grid-template-columns:34px 1fr}
+.slot.empty .dot{background:transparent;color:var(--muted);box-shadow:inset 0 0 0 2px var(--line-strong)}
+.add{display:grid;gap:10px}
+.drop{border:2px dashed var(--line-strong);border-radius:var(--r-m);padding:18px 14px;display:flex;gap:14px;align-items:center;cursor:pointer;transition:border-color .2s,background .2s}
+.drop:hover,.drop.over{border-color:var(--accent);background:var(--accent-soft)}
+.drop:focus-within{border-color:var(--accent)}
+.drop svg{width:34px;height:34px;color:var(--accent);flex:none}
+.drop strong{display:block;font:800 1.25rem/1 var(--f-display);text-transform:uppercase}
+.addrow{display:grid;grid-template-columns:1fr auto;gap:8px}
+.addrow .btn{min-height:44px;padding:10px 16px}
+.club-f{display:grid;gap:14px}
+.groups{display:flex;gap:6px;flex-wrap:wrap}
+.groups input{position:absolute;opacity:0;width:1px;height:1px}
+.groups label{padding:9px 14px;border-radius:99px;border:1.5px solid var(--line);background:var(--surface-2);font:700 .86rem/1 var(--f-mono);cursor:pointer}
+.groups input:checked+label{background:var(--fg);border-color:var(--fg);color:var(--bg)}
+.groups input:focus-visible+label{outline:3px solid var(--fluo);outline-offset:2px}
+
+.fields{display:grid;gap:14px}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.days{display:flex;gap:6px;overflow-x:auto;position:relative;padding-bottom:4px;scrollbar-width:thin}
+.days input{position:absolute;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none}
+.days label{flex:none;display:grid;gap:2px;justify-items:center;padding:10px 12px;min-width:62px;border-radius:12px;border:1.5px solid var(--line);background:var(--surface-2);cursor:pointer;transition:border-color .2s,background .2s}
+.days label b{font:800 1.3rem/1 var(--f-display)}
+.days label span{font:500 .7rem/1 var(--f-mono);color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.days input:checked+label{background:var(--fg);border-color:var(--fg);color:var(--bg)}
+.days input:checked+label span{color:inherit;opacity:.75}
+.days input:focus-visible+label{outline:3px solid var(--fluo);outline-offset:2px}
+.mode{display:grid;gap:8px}
+.mode label{display:flex;gap:10px;align-items:flex-start;font-size:.92rem;cursor:pointer}
+.mode input{margin-top:3px;accent-color:var(--accent)}
+.mode .inl{display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap}
+.mode .inl input[type=time]{width:auto;min-height:38px;padding:6px 10px;margin:0;font-size:.9rem}
+.mode input[type=radio]{width:18px;height:18px;flex:none}
+.mode label>span{line-height:2.2}
+.vbig small{font-size:.5em;color:var(--muted);vertical-align:middle;padding:0 .2em}
+.chk{display:flex;gap:10px;align-items:flex-start;font-size:.9rem;cursor:pointer}
+.chk input{margin-top:3px;accent-color:var(--accent)}
+details.more summary{cursor:pointer;font-size:.88rem;font-weight:600;color:var(--muted);list-style:none}
+details.more summary::-webkit-details-marker{display:none}
+details.more summary::before{content:"+ ";color:var(--accent)}
+details.more[open] summary::before{content:"− "}
+details.more .fields{margin-top:12px}
+.status{font-size:.9rem;padding:12px 14px;border-radius:var(--r-s);background:var(--surface-2);border:1px solid var(--line)}
+.status.err{color:var(--head);border-color:color-mix(in srgb,var(--head) 40%,transparent)}
+#go{width:100%;min-height:56px;font-size:1.05rem}
+.dropall{position:fixed;inset:0;z-index:90;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(6px);display:grid;place-items:center;pointer-events:none;opacity:0;transition:opacity .15s}
+.dropall.on{opacity:1}
+.dropall div{border:3px dashed var(--fluo);border-radius:var(--r-l);padding:48px 64px;font:900 clamp(2rem,6vw,4rem)/1 var(--f-display);text-transform:uppercase;color:var(--fg);text-align:center}
+
+/* résultats */
+#results{display:flex;flex-direction:column;gap:56px}
+#results>section{scroll-margin-top:90px}
+.sec-h{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+.sec-h h2{font-size:clamp(2rem,4.5vw,3rem)}
+.sec-h small{font:500 .76rem/1 var(--f-mono);color:var(--muted);text-transform:uppercase;letter-spacing:.08em}
+.vcard{position:relative;overflow:hidden;display:grid;gap:14px;align-content:start;padding-left:26px}
+.vcard::before{content:"";position:absolute;left:0;top:0;bottom:0;width:6px;background:var(--tail)}
+.vcard.warn::before{background:var(--cross)} .vcard.bad::before{background:var(--head)}
+.vbig{font:900 clamp(2.4rem,7vw,4.6rem)/.9 var(--f-display);text-transform:uppercase;overflow-wrap:anywhere}
+.vbig i{font-style:normal;color:var(--c)}
+#vText{font-size:1.02rem;max-width:46rem;margin:0}
+.share{display:flex;flex-wrap:wrap;gap:8px}
+.btn.wa{background:#25d366;color:#04140b}
+.btn.wa:hover{background:#4be082}
+
+.podium{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:14px;list-style:none;margin:0;padding:0}
+.card{position:relative;display:grid;gap:12px;align-content:start;border-top:6px solid var(--c)}
+.card.first{box-shadow:0 0 0 2px var(--fluo),var(--shadow)}
+.card .hd{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:start}
+.card .rk{font:900 2.6rem/.8 var(--f-display);color:var(--c)}
+.card h3{font:800 1.35rem/1.05 var(--f-display);text-transform:uppercase;overflow-wrap:anywhere}
+.card .meta{font:500 .74rem/1.4 var(--f-mono);color:var(--muted);margin-top:4px}
+.note10{text-align:right;font:900 2.6rem/.8 var(--f-display);font-variant-numeric:tabular-nums}
+.note10 small{display:block;font:500 .66rem/1 var(--f-mono);color:var(--muted);letter-spacing:.08em;margin-top:6px}
+.gauge{height:8px;border-radius:99px;background:var(--surface-2);overflow:hidden;border:1px solid var(--line)}
+.gauge i{display:block;height:100%;border-radius:99px;background:var(--tail)}
+.gauge.warn i{background:var(--cross)} .gauge.bad i{background:var(--head)}
+.facts{list-style:none;margin:0;padding:0;display:grid;gap:8px;font-size:.9rem}
+.facts li{display:grid;grid-template-columns:22px 1fr;gap:8px;align-items:start}
+.facts li svg{width:18px;height:18px;margin-top:1px;color:var(--muted)}
+.facts li.bad{color:var(--head)} .facts li.bad svg{color:var(--head)}
+.facts li.good svg{color:var(--tail)}
+.facts b{font-weight:600}
+.tag{display:inline-block;font:700 .7rem/1 var(--f-mono);padding:5px 8px;border-radius:6px;background:var(--accent-soft);color:var(--accent);text-transform:uppercase;letter-spacing:.04em}
+.card .btn{justify-self:start;min-height:42px;padding:10px 16px;font-size:.88rem}
+
+#map{height:min(60vh,520px);min-height:320px;border-radius:var(--r-m);border:1px solid var(--line);z-index:0;background:var(--surface-2)}
+:root[data-theme="dark"] #map .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.85) contrast(.9) saturate(.6)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) #map .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.85) contrast(.9) saturate(.6)}}
+.leaflet-container{font-family:var(--f-body)}
+.leaflet-tooltip{font:600 .78rem/1.2 var(--f-mono)}
+.windmk{width:46px;height:46px;border-radius:50%;background:var(--fg);color:var(--bg);display:grid;place-items:center;box-shadow:0 6px 18px -6px rgba(0,0,0,.6)}
+.windmk svg{width:26px;height:26px}
+.legend i.ln{width:22px;height:5px;border-radius:3px}
+
+.tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:var(--r-m);background:var(--surface);box-shadow:var(--shadow)}
+table{border-collapse:collapse;width:100%;font-size:.88rem;min-width:860px}
+th,td{padding:11px 12px;text-align:left;border-bottom:1px solid var(--line);vertical-align:middle}
+th{font:500 .66rem/1 var(--f-mono);text-transform:uppercase;letter-spacing:.1em;color:var(--muted);background:var(--surface-2)}
+tr:last-child td{border-bottom:0}
+tbody tr:hover td{background:var(--surface-2)}
+tr.best td{background:color-mix(in srgb,var(--tail) 7%,transparent)}
+td.num{font-family:var(--f-mono);font-variant-numeric:tabular-nums;white-space:nowrap}
+td .sw{display:inline-block;width:12px;height:12px;border-radius:50%;background:var(--c);margin-right:8px;vertical-align:-1px}
+td.bad{color:var(--head)} td.good{color:var(--tail)}
+td .btn{min-height:34px;padding:6px 12px;font-size:.8rem}
+</style>
+</head>
+<body>
+<a class="skip" href="#setup">Aller au comparateur</a>
+<header class="site">
+  <div class="wrap">
+    <a class="brand" href="./" aria-label="La météo du cyclo, accueil">
+      <span class="logo"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="21" r="5.5"/><circle cx="24" cy="21" r="5.5"/><path d="M8 21l5.5-9h7L24 21M13.5 12l-2-3.5h-3M20.5 12l1-3"/></svg></span>
+      <span>La météo du cyclo</span>
+    </a>
+    <nav id="mainNav" aria-label="Navigation principale">
+      <ul>
+        <li><a href="./#express">Quand rouler</a></li>
+        <li><a href="./#relief">Sortie du club</a></li>
+        <li><a href="comparer.html" aria-current="page">Comparer</a></li>
+        <li><a href="https://pbp2027.lameteoducyclo.fr/">PBP 2027</a></li>
+        <li><a class="cta" href="analyse.html">Analyser un GPX</a></li>
+      </ul>
+    </nav>
+    <button class="icon-btn" id="themeBtn" type="button" aria-label="Changer de thème"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z"/></svg></button>
+    <button class="icon-btn menu-btn" id="menuBtn" type="button" aria-label="Menu" aria-expanded="false" aria-controls="mainNav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/></svg></button>
+  </div>
+</header>
+
+<section class="top dark" aria-labelledby="titre">
+  <svg class="forks" viewBox="0 0 400 300" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M10 280C80 240 120 200 160 150"/><path d="M160 150C200 100 260 70 390 60"/><path d="M160 150C220 130 280 140 390 130"/><path d="M160 150C210 170 270 210 390 220"/><circle cx="160" cy="150" r="6"/></svg>
+  <div class="wrap">
+    <div class="eyebrow">Comparateur de parcours</div>
+    <h1 id="titre">Quel parcours<br><span>rouler&nbsp;?</span></h1>
+    <p>Donnez 2 à 4 GPX, ou laissez le site passer en revue les parcours du club. Pour le jour et l'heure de départ choisis, il compare le vent, la pluie et l'état de la route sur chaque tracé, et vous dit lequel rouler.</p>
+  </div>
+</section>
+
+<main id="main"><div class="wrap">
+
+<section class="setup" id="setup" aria-label="Les parcours à comparer">
+  <div class="panel">
+    <div class="step-h"><span class="n">1</span><h2>Les parcours</h2></div>
+    <div class="tabs" role="tablist" aria-label="Source des parcours">
+      <button type="button" role="tab" id="tab-mine" aria-selected="true" aria-controls="pane-mine">Mes parcours</button>
+      <button type="button" role="tab" id="tab-club" aria-selected="false" aria-controls="pane-club" tabindex="-1">Tous les parcours du club</button>
+    </div>
+    <div id="pane-mine" role="tabpanel" aria-labelledby="tab-mine">
+      <ul class="slots" id="slots" aria-live="polite"></ul>
+      <div class="add" id="addBox">
+        <label class="drop" id="drop" for="gpx">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
+          <span><strong>Ajouter des GPX</strong><span class="note">Déposez-en un ou plusieurs, ou touchez pour choisir</span></span>
+        </label>
+        <input type="file" id="gpx" accept=".gpx,application/gpx+xml,application/xml,text/xml" multiple class="sr">
+        <div class="field"><label for="clubSel">Ou un parcours du club VCVE</label>
+          <div class="addrow"><select id="clubSel"><option value="">Chargement des parcours…</option></select><button class="btn ghost" type="button" id="clubAdd">Ajouter</button></div>
+        </div>
+      </div>
+    </div>
+    <div id="pane-club" role="tabpanel" aria-labelledby="tab-club" hidden>
+      <div class="club-f">
+        <p class="note" style="margin:0">Le site classe tous les parcours du Vélo Club Val d'Europe qui correspondent, avec la même prévision, et garde les meilleurs.</p>
+        <div class="row2">
+          <div class="field"><label for="kmMin">Distance mini (km)</label><input id="kmMin" type="number" inputmode="numeric" min="20" max="250" step="5" value="60"></div>
+          <div class="field"><label for="kmMax">Distance maxi (km)</label><input id="kmMax" type="number" inputmode="numeric" min="20" max="250" step="5" value="90"></div>
+        </div>
+        <div class="field"><span class="lab" id="grpLab">Groupes</span><div class="groups" role="group" aria-labelledby="grpLab">
+          <input type="checkbox" id="g1" value="G1" checked><label for="g1">G1</label>
+          <input type="checkbox" id="g2" value="G2" checked><label for="g2">G2</label>
+          <input type="checkbox" id="g3" value="G3" checked><label for="g3">G3</label>
+        </div></div>
+        <p class="note" id="clubCount" style="margin:0" aria-live="polite"></p>
+      </div>
+    </div>
+  </div>
+
+  <form class="panel fields" id="form">
+    <div class="step-h" style="margin-bottom:0"><span class="n">2</span><h2>Le jour et le départ</h2></div>
+    <div class="field"><span class="lab" id="dayLab">Jour de la sortie</span><div class="days" id="dayChips" role="radiogroup" aria-labelledby="dayLab"></div></div>
+    <fieldset class="mode" style="border:0;padding:0;margin:0">
+      <legend style="padding:0;margin-bottom:6px;font-size:.84rem;font-weight:600">Heure de départ</legend>
+      <label><input type="radio" name="mode" value="fixe" checked><span class="inl">Tout le monde part à <input class="input" type="time" id="fixed" value="09:00" aria-label="Heure de départ"></span></label>
+      <label><input type="radio" name="mode" value="libre"><span class="inl">La meilleure heure pour chaque parcours, entre <input class="input" type="time" id="earliest" value="07:00" aria-label="Départ au plus tôt"> et <input class="input" type="time" id="latest" value="15:00" aria-label="Départ au plus tard"></span></label>
+    </fieldset>
+    <label class="chk"><input type="checkbox" id="both" checked><span>Tester aussi chaque boucle dans l'autre sens</span></label>
+    <details class="more"><summary>Votre rythme</summary>
+      <div class="row2 fields">
+        <div class="field"><label for="speed">Vitesse sur le plat, sans vent (km/h)</label><input id="speed" type="number" inputmode="decimal" min="8" max="45" step="0.5" value="25"></div>
+        <div class="field"><label for="pause">Pauses au total (min)</label><input id="pause" type="number" inputmode="numeric" min="0" max="600" step="5" value="20"></div>
+      </div>
+      <div class="field" style="margin-top:12px"><label for="poids">Poids cycliste + vélo (kg)</label><input id="poids" type="number" inputmode="numeric" min="40" max="160" step="1" value="85"><span class="note">Mêmes réglages que l'analyse de sortie : ils servent à calculer le temps que coûte le vent sur chaque parcours.</span></div>
+    </details>
+    <button class="btn primary" type="submit" id="go" disabled>Comparer <span class="arr" aria-hidden="true">→</span></button>
+    <p class="status" id="status" role="status">Ajoutez au moins deux parcours.</p>
+  </form>
+</section>
+
+<div id="results" hidden>
+
+<section id="r-verdict" aria-label="Verdict">
+  <div class="panel vcard" id="vCard">
+    <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center"><span class="eyebrow" id="vDay"></span><span class="pill" id="vPill"></span></div>
+    <div class="vbig" id="vName"></div>
+    <p id="vText"></p>
+    <div class="share">
+      <a class="btn wa" id="shareWa" href="#" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6a2.7 2.7 0 0 0 1.8-1.2 2.2 2.2 0 0 0 .2-1.2c-.1-.2-.3-.2-.5-.3z"/></svg>Partager sur WhatsApp</a>
+      <button class="btn ghost" type="button" id="shareCopy">Copier le message</button>
+    </div>
+    <p class="note" id="shareMsg" role="status" style="margin:0"></p>
+  </div>
+</section>
+
+<section id="r-podium" aria-label="Classement">
+  <div class="sec-h"><h2>Le classement</h2><small id="podLab"></small></div>
+  <ol class="podium" id="podium"></ol>
+</section>
+
+<section id="r-carte" aria-label="Carte">
+  <div class="sec-h"><h2>Sur la carte</h2><small id="mapLab"></small></div>
+  <div id="map" role="region" aria-label="Carte des parcours comparés"></div>
+  <div class="legend" id="mapLeg" style="margin-top:10px"></div>
+</section>
+
+<section id="r-detail" aria-label="Détail">
+  <div class="sec-h"><h2>Dans le détail</h2></div>
+  <div class="tablewrap"><table>
+    <caption class="sr">Comparaison détaillée des parcours</caption>
+    <thead><tr><th scope="col">Parcours</th><th scope="col">Note</th><th scope="col">Distance</th><th scope="col">Horaires</th><th scope="col">Effet du vent</th><th scope="col">Face au vent</th><th scope="col">Pluie</th><th scope="col">Route</th><th scope="col">Ressenti mini</th><th scope="col">Rafales</th><th scope="col"><span class="sr">Analyse</span></th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table></div>
+  <button class="btn ghost" type="button" id="allRows" hidden style="margin-top:12px"></button>
+  <div class="panel note" style="margin-top:16px">Comment la note est calculée&nbsp;: sur 10, le site retire des points pour le temps passé sous la pluie et la quantité tombée, les passages sur route glissante (verglas, givre) ou mouillée, le temps que fait perdre le vent par rapport à une journée sans vent, les rafales au-delà de 40&nbsp;km/h, le froid ressenti sous 2&nbsp;°C et la nuit. Les horaires viennent du même modèle que l'analyse de sortie (effort constant selon votre vitesse et votre poids). Un parcours plus long n'est pas pénalisé pour sa longueur, seulement pour la météo qu'il rencontre.<br><br>Prévision&nbsp;: <span id="srcModel"></span> via <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>, consultée à <span id="srcTime"></span>. Vos fichiers GPX restent dans votre navigateur.</div>
+</section>
+
+</div>
+</div></main>
+
+<footer class="foot">
+  <div class="wrap">
+    <div><div class="big">Bonne <span>route.</span></div><p>La météo du cyclo · fait par et pour les cyclotouristes, depuis Serris.</p></div>
+    <div><h3>OUTILS</h3><ul><li><a href="./#express">Quand rouler</a></li><li><a href="analyse.html">Analyser un GPX</a></li><li><a href="comparer.html">Comparer des parcours</a></li><li><a href="./#relief">Sortie du club en 3D</a></li><li><a href="https://pbp2027.lameteoducyclo.fr/">Paris-Brest-Paris 2027</a></li></ul></div>
+    <div><h3>DONNÉES</h3><ul><li><a href="https://open-meteo.com/" target="_blank" rel="noopener">Météo-France via Open-Meteo</a></li><li><a href="https://vcve.fr/" target="_blank" rel="noopener">Parcours du VCVE</a></li><li><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">Fond de carte © OpenStreetMap</a></li></ul></div>
+  </div>
+</footer>
+
+<div class="dropall" id="dropall" aria-hidden="true"><div>Lâchez les GPX</div></div>
+
+<script src="js/site.js?v=34d8f3c93e" defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="js/chaussee.js?v=a07bd6591e"></script>
+<script src="js/parcours.js?v=c2fca45359"></script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const nf=(x,d=0)=>{let v=Number(x.toFixed(d));if(Object.is(v,-0)||v===0)v=0;return v.toLocaleString("fr-FR",{minimumFractionDigits:d,maximumFractionDigits:d})};
+const fmtH=m=>{m=Math.round(m);const h=Math.floor(m/60),mm=((m%60)+60)%60;return String(h).padStart(2,"0")+" h "+String(mm).padStart(2,"0")};
+const fmtDur=m=>{m=Math.round(m);return Math.floor(m/60)+" h "+String(m%60).padStart(2,"0")};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
+const DIRS=["N","NE","E","SE","S","SO","O","NO"];
+const capName=b=>DIRS[Math.round(((b%360)+360)%360/45)%8];
+const COLORS=["#ff5a36","#2f80ed","#16a36a","#a35cff","#e0a100","#ff4fa3","#00a5b5","#8a8f2a","#c46a2b","#5c6bc0"];
+const MAX=4;
+const ICON={
+  wind:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 8h11a3 3 0 1 0-3-3M3 12h16a3 3 0 1 1-3 3M3 16h8"/></svg>',
+  rain:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M7 15a5 5 0 1 1 1.5-9.8A6 6 0 0 1 20 9a4 4 0 0 1-2 7.5H7z"/><path d="M8 19l-1 2M12 19l-1 2M16 19l-1 2"/></svg>',
+  road:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M8 3L4 21M16 3l4 18M12 4v3M12 11v3M12 18v2"/></svg>',
+  temp:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M10 14V5a2 2 0 1 1 4 0v9a4 4 0 1 1-4 0z"/></svg>',
+  clock:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+  turn:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.3-5.7L4 8.6M4 4v4.6h4.6"/></svg>'
+};
+
+// ---------- réglages mémorisés (partagés avec l'analyse) ----------
+const KEEP=["speed","pause","earliest","latest","poids"];
+try{const s=JSON.parse(localStorage.getItem("reglages")||"{}");KEEP.forEach(k=>{if(s[k])$(k).value=s[k]})}catch(e){}
+KEEP.forEach(k=>$(k).addEventListener("change",()=>{try{const s=JSON.parse(localStorage.getItem("reglages")||"{}");KEEP.forEach(x=>s[x]=$(x).value);localStorage.setItem("reglages",JSON.stringify(s))}catch(e){}}));
+const KEEP2=["fixed","kmMin","kmMax"];
+try{const s=JSON.parse(localStorage.getItem("comparateur")||"{}");KEEP2.forEach(k=>{if(s[k])$(k).value=s[k]});if(s.mode)document.querySelector(`input[name=mode][value=${s.mode==="libre"?"libre":"fixe"}]`).checked=true;if(s.both===false)$("both").checked=false}catch(e){}
+function saveKeep2(){try{const s=JSON.parse(localStorage.getItem("comparateur")||"{}");KEEP2.forEach(k=>s[k]=$(k).value);s.mode=document.querySelector("input[name=mode]:checked").value;s.both=$("both").checked;s.club=slots.filter(x=>x.club).map(x=>x.club);localStorage.setItem("comparateur",JSON.stringify(s))}catch(e){}}
+[...KEEP2,"both"].forEach(k=>$(k).addEventListener("change",saveKeep2));
+document.querySelectorAll("input[name=mode]").forEach(r=>r.addEventListener("change",saveKeep2));
+$("fixed").addEventListener("focus",()=>{document.querySelector("input[name=mode][value=fixe]").checked=true});
+["earliest","latest"].forEach(k=>$(k).addEventListener("focus",()=>{document.querySelector("input[name=mode][value=libre]").checked=true}));
+
+// ---------- jours ----------
+let DAY="";
+(function(){
+  const box=$("dayChips"),now=new Date(),jours=["dim.","lun.","mar.","mer.","jeu.","ven.","sam."];
+  for(let i=0;i<7;i++){const d=new Date(now.getFullYear(),now.getMonth(),now.getDate()+i);
+    const iso=d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+    if(i===1)DAY=iso;
+    box.insertAdjacentHTML("beforeend",`<input type="radio" name="dayr" id="d${i}" value="${iso}"${i===1?" checked":""}><label for="d${i}"><span>${i===0?"Auj.":i===1?"Demain":jours[d.getDay()]}</span><b>${d.getDate()}</b></label>`)}
+  box.addEventListener("change",e=>{DAY=e.target.value});
+})();
+function dayLabel(iso){
+  const d=new Date(iso+"T12:00"),t=new Date();t.setHours(12,0,0,0);const n=Math.round((d-t)/864e5);
+  const s=d.toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long"});
+  return n===0?"aujourd'hui":n===1?"demain":s;
+}
+
+// ---------- onglets ----------
+let TAB="mine";
+function setTab(t){TAB=t;["mine","club"].forEach(k=>{const b=$("tab-"+k),on=k===t;b.setAttribute("aria-selected",String(on));b.tabIndex=on?0:-1;$("pane-"+k).hidden=!on});refresh()}
+$("tab-mine").addEventListener("click",()=>setTab("mine"));
+$("tab-club").addEventListener("click",()=>setTab("club"));
+document.querySelector(".tabs").addEventListener("keydown",e=>{if(e.key==="ArrowRight"||e.key==="ArrowLeft"){const n=TAB==="mine"?"club":"mine";setTab(n);$("tab-"+n).focus();e.preventDefault()}});
+
+// ---------- parcours choisis ----------
+let slots=[]; // {route, label, sub, club?}
+function status(t,err){const s=$("status");s.textContent=t;s.classList.toggle("err",!!err)}
+function nextColor(){const used=slots.map(s=>s.color);return COLORS.find(c=>!used.includes(c))||COLORS[0]}
+function addRoute(route,label,sub,club){
+  if(slots.length>=MAX){status("Quatre parcours au maximum : retirez-en un pour en ajouter un autre.",true);return false}
+  if(club&&slots.some(s=>s.club===club)){status("Ce parcours est déjà dans la liste.",true);return false}
+  slots.push({route,label,sub,club,color:nextColor()});refresh();saveKeep2();return true;
+}
+function drawSlots(){
+  const ul=$("slots");ul.innerHTML="";
+  slots.forEach((s,i)=>{const li=document.createElement("li");li.className="slot";li.style.setProperty("--c",s.color);
+    li.innerHTML=`<span class="dot" aria-hidden="true">${"ABCD"[i]}</span><span><b>${esc(s.label)}</b><small>${nf(s.route.total/1000,1)} km${s.route.hasEle?" · "+nf(s.route.up)+" m D+":" · sans altitude"}${s.route.loop?" · boucle":""}${s.sub?" · "+esc(s.sub):""}</small></span><button class="x" type="button" aria-label="Retirer ${esc(s.label)}">×</button>`;
+    li.querySelector(".x").addEventListener("click",()=>{slots.splice(i,1);refresh();saveKeep2()});ul.appendChild(li)});
+  for(let i=slots.length;i<2;i++){const li=document.createElement("li");li.className="slot empty";li.innerHTML=`<span class="dot" aria-hidden="true">${"ABCD"[i]}</span><span>${i===0?"Premier":"Deuxième"} parcours à ajouter</span>`;ul.appendChild(li)}
+  $("addBox").hidden=slots.length>=MAX;
+}
+function refresh(){
+  drawSlots();
+  if(TAB==="mine"){
+    $("go").disabled=slots.length<2;
+    status(slots.length<2?(slots.length?"Ajoutez encore un parcours.":"Ajoutez au moins deux parcours."):"Prêt : choisissez le jour et l'heure, puis comparez.");
+  }else{
+    const n=clubPool().length;
+    $("clubCount").textContent=CLUB?(n?n+" parcours du club correspondent.":"Aucun parcours du club ne correspond : élargissez la distance ou les groupes."):"Chargement des parcours du club…";
+    $("go").disabled=n<2;status(n<2?"Il faut au moins deux parcours du club pour comparer.":"Prêt : le site va classer "+n+" parcours du club.");
+  }
+}
+async function loadFiles(files){
+  for(const f of [...files]){
+    if(slots.length>=MAX){status("Quatre parcours au maximum : les fichiers en trop sont ignorés.",true);break}
+    if(f.size>30e6){status(f.name+" dépasse 30 Mo : exportez une version allégée du tracé.",true);continue}
+    try{const g=parseGPX(await f.text());const r=prepare(g.pts);r.raw=g.pts;addRoute(r,g.name||f.name.replace(/\.gpx$/i,""),"",null)}
+    catch(e){status(f.name+" : "+e.message,true)}
+  }
+}
+$("gpx").addEventListener("change",e=>{setTab("mine");loadFiles(e.target.files);e.target.value=""});
+const drop=$("drop"),dropall=$("dropall");let dragN=0;
+const hasFiles=e=>[...(e.dataTransfer?.types||[])].includes("Files");
+addEventListener("dragenter",e=>{if(!hasFiles(e))return;e.preventDefault();dragN++;dropall.classList.add("on");drop.classList.add("over")});
+addEventListener("dragover",e=>{if(hasFiles(e))e.preventDefault()});
+addEventListener("dragleave",e=>{if(!hasFiles(e))return;if(--dragN<=0){dragN=0;dropall.classList.remove("on");drop.classList.remove("over")}});
+addEventListener("drop",e=>{if(!hasFiles(e))return;e.preventDefault();dragN=0;dropall.classList.remove("on");drop.classList.remove("over");setTab("mine");loadFiles(e.dataTransfer.files)});
+
+// ---------- bibliothèque du club ----------
+let CLUB=null; // [{nom, base, groupes:[], saison, km, dplus, pts}]
+function splitName(nom){
+  const m=nom.match(/^(.*?)-(G\d.*?)-(Hiver|Printemps|Été|Automne)$/);
+  if(!m)return {base:nom,groupes:[],saison:""};
+  return {base:m[1],groupes:m[2].match(/G\d/g)||[],saison:m[3]};
+}
+function clubRoute(p){if(!p.route){const raw=p.pts.map(q=>({lat:q[0],lon:q[1],ele:q[2]}));p.route=prepare(raw);p.route.raw=raw}return p.route}
+async function loadClub(){
+  try{
+    const res=await fetch("data/parcours-vcve.json");if(!res.ok)throw new Error(res.status);
+    const js=await res.json();const seen=new Set();
+    CLUB=js.parcours.map(p=>({...p,...splitName(p.nom)})).filter(p=>{const k=p.km+"|"+p.dplus+"|"+p.pts.length;if(seen.has(k))return false;seen.add(k);return true});
+    const sel=$("clubSel");sel.innerHTML='<option value="">Choisir un parcours…</option>';
+    for(const s of ["Hiver","Printemps","Été","Automne"]){const list=CLUB.filter(p=>p.saison===s);if(!list.length)continue;
+      const og=document.createElement("optgroup");og.label="Parcours d'"+(s==="Hiver"?"hiver":s==="Printemps"?"printemps":s==="Été"?"été":"automne");
+      list.sort((a,b)=>a.base.localeCompare(b.base,"fr")||a.km-b.km).forEach(p=>{const o=document.createElement("option");o.value=p.nom;o.textContent=`${p.base} · ${p.groupes.join("-")} · ${nf(p.km)} km`;og.appendChild(o)});
+      sel.appendChild(og)}
+    // parcours du club choisis la dernière fois
+    try{const s=JSON.parse(localStorage.getItem("comparateur")||"{}");(s.club||[]).forEach(n=>{const p=CLUB.find(x=>x.nom===n);if(p&&slots.length<MAX&&!slots.some(x=>x.club===n))slots.push({route:clubRoute(p),label:p.base,sub:p.groupes.join("-")+" · "+p.saison.toLowerCase(),club:p.nom,color:nextColor()})})}catch(e){}
+  }catch(e){CLUB=[];$("clubSel").innerHTML='<option value="">Parcours du club indisponibles</option>'}
+  refresh();
+}
+$("clubAdd").addEventListener("click",()=>{const n=$("clubSel").value;if(!n||!CLUB)return;const p=CLUB.find(x=>x.nom===n);if(p&&addRoute(clubRoute(p),p.base,p.groupes.join("-")+" · "+p.saison.toLowerCase(),p.nom))$("clubSel").value=""});
+$("clubSel").addEventListener("change",()=>$("clubAdd").click());
+function clubPool(){
+  if(!CLUB)return [];
+  let a=parseFloat($("kmMin").value)||0,b=parseFloat($("kmMax").value)||999;if(b<a)[a,b]=[b,a];
+  const gs=["g1","g2","g3"].filter(id=>$(id).checked).map(id=>$(id).value);
+  return CLUB.filter(p=>p.km>=a-0.5&&p.km<=b+0.5&&p.groupes.some(g=>gs.includes(g)));
+}
+["kmMin","kmMax","g1","g2","g3"].forEach(id=>$(id).addEventListener("input",refresh));
+
+// ---------- note sur 10 ----------
+// Pénalités ramenées à la durée de la sortie : un parcours plus long n'est pas puni pour sa longueur.
+function grade(c,r,noWind){
+  const dur=Math.max(1,c.dur),move=Math.max(1,noWind-CTX.pause);
+  const windPct=(c.dur-noWind)/move*100;
+  const P={
+    pluie:8*(c.wet/dur)+Math.min(2.5,c.rain*0.4),
+    route:8*(c.ice/dur)+1.5*(c.wetKm/r.total),
+    vent:Math.max(-1,windPct*0.22),
+    rafales:Math.max(0,c.gustMax-40)*0.07,
+    froid:Math.max(0,2-c.appMin)*0.2,
+    nuit:3*(c.dark/dur)
+  };
+  const pen=Object.values(P).reduce((a,b)=>a+b,0);
+  return {note:Math.max(0,Math.min(10,10-pen)),P,windMin:c.dur-noWind,windPct};
+}
+const cls=n=>n>=7.5?"ok":n>=5?"warn":"bad";
+
+// ---------- météo : un appel par parcours, ou une grille pour les parcours du club ----------
+async function weatherFor(routes,date){
+  if(routes.length<=MAX){
+    const out=await Promise.all(routes.map(r=>fetchWeather(r,date)));
+    return {Ws:out.map(o=>o.W),model:out[0].model};
+  }
+  // grille régulière (≈ 9 km) sur l'emprise des parcours, en un seul appel
+  let la0=90,la1=-90,lo0=180,lo1=-180;
+  for(const r of routes)for(const p of r.pts){la0=Math.min(la0,p.lat);la1=Math.max(la1,p.lat);lo0=Math.min(lo0,p.lon);lo1=Math.max(lo1,p.lon)}
+  let step=0.08;while(((la1-la0)/step+1)*((lo1-lo0)/(step*1.5)+1)>150)step*=1.25;
+  const ny=Math.max(1,Math.ceil((la1-la0)/step))+1,nx=Math.max(1,Math.ceil((lo1-lo0)/(step*1.5)))+1;
+  const G=[];for(let y=0;y<ny;y++)for(let x=0;x<nx;x++)G.push({lat:la0+(la1-la0)*(ny>1?y/(ny-1):.5),lon:lo0+(lo1-lo0)*(nx>1?x/(nx-1):.5)});
+  const {P,model}=await fetchPoints(G,date);
+  const near=p=>{let b=0,bd=1e9;G.forEach((g,k)=>{const d=(g.lat-p.lat)**2+((g.lon-p.lon)*0.66)**2;if(d<bd){bd=d;b=k}});return P[b]};
+  return {Ws:routes.map(r=>samplePoints(r).map(i=>({idx:i,d:r.pts[i].d,...near(r.pts[i])}))),model};
+}
+
+// ---------- comparaison ----------
+let CTX={pause:0};
+const tm=s=>{const [h,m]=s.split(":").map(Number);return h*60+m};
+async function compare(){
+  const date=DAY,v=parseFloat($("speed").value)||25,pause=parseFloat($("pause").value)||0;
+  const M=rider(Math.max(8,Math.min(45,v)),Math.max(40,Math.min(160,parseFloat($("poids").value)||85)));
+  CTX={pause};
+  const items=TAB==="mine"?slots.map(s=>({route:s.route,label:s.label,sub:s.sub,color:s.color,club:s.club}))
+    :clubPool().map(p=>({route:clubRoute(p),label:p.base,sub:p.groupes.join("-")+" · "+p.saison.toLowerCase(),club:p.nom}));
+  const libre=document.querySelector("input[name=mode]:checked").value==="libre";
+  const now=new Date(),todayIso=now.getFullYear()+"-"+String(now.getMonth()+1).padStart(2,"0")+"-"+String(now.getDate()).padStart(2,"0");
+  const minNow=date===todayIso?Math.ceil((now.getHours()*60+now.getMinutes()+15)/30)*30:0;
+  let starts;
+  if(libre){let e0=tm($("earliest").value||"07:00"),e1=tm($("latest").value||"15:00");if(e1<e0)[e0,e1]=[e1,e0];e0=Math.max(e0,minNow);
+    starts=[];for(let s=Math.ceil(e0/30)*30;s<=e1;s+=30)starts.push(s);
+    if(!starts.length)throw new Error(date===todayIso?"Il est trop tard pour partir dans ce créneau aujourd'hui : choisissez un autre jour.":"Le créneau de départ est vide.");
+  }else{const f=tm($("fixed").value||"09:00");if(date===todayIso&&f<now.getHours()*60+now.getMinutes()-30)throw new Error("Cette heure de départ est déjà passée aujourd'hui : choisissez un autre jour ou une autre heure.");starts=[f]}
+  status(items.length>MAX?"Prévision météo sur la zone des "+items.length+" parcours…":"Prévision météo sur les "+items.length+" parcours…");
+  const {Ws,model}=await weatherFor(items.map(x=>x.route),date);
+  const both=$("both").checked;
+  const res=items.map((it,k)=>{
+    const W=Ws[k],sun={rise:toMin(W[0].sunrise),set:toMin(W[0].sunset)};
+    const tries=[{r:it.route,rev:false}];
+    if(both&&it.route.loop)tries.push({r:reverseRoute(it.route),rev:true});
+    let best=null,fwd=null;
+    for(const t of tries){
+      // dans l'autre sens, la prévision est la même : on retourne les points d'échantillonnage
+      const Wt=t.rev?W.map(w=>({...w,d:it.route.total-w.d})):W;
+      const noWind=timeline(t.r,M,pause,null,0).T.at(-1);
+      for(const s of starts){
+        if(s+noWind>=24*60-1&&starts.length>1)continue;
+        const c=evaluate(t.r,M,pause,Wt,s,sun);if(c.end>=24*60&&starts.length>1)continue;
+        const g=grade(c,t.r,noWind),o={...it,r:t.r,rev:t.rev,W:Wt,c,g,noWind,sun};
+        if(!t.rev&&(!fwd||g.note>fwd.g.note+0.05))fwd=o;
+        if(!best||g.note>best.g.note+0.05)best=o;
+      }
+    }
+    if(!best)return null;
+    // l'autre sens ne l'emporte que s'il change vraiment quelque chose
+    if(best.rev&&fwd&&best.g.note-fwd.g.note<0.3)best=fwd;
+    best.fwd=fwd;return best;
+  }).filter(Boolean);
+  if(res.length<2)throw new Error("Avec ces horaires, les sorties finiraient après minuit : avancez le départ.");
+  res.sort((a,b)=>b.g.note-a.g.note||a.c.dur-b.c.dur);
+  res.forEach((x,i)=>{if(!x.color)x.color=COLORS[i%COLORS.length]});
+  return {res,model,date,libre,total:items.length};
+}
+
+// ---------- rendu ----------
+function why(a,b){
+  // ce qui fait la différence entre le premier (a) et un autre (b)
+  const L=[];
+  const dw=Math.round(b.g.windMin-a.g.windMin);
+  if(Math.abs(dw)>=4)L.push({w:Math.abs(dw)/4,t:dw>0?`le vent lui coûte ${dw} min de moins`:`le vent lui coûte ${-dw} min de plus`,good:dw>0});
+  const fa=a.c.fk/1000,fb=b.c.fk/1000;
+  if(Math.abs(fa-fb)>=5&&Math.abs(dw)<4)L.push({w:1,t:`${nf(fa)} km face au vent au lieu de ${nf(fb)}`,good:fa<fb});
+  if(Math.abs(a.c.wet-b.c.wet)>=10||Math.abs(a.c.rain-b.c.rain)>=0.5)L.push({w:3+Math.abs(b.c.wet-a.c.wet)/30,t:a.c.wet<1?"il reste au sec":`${fmtDur(a.c.wet)} sous la pluie au lieu de ${fmtDur(b.c.wet)}`,good:a.c.wet<=b.c.wet});
+  if(Math.abs(a.c.ice-b.c.ice)>=10)L.push({w:3,t:a.c.ice<b.c.ice?"moins de passages sur route glissante":"plus de passages sur route glissante",good:a.c.ice<b.c.ice});
+  if(Math.abs(a.c.dark-b.c.dark)>=15)L.push({w:1,t:a.c.dark<b.c.dark?"moins de route de nuit":"plus de route de nuit",good:a.c.dark<b.c.dark});
+  if(Math.abs(a.c.gustMax-b.c.gustMax)>=10&&Math.max(a.c.gustMax,b.c.gustMax)>40)L.push({w:1,t:`rafales jusqu'à ${nf(a.c.gustMax)} km/h au lieu de ${nf(b.c.gustMax)}`,good:a.c.gustMax<b.c.gustMax});
+  return L.filter(x=>x.good).sort((x,y)=>y.w-x.w).slice(0,3).map(x=>x.t);
+}
+function nameOf(x){return x.label+(x.rev?" (dans l'autre sens)":"")}
+function facts(x){
+  const c=x.c,g=x.g,F=[];
+  const wm=Math.round(g.windMin);
+  F.push({i:"wind",cls:wm>=15?"bad":wm<=0?"good":"",t:wm>0?`Le vent coûte <b>${wm} min</b> · ${nf(c.fk/1000)} km face au vent`:wm<0?`Le vent fait gagner <b>${-wm} min</b>`:`Le vent ne change presque rien`});
+  F.push({i:"rain",cls:c.wet>=10?"bad":c.wet<1?"good":"",t:c.wet<1?"<b>Au sec</b> tout du long":`<b>${fmtDur(c.wet)}</b> sous la pluie · ${nf(c.rain,1)} mm`});
+  F.push({i:"road",cls:c.ice>=5?"bad":"",t:c.ice>=5?`<b>Route glissante</b> sur ${nf(c.iceKm/1000)} km (verglas ou givre)`:c.wetKm/x.r.total>0.2?`Route humide ou mouillée sur <b>${nf(c.wetKm/1000)} km</b>`:"Route sèche"});
+  F.push({i:"temp",cls:c.appMin<0?"bad":"",t:`Ressenti mini <b>${nf(c.appMin)} °C</b>${c.gustMax>=40?` · rafales ${nf(c.gustMax)} km/h`:""}`});
+  F.push({i:"clock",cls:c.dark>=10?"bad":"",t:`${fmtH(c.start)} → ${fmtH(c.end)} · ${fmtDur(c.dur)}${c.dark>=10?` · ${fmtDur(c.dark)} de nuit`:""}`});
+  return F.map(f=>`<li class="${f.cls}">${ICON[f.i]}<span>${f.t}</span></li>`).join("");
+}
+let map=null,lay=null;
+function cssVar(n){return getComputedStyle(document.documentElement).getPropertyValue(n).trim()}
+function drawMap(show,best){
+  if(!window.L){$("map").innerHTML='<p class="note" style="padding:16px">La carte n\'a pas pu se charger.</p>';return}
+  if(!map){map=L.map("map",{scrollWheelZoom:false});L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:17,attribution:"© OpenStreetMap"}).addTo(map)}
+  if(lay)lay.remove();lay=L.layerGroup().addTo(map);
+  const bounds=[];
+  [...show].reverse().forEach(x=>{const ll=x.r.pts.filter((p,i)=>i%2===0||i===x.r.pts.length-1).map(p=>[p.lat,p.lon]);bounds.push(...ll);
+    const first=x===best;
+    L.polyline(ll,{color:"#0b0d0c",weight:first?9:7,opacity:.55}).addTo(lay);
+    L.polyline(ll,{color:x.color,weight:first?6:4,opacity:first?1:.9}).bindTooltip(esc(nameOf(x))+" · "+nf(x.g.note,1)+"/10",{sticky:true}).addTo(lay);
+    // sens de la boucle : petite flèche après le départ
+    const p=x.r.pts[Math.min(x.r.pts.length-1,30)];
+    L.marker([p.lat,p.lon],{interactive:false,icon:L.divIcon({className:"",iconSize:[18,18],html:`<svg viewBox="0 0 24 24" width="18" height="18" style="transform:rotate(${p.brg}deg)"><path d="M12 3l7 16-7-4-7 4z" fill="${x.color}" stroke="#0b0d0c" stroke-width="1.5"/></svg>`})}).addTo(lay);
+  });
+  // vent au départ du premier, à l'heure de départ
+  const s=best.r.pts[0],w=wx(best.W,0,best.c.start);
+  L.marker([s.lat,s.lon],{icon:L.divIcon({className:"",iconSize:[46,46],iconAnchor:[23,23],html:`<div class="windmk" title="Vent"><svg viewBox="0 0 24 24" style="transform:rotate(${(w.wd+180)%360}deg)"><path d="M12 3v18M12 3l-5 6M12 3l5 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></div>`})})
+    .bindTooltip(`Vent de ${capName(w.wd)} ${nf(w.ws)} km/h, rafales ${nf(w.gust)} km/h à ${fmtH(best.c.start)}`,{direction:"top",offset:[0,-24]}).addTo(lay);
+  map.fitBounds(bounds,{padding:[24,24]});setTimeout(()=>map.invalidateSize(),50);
+  $("mapLeg").innerHTML=show.map(x=>`<span><i class="ln" style="background:${x.color}"></i>${esc(nameOf(x))}</span>`).join("")+`<span>Flèches : sens de roulage · rond noir : vent au départ</span>`;
+  $("mapLab").textContent=`vent de ${capName(w.wd)} · ${nf(w.ws)} km/h à ${fmtH(best.c.start)}`;
+}
+// tracé d'origine (pas le tracé rééchantillonné) pour que l'analyse retrouve la même distance et le même D+
+function rawPts(r){const a=r.raw||r.pts,k=Math.max(1,Math.ceil(a.length/20000));return a.filter((p,i)=>i%k===0||i===a.length-1).map(p=>[+p.lat.toFixed(5),+p.lon.toFixed(5),isFinite(p.ele)?Math.round(p.ele*10)/10:null])}
+function toAnalyse(x,O){
+  try{sessionStorage.setItem("comparateur-vers-analyse",JSON.stringify({label:x.label,rev:x.rev,date:O.date,fixed:O.libre?"":$("fixed").value,pts:rawPts(x.route)}))}catch(e){}
+  location.href="analyse.html#comparateur";
+}
+let SHARE="";
+function render(O){
+  const {res,model,date,libre,total}=O,best=res[0],second=res[1];
+  $("results").hidden=false;
+  const dl=dayLabel(date);
+  $("vDay").textContent=dl.charAt(0).toUpperCase()+dl.slice(1)+(libre?" · meilleure heure pour chacun":" · départ "+fmtH(best.c.start));
+  const k=cls(best.g.note);
+  $("vCard").className="panel vcard "+k;
+  $("vPill").className="pill "+k;$("vPill").textContent=nf(best.g.note,1)+"/10 · "+(k==="ok"?"bonnes conditions":k==="warn"?"conditions moyennes":"conditions difficiles");
+  $("vName").style.setProperty("--c",best.color);
+  const gap=best.g.note-second.g.note,w=why(best,second);
+  $("vName").innerHTML=gap<0.4&&second.label!==best.label?`<i>${esc(best.label)}</i> <small>ou</small> <i style="--c:${second.color}">${esc(second.label)}</i>`:`<i>${esc(best.label)}</i>${best.rev?"<br>dans l'autre sens":""}`;
+  let txt;
+  if(gap<0.4)txt=`Match nul : ${esc(nameOf(best))} (${nf(best.g.note,1)}/10) et ${esc(nameOf(second))} (${nf(second.g.note,1)}/10) auront quasiment la même météo, choisissez selon l'envie.${best.rev||second.rev?" Le classement vous dit dans quel sens rouler chacun.":""}`;
+  else txt=`Devant ${esc(nameOf(second))} (${nf(second.g.note,1)}/10)${w.length?" : "+w.map(esc).join(", "):""}.`;
+  if(gap>=0.4&&best.rev&&best.fwd)txt+=` Dans ce sens, il gagne ${nf(best.g.note-best.fwd.g.note,1)} point sur le sens habituel.`;
+  if(libre)txt+=` Départ conseillé à ${fmtH(best.c.start)}, retour vers ${fmtH(best.c.end)}.`;
+  if(k==="bad")txt+=" Même le meilleur reste difficile : pensez à reporter.";
+  $("vText").innerHTML=txt;
+  // classement
+  const show=res.slice(0,TAB==="club"?6:MAX);
+  $("podLab").textContent=TAB==="club"?(res.length>show.length?`les ${show.length} meilleurs sur ${res.length} parcours du club`:`${res.length} parcours du club`):`${res.length} parcours`;
+  $("podium").innerHTML="";
+  show.forEach((x,i)=>{
+    const li=document.createElement("li");li.className="panel card"+(i===0?" first":"");li.style.setProperty("--c",x.color);
+    const kk=cls(x.g.note);
+    li.innerHTML=`<div class="hd"><span class="rk" aria-label="Rang ${i+1}">${i+1}</span><div><h3>${esc(x.label)}</h3><div class="meta">${nf(x.r.total/1000,1)} km · ${x.r.hasEle?nf(x.r.up)+" m D+":"sans altitude"}${x.sub?" · "+esc(x.sub):""}</div></div><div class="note10">${nf(x.g.note,1)}<small>SUR 10</small></div></div>
+      <div class="gauge ${kk}" aria-hidden="true"><i style="width:${x.g.note*10}%"></i></div>
+      ${x.rev?`<div><span class="tag">${ICON.turn.replace('<svg','<svg width="12" height="12" style="vertical-align:-2px"')} Dans l'autre sens</span></div>`:""}
+      <ul class="facts">${facts(x)}</ul>
+      <button class="btn ghost" type="button">Analyse détaillée <span class="arr" aria-hidden="true">→</span></button>`;
+    li.querySelector("button").addEventListener("click",()=>toAnalyse(x,O));
+    $("podium").appendChild(li);
+  });
+  drawMap(show.slice(0,TAB==="club"?3:MAX),best);
+  // tableau
+  $("rows").innerHTML="";
+  res.forEach((x,i)=>{
+    const c=x.c,g=x.g,wm=Math.round(g.windMin);
+    const tr=document.createElement("tr");if(i===0)tr.className="best";if(i>=10)tr.hidden=true;tr.style.setProperty("--c",x.color);
+    tr.innerHTML=`<td><span class="sw" aria-hidden="true"></span><b>${esc(x.label)}</b>${x.rev?" <small>(autre sens)</small>":""}${x.sub?`<br><small class="note">${esc(x.sub)}</small>`:""}</td>
+      <td class="num"><b>${nf(g.note,1)}</b>/10</td>
+      <td class="num">${nf(x.r.total/1000,1)} km<br><small>${x.r.hasEle?nf(x.r.up)+" m D+":"—"}</small></td>
+      <td class="num">${fmtH(c.start)} → ${fmtH(c.end)}<br><small>${fmtDur(c.dur)}</small></td>
+      <td class="num ${wm>=15?"bad":wm<=0?"good":""}">${wm>0?"+":wm<0?"−":""}${Math.abs(wm)} min</td>
+      <td class="num">${nf(c.fk/1000)} km</td>
+      <td class="num ${c.wet>=10?"bad":""}">${c.wet<1?"sec":fmtDur(c.wet)+"<br><small>"+nf(c.rain,1)+" mm</small>"}</td>
+      <td class="${c.ice>=5?"bad":""}">${c.ice>=5?"Glissante · "+nf(c.iceKm/1000)+" km":c.wetKm/x.r.total>0.2?"Humide · "+nf(c.wetKm/1000)+" km":"Sèche"}</td>
+      <td class="num ${c.appMin<0?"bad":""}">${nf(c.appMin)} °C</td>
+      <td class="num ${c.gustMax>=50?"bad":""}">${nf(c.gustMax)} km/h</td>
+      <td><button class="btn ghost" type="button" aria-label="Analyse détaillée de ${esc(x.label)}">Analyser</button></td>`;
+    tr.querySelector("button").addEventListener("click",()=>toAnalyse(x,O));
+    $("rows").appendChild(tr);
+  });
+  const ab=$("allRows");ab.hidden=res.length<=10;ab.textContent=`Voir les ${res.length} parcours`;
+  ab.onclick=()=>{$("rows").querySelectorAll("tr[hidden]").forEach(r=>r.hidden=false);ab.hidden=true};
+  $("srcModel").textContent=model==="meteofrance_seamless"?"Météo-France (AROME et ARPEGE)":"meilleur modèle disponible";
+  $("srcTime").textContent=new Date().toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"});
+  // partage
+  const L=[`🚴 Quel parcours ${dl} ?${libre?"":" Départ "+fmtH(best.c.start).replace(" h ","h")+"."}`];
+  show.slice(0,3).forEach((x,i)=>{const c=x.c,b=[];b.push(nf(x.r.total/1000)+" km");if(Math.round(x.g.windMin)>0)b.push("vent +"+Math.round(x.g.windMin)+" min");b.push(c.wet<1?"au sec":fmtDur(c.wet)+" de pluie");if(c.ice>=5)b.push("route glissante");if(libre)b.push("départ "+fmtH(c.start).replace(" h ","h"));
+    L.push(`${["🥇","🥈","🥉"][i]} ${nameOf(x)} : ${nf(x.g.note,1)}/10 (${b.join(", ")})`)});
+  const w0=wx(best.W,0,best.c.start);L.push(`💨 Vent de ${capName(w0.wd)} ${nf(w0.ws)} km/h, rafales ${nf(w0.gust)} km/h · ressenti mini ${nf(best.c.appMin)} °C`);
+  L.push("Comparé sur lameteoducyclo.fr/comparer.html");
+  SHARE=L.join("\n");
+  $("shareWa").href="https://wa.me/?text="+encodeURIComponent(SHARE);
+}
+$("shareCopy").addEventListener("click",async()=>{try{await navigator.clipboard.writeText(SHARE);$("shareMsg").textContent="Message copié."}catch(e){$("shareMsg").textContent="La copie a échoué : sélectionnez le texte à la main."}});
+
+$("form").addEventListener("submit",async e=>{
+  e.preventDefault();const go=$("go");go.disabled=true;
+  try{
+    const O=await compare();render(O);
+    status(TAB==="club"?`Classement prêt : ${O.res.length} parcours du club comparés.`:"Comparaison prête. Les résultats sont plus bas.");
+    $("results").scrollIntoView({behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth",block:"start"});
+  }catch(err){status(err.message||"La comparaison a échoué. Réessayez.",true)}
+  go.disabled=false;
+});
+
+refresh();
+loadClub().then(()=>{if(location.hash==="#club"){setTab("club");$("form").requestSubmit()}});
+if(location.hash==="#club")setTab("club");
+</script>
+</body>
+</html>

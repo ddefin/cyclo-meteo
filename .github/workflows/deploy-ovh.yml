@@ -29,6 +29,7 @@ jobs:
         run: |
           lftp -u "$FTP_USERNAME,$FTP_PASSWORD" "$FTP_SERVER" -e "set ftp:ssl-allow no; set cmd:fail-exit no; rm /www/groupe-pbp2027.html; bye" || true
 
+      # data/parcours-vcve.json (parcours du club) est servi : le comparateur le lit.
       - name: Envoi FTP vers la racine du site
         uses: SamKirkland/FTP-Deploy-Action@v4.3.5
         with:
@@ -45,7 +46,6 @@ jobs:
             src/**
             blender/**
             tools/**
-            data/**
             package.json
             package-lock.json
             node_modules/**

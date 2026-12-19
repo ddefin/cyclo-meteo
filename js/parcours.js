@@ -1,0 +1,137 @@
+/* Moteur commun à l'analyse et au comparateur : lecture du GPX, modèle de vitesse à effort constant,
+   prévision Open-Meteo sur le parcours et évaluation d'une heure de départ.
+   Fonctions globales (script classique) ; js/chaussee.js doit être chargé avant pour l'état de la route. */
+"use strict";
+const rad=d=>d*Math.PI/180, deg=r=>r*180/Math.PI;
+
+// ---------- GPX ----------
+function haversine(a,b){const R=6371000,dl=rad(b.lat-a.lat),dg=rad(b.lon-a.lon);const x=Math.sin(dl/2)**2+Math.cos(rad(a.lat))*Math.cos(rad(b.lat))*Math.sin(dg/2)**2;return 2*R*Math.asin(Math.sqrt(x))}
+function bearing(a,b){const p1=rad(a.lat),p2=rad(b.lat),dl=rad(b.lon-a.lon);return(deg(Math.atan2(Math.sin(dl)*Math.cos(p2),Math.cos(p1)*Math.sin(p2)-Math.sin(p1)*Math.cos(p2)*Math.cos(dl)))+360)%360}
+function parseGPX(text){
+  const doc=new DOMParser().parseFromString(text,"application/xml");
+  if(doc.getElementsByTagName("parsererror").length)throw new Error("Le fichier n'est pas un GPX lisible.");
+  let nodes=[...doc.getElementsByTagName("trkpt")];
+  if(nodes.length<2)nodes=[...doc.getElementsByTagName("rtept")];
+  if(nodes.length<2)throw new Error("Aucun tracé trouvé dans ce fichier (ni trace, ni itinéraire).");
+  const name=(doc.querySelector("trk > name, rte > name, metadata > name")||{}).textContent||"";
+  const pts=[];
+  for(const n of nodes){const lat=parseFloat(n.getAttribute("lat")),lon=parseFloat(n.getAttribute("lon"));if(!isFinite(lat)||!isFinite(lon))continue;
+    const e=n.getElementsByTagName("ele")[0];pts.push({lat,lon,ele:e?parseFloat(e.textContent):NaN})}
+  return {pts,name:name.trim()};
+}
+function prepare(raw){
+  let d=0;const pts=[];
+  for(let i=0;i<raw.length;i++){if(i)d+=haversine(raw[i-1],raw[i]);pts.push({...raw[i],d})}
+  const total=d; if(total<1000)throw new Error("Le tracé fait moins d'un kilomètre.");
+  const step=100,res=[];let j=0;
+  for(let x=0;x<=total;x+=step){while(j<pts.length-2&&pts[j+1].d<x)j++;const a=pts[j],b=pts[j+1],t=b.d>a.d?(x-a.d)/(b.d-a.d):0;
+    res.push({lat:a.lat+(b.lat-a.lat)*t,lon:a.lon+(b.lon-a.lon)*t,ele:isFinite(a.ele)&&isFinite(b.ele)?a.ele+(b.ele-a.ele)*t:NaN,d:x})}
+  const last=pts[pts.length-1];if(total-res[res.length-1].d>1)res.push({lat:last.lat,lon:last.lon,ele:last.ele,d:total});
+  const hasEle=res.filter(p=>isFinite(p.ele)).length>res.length*.8;
+  if(hasEle){
+    let lastE=res.find(p=>isFinite(p.ele)).ele;res.forEach(p=>{if(!isFinite(p.ele))p.ele=lastE;else lastE=p.ele});
+    const s=res.map((p,i)=>{let a=0,n=0;for(let k=Math.max(0,i-2);k<=Math.min(res.length-1,i+2);k++){a+=res[k].ele;n++}return a/n});res.forEach((p,i)=>p.ele=s[i])}
+  else res.forEach(p=>p.ele=0);
+  for(let i=0;i<res.length;i++){const a=res[Math.max(0,i-1)],b=res[Math.min(res.length-1,i+1)];res[i].brg=bearing(a,b);res[i].grade=b.d>a.d?(b.ele-a.ele)/(b.d-a.d):0}
+  let up=0,dn=0;for(let i=1;i<res.length;i++){const dz=res[i].ele-res[i-1].ele;if(dz>0)up+=dz;else dn-=dz}
+  const loop=haversine(res[0],res[res.length-1])<1500;
+  return {pts:res,total,up,dn,hasEle,loop};
+}
+// ---------- modèle de vitesse : effort constant, freiné par la pente et le vent ----------
+// Puissance calée sur la vitesse sur le plat sans vent, un peu plus d'effort en montée, roue libre
+// dans les fortes descentes. Vent à 10 m ramené à hauteur de cycliste (×0,75).
+const PHY={g:9.81,cda:0.36,crr:0.0055,rho:1.2,vent:0.75,vmax:55/3.6,vmin:5/3.6};
+function resist(v,gr,m,hw){const va=v+hw;return m*PHY.g*(PHY.crr+gr)+0.5*PHY.rho*PHY.cda*va*Math.abs(va)}
+function rider(vflat,m){const v=vflat/3.6;return {m,P0:resist(v,0,m,0)*v}}
+function effort(M,gr){return gr>0?M.P0*Math.min(1.5,1+gr*8):gr<0?M.P0*Math.max(0,1+gr*12):M.P0}
+function speedAt(M,gr,hw){
+  const P=effort(M,gr),f=v=>resist(v,gr,M.m,hw)*v;
+  if(f(PHY.vmax)<=P)return PHY.vmax;
+  if(f(PHY.vmin)>=P)return PHY.vmin;
+  let lo=PHY.vmin,hi=PHY.vmax;for(let k=0;k<28;k++){const mid=(lo+hi)/2;if(f(mid)>P)hi=mid;else lo=mid}
+  return lo;
+}
+// heures de passage (min depuis le départ) ; W nul = sans vent
+function timeline(r,M,pauseMin,W,start){
+  const t=[0],half=r.total/2;let J=0,paused=false;
+  for(let i=1;i<r.pts.length;i++){const a=r.pts[i-1],b=r.pts[i],L=b.d-a.d,gr=L>0?Math.max(-.2,Math.min(.2,(b.ele-a.ele)/L)):0;
+    let hw=0;if(W){const w=wx(W,b.d,start+t[i-1]);hw=w.ws/3.6*PHY.vent*Math.cos(rad(w.wd-b.brg))}
+    const v=speedAt(M,gr,hw),dt=L/v,P=Math.max(0,Math.min(effort(M,gr),resist(v,gr,M.m,hw)*v));
+    J+=P*dt;let x=t[i-1]+dt/60;if(!paused&&b.d>=half){paused=true;x+=pauseMin}t.push(x)}
+  return {T:t,kj:J/1000};
+}
+function reverseRoute(r){
+  const pts=r.pts.slice().reverse().map(p=>({...p,d:r.total-p.d,brg:(p.brg+180)%360,grade:-p.grade}));
+  return {...r,pts,up:r.dn,dn:r.up,reversed:!r.reversed};
+}
+
+// ---------- météo ----------
+function samplePoints(r){
+  const n=Math.min(12,Math.max(3,Math.round(r.total/12000)+1));const idx=[];
+  for(let k=0;k<n;k++)idx.push(Math.round(k*(r.pts.length-1)/(n-1)));
+  return [...new Set(idx)];
+}
+function inFrance(p){return p.lat>41&&p.lat<51.6&&p.lon>-5.6&&p.lon<9.9}
+// Prévision horaire du jour (et de la veille, pour l'état de la route) en plusieurs points, en un seul appel.
+// Renvoie pour chaque point {h, road, sunrise, sunset} : h = tableaux horaires du jour (24 valeurs).
+async function fetchPoints(pts,date){
+  const today=new Date();today.setHours(0,0,0,0);const dd=(new Date(date+"T00:00")-today)/864e5;
+  const model=pts.every(inFrance)&&dd<=3?"meteofrance_seamless":"best_match";
+  const u=new URL("https://api.open-meteo.com/v1/forecast");
+  u.searchParams.set("latitude",pts.map(p=>p.lat.toFixed(4)).join(","));
+  u.searchParams.set("longitude",pts.map(p=>p.lon.toFixed(4)).join(","));
+  u.searchParams.set("hourly","temperature_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,relative_humidity_2m,dew_point_2m,is_day");
+  u.searchParams.set("daily","sunrise,sunset");
+  u.searchParams.set("models",model);
+  u.searchParams.set("timezone","auto");
+  // la veille aussi : la pluie des heures précédentes dit si la route est mouillée
+  const pv=new Date(date+"T12:00");pv.setDate(pv.getDate()-1);
+  const prevIso=pv.getFullYear()+"-"+String(pv.getMonth()+1).padStart(2,"0")+"-"+String(pv.getDate()).padStart(2,"0");
+  u.searchParams.set("start_date",prevIso);u.searchParams.set("end_date",date);
+  const res=await fetch(u);if(!res.ok)throw new Error("Le service météo ne répond pas ("+res.status+"). Réessayez dans un instant.");
+  let js=await res.json();if(!Array.isArray(js))js=[js];
+  const fill=a=>{let last=null;for(let i=0;i<a.length;i++){if(a[i]==null)a[i]=last;else last=a[i]}let nx=null;for(let i=a.length-1;i>=0;i--){if(a[i]==null)a[i]=nx;else nx=a[i]}return a};
+  const P=js.map(j=>{
+    const full=j.hourly;for(const key in full)if(key!=="time")fill(full[key]);
+    const off=Math.max(0,full.time.findIndex(s=>s.startsWith(date)));const h={};
+    for(const key in full)h[key]=full[key].slice(off,off+24);
+    const road=[];for(let x=0;x<24;x++)road.push(window.Chaussee?Chaussee.etat(full,off+x):null);
+    const di=Math.max(0,j.daily.time.indexOf(date));
+    return {h,road,sunrise:j.daily.sunrise[di],sunset:j.daily.sunset[di]};
+  });
+  if(!P.length||P[0].h.temperature_2m.every(v=>v==null))throw new Error("Pas encore de prévision disponible pour ce jour.");
+  return {P,model};
+}
+// Prévision aux points d'échantillonnage d'un parcours : W = [{idx, d, h, road, sunrise, sunset}].
+async function fetchWeather(r,date){
+  const idx=samplePoints(r);
+  const {P,model}=await fetchPoints(idx.map(i=>r.pts[i]),date);
+  return {W:P.map((p,k)=>({idx:idx[k],d:r.pts[idx[k]].d,...p})),model};
+}
+const toMin=s=>{const t=s.slice(11,16).split(":");return +t[0]*60+ +t[1]};
+function wx(W,d,tMin){
+  let best=W[0];for(const w of W)if(Math.abs(w.d-d)<Math.abs(best.d-d))best=w;
+  const h=best.h,i=Math.max(0,Math.min(23,Math.floor(tMin/60))),j=Math.min(23,i+1),f=Math.max(0,Math.min(1,tMin/60-i));
+  const L=k=>h[k][i]+(h[k][j]-h[k][i])*f;
+  return {temp:L("temperature_2m"),app:L("apparent_temperature"),rain:h.precipitation[Math.min(23,Math.max(0,Math.round(tMin/60-.5)))]||0,
+    ws:L("wind_speed_10m"),wd:h.wind_direction_10m[Math.min(23,Math.round(tMin/60))],gust:L("wind_gusts_10m"),code:h.weather_code[Math.min(23,Math.round(tMin/60))],road:best.road?best.road[i]:null};
+}
+
+// ---------- évaluation d'un départ ----------
+function evaluate(r,M,pause,W,start,sun){
+  const tl=timeline(r,M,pause,W,start),T=tl.T;
+  let rain=0,wet=0,headSum=0,len=0,appMin=99,gustMax=0,dark=0,ice=0,iceKm=0,wetKm=0,fk=0,dk=0,tSum=0,tN=0;
+  const step=Math.max(1,Math.floor(r.pts.length/300));
+  for(let i=step;i<r.pts.length;i+=step){
+    const p=r.pts[i],t=start+T[i],dt=T[i]-T[i-step],L=p.d-r.pts[i-step].d,w=wx(W,p.d,t);
+    rain+=w.rain*dt/60; if(w.rain>=0.1)wet+=dt;
+    const hc=w.ws*Math.cos(rad(w.wd-p.brg));headSum+=hc*L;len+=L;if(hc>3)fk+=L;else if(hc<-3)dk+=L;
+    appMin=Math.min(appMin,w.app);gustMax=Math.max(gustMax,w.gust);tSum+=w.temp;tN++;
+    if(t<sun.rise||t>sun.set)dark+=dt;
+    if(w.road){if(w.road.l>=3){ice+=dt;iceKm+=L}else if(w.road.l>=1)wetKm+=L}
+  }
+  const head=headSum/len,dur=T[T.length-1];
+  const score=rain*6+wet/60*3+dark*0.25+Math.max(0,head)*0.6+Math.max(0,2-appMin)*1.2+Math.max(0,gustMax-45)*0.4+ice*0.15;
+  return {start,end:start+dur,dur,T,kj:tl.kj,rain,wet,head,appMin,gustMax,dark,ice,iceKm,wetKm,fk,dk,tAvg:tN?tSum/tN:15,score};
+}
+
