@@ -126,6 +126,9 @@
 .h .gust{font:500 .66rem/1 var(--f-mono);color:var(--muted)}
 .h .q{width:70%;height:6px;border-radius:3px;background:var(--tail)}
 .h .q.warn{background:var(--cross)} .h .q.bad{background:var(--head)}
+.h .ice{position:absolute;top:30px;right:3px;font:700 .58rem/1 var(--f-mono);letter-spacing:.04em;color:#04121c;background:#9fd8ff;border-radius:4px;padding:2px 3px}
+.h .ice.l3{background:#cfe9ff}
+.c-road{display:block;margin-top:4px;font:600 .7rem/1.2 var(--f-mono);letter-spacing:.04em;color:#9fd8ff}
 .hours-legend{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px 16px;margin-top:12px}
 .scroll-hint{font-size:.78rem;color:var(--muted)}
 .sub{font-size:clamp(1.6rem,3vw,2.2rem);margin:56px 0 18px}
@@ -338,7 +341,7 @@ details p{color:var(--muted);margin-top:10px;max-width:46rem}
 
   <div class="hours-wrap reveal"><div class="hours" id="hours" role="list" aria-label="Prévision heure par heure" tabindex="0"><p class="x-err">Chargement…</p></div></div>
   <div class="hours-legend">
-    <div class="legend"><span><i style="background:var(--tail)"></i>Bon pour rouler</span><span><i style="background:var(--cross)"></i>Moyen</span><span><i style="background:var(--head)"></i>À éviter</span><span><i style="background:var(--rain)"></i>Pluie (mm)</span><span>Flèche : sens du vent</span></div>
+    <div class="legend"><span><i style="background:var(--tail)"></i>Bon pour rouler</span><span><i style="background:var(--cross)"></i>Moyen</span><span><i style="background:var(--head)"></i>À éviter</span><span><i style="background:var(--rain)"></i>Pluie (mm)</span><span>Flèche : sens du vent</span><span><i style="background:#9fd8ff"></i>Verglas ou givre possible</span></div>
     <span class="scroll-hint">Faites défiler les heures →</span>
   </div>
 
@@ -497,6 +500,7 @@ details p{color:var(--muted);margin-top:10px;max-width:46rem}
 
 <script src="js/site.js?v=34d8f3c93e" defer></script>
 <script src="js/vigilance.js?v=960c447ba6"></script>
+<script src="js/chaussee.js?v=a07bd6591e"></script>
 
 <script>
 /* ---------- Météo express : compteur, vent animé, créneau, heures, 7 jours ---------- */
@@ -545,6 +549,7 @@ details p{color:var(--muted);margin-top:10px;max-width:46rem}
     p+=Math.max(0,4-h.app)*0.25+Math.max(0,h.app-30)*0.3;
     if(!h.day)p+=5;
     if(h.vg>=4)p+=25;else if(h.vg>=3)p+=8;else if(h.vg>=2)p+=0.4;
+    if(h.road){const l=h.road.l;if(l>=4)p+=7;else if(l>=3)p+=3;else if(l>=1)p+=0.3}
     if(h.code>=95)p+=8;else if((h.code>=71&&h.code<=77)||h.code===85||h.code===86)p+=5;else if(h.code===45||h.code===48)p+=1.5;
     return p;
   }
@@ -566,7 +571,7 @@ details p{color:var(--muted);margin-top:10px;max-width:46rem}
     $("cVerdictT").textContent="…";$("cVerdictS").textContent="Lecture de la prévision";
     const base="https://api.open-meteo.com/v1/forecast?latitude="+place.lat.toFixed(4)+"&longitude="+place.lon.toFixed(4)+"&timezone=auto";
     const hv="temperature_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,is_day";
-    const u1=base+"&current="+hv+"&hourly="+hv+"&forecast_days=3"+(fr?"&models=meteofrance_seamless":"");
+    const u1=base+"&current="+hv+"&hourly="+hv+",relative_humidity_2m,dew_point_2m&past_days=1&forecast_days=3"+(fr?"&models=meteofrance_seamless":"");
     const u2=base+"&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant,sunrise,sunset&forecast_days=7";
     try{
       const [a,b]=await Promise.all([fetch(u1).then(r=>{if(!r.ok)throw r.status;return r.json()}),fetch(u2).then(r=>r.ok?r.json():null).catch(()=>null)]);
@@ -574,9 +579,9 @@ details p{color:var(--muted);margin-top:10px;max-width:46rem}
       const i0=Math.max(0,h.time.findIndex(t=>t.slice(0,13)===c.time.slice(0,13)));
       H=[];for(let i=i0;i<Math.min(h.time.length,i0+36);i++){
         if(h.temperature_2m[i]==null)break;
-        H.push({t:h.time[i],temp:h.temperature_2m[i],app:h.apparent_temperature[i],rain:h.precipitation[i]||0,code:h.weather_code[i],ws:h.wind_speed_10m[i],wd:h.wind_direction_10m[i],gust:h.wind_gusts_10m[i]??h.wind_speed_10m[i],day:h.is_day[i]})}
+        H.push({t:h.time[i],temp:h.temperature_2m[i],app:h.apparent_temperature[i],rain:h.precipitation[i]||0,code:h.weather_code[i],ws:h.wind_speed_10m[i],wd:h.wind_direction_10m[i],gust:h.wind_gusts_10m[i]??h.wind_speed_10m[i],day:h.is_day[i],road:window.Chaussee?Chaussee.etat(h,i):null})}
       H.forEach(x=>{x.vg=vgAt(x.t);x.p=pen(x)});
-      nowWx={...c,rain3:H.slice(0,3).reduce((s,x)=>s+x.rain,0)};
+      nowWx={...c,rain3:H.slice(0,3).reduce((s,x)=>s+x.rain,0),road:H.length?H[0].road:null};
       D=b&&b.daily?b.daily:null;
       $("xSrc").textContent="Prévision "+(fr?"Météo-France (AROME, ARPEGE)":"du meilleur modèle disponible")+" via Open-Meteo, consultée à "+new Date().toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"})+". Les notes et la tenue sont des estimations.";
       $("cSrc").textContent=fr?"Météo-France AROME":"Open-Meteo";
@@ -596,6 +601,8 @@ details p{color:var(--muted);margin-top:10px;max-width:46rem}
     if(c.weather_code>=95){t="Orage";s="Restez à l'abri, ça gronde.";k="bad"}
     else if(c.precipitation>=0.5||c.rain3>=1.5){t="Ça mouille";s="Pluie en cours ou attendue dans les 3 heures.";k="bad"}
     else if(c.wind_gusts_10m>=55){t="Ça souffle";s="Rafales fortes, prudence sur les zones dégagées.";k="bad"}
+    else if(c.road&&c.road.l>=4){t="Verglas";s="Route humide autour de 0 °C : risque de plaques de verglas.";k="bad"}
+    else if(c.road&&c.road.l>=3){t="Givre";s="Air saturé autour de 0 °C : routes glissantes à l'ombre.";k="warn"}
     else if(c.apparent_temperature<=-2){t="Ça pique";s="Ressenti négatif : risque de verglas à l'ombre.";k="warn"}
     else if(c.precipitation>=0.1||c.rain3>=0.3){t="Bruine";s="Quelques gouttes : veste déperlante conseillée.";k="warn"}
     else if(c.wind_speed_10m>=25){t="Vent soutenu";s="Partez face au vent, rentrez vent de dos.";k="warn"}
@@ -605,7 +612,7 @@ details p{color:var(--muted);margin-top:10px;max-width:46rem}
     $("cNeedle").style.transform="rotate("+Math.round(c.wind_direction_10m+180)+"deg)";
     $("cGust").textContent=Math.round(c.wind_gusts_10m??c.wind_speed_10m);
     $("cTemp").textContent=Math.round(c.temperature_2m)+"°";$("cFeel").textContent="ressenti "+Math.round(c.apparent_temperature)+" °C";
-    $("cRain").textContent=nf(c.rain3,1);$("cRainTxt").textContent=c.rain3<0.1?"sec":c.rain3<1?"bruine":"pluie";
+    $("cRain").textContent=nf(c.rain3,1);$("cRainTxt").innerHTML=(c.rain3<0.1?"sec":c.rain3<1?"bruine":"pluie")+(c.road?'<span class="c-road">'+c.road.t.toLowerCase()+"</span>":"");
     $("cTime").textContent="relevé "+c.time.slice(11,16).replace(":"," h ");
   }
 
@@ -625,11 +632,11 @@ details p{color:var(--muted);margin-top:10px;max-width:46rem}
       const inb=i>=best.i&&i<best.i+best.n;
       const rh=Math.min(100,x.rain/3*100);
       const lab=(i===0?"Maint.":nd?new Date(x.t.slice(0,10)+"T12:00").toLocaleDateString("fr-FR",{weekday:"short"}):hLab(x.t));
-      return `<div class="h${x.day?"":" night"}${inb?" inbest":""}${inb&&i===best.i?" first":""}${nd?" newday":""}" role="listitem" aria-label="${hLab(x.t)} : ${nf(x.temp)} degrés, ${skyTxt(x.code,x.rain)}, vent ${dirTxt(x.wd)} ${nf(x.ws)} kilomètres heure, ${x.rain>=0.1?nf(x.rain,1)+" millimètres":"sec"}">
+      return `<div class="h${x.day?"":" night"}${inb?" inbest":""}${inb&&i===best.i?" first":""}${nd?" newday":""}" role="listitem" aria-label="${hLab(x.t)} : ${nf(x.temp)} degrés, ${skyTxt(x.code,x.rain)}, vent ${dirTxt(x.wd)} ${nf(x.ws)} kilomètres heure, ${x.rain>=0.1?nf(x.rain,1)+" millimètres":"sec"}${x.road&&x.road.l>=1?", "+x.road.t.toLowerCase():""}">
         <span class="hh">${lab}</span><span class="sky">${icon(x.code,x.day,x.rain)}</span><b class="t">${nf(x.temp)}°</b>
         <span class="rain" title="${nf(x.rain,1)} mm"><i style="height:${x.rain>=0.1?Math.max(6,rh):0}%"></i></span><span class="rmm">${x.rain>=0.1?nf(x.rain,1):""}</span>
         <span class="wind" style="color:${x.ws>=25?"var(--head)":x.ws>=15?"var(--cross)":"var(--fg)"}">${arrow(x.wd)}<b>${nf(x.ws)}</b></span>
-        <span class="gust">raf. ${nf(x.gust)}</span><i class="q ${cls(x.p)}"></i>${x.vg>=2?`<i class="hv l${x.vg}" title="Vigilance ${Vigi.NIV[x.vg]}"></i>`:""}</div>`}).join("");
+        <span class="gust">raf. ${nf(x.gust)}</span><i class="q ${cls(x.p)}"></i>${x.vg>=2?`<i class="hv l${x.vg}" title="Vigilance ${Vigi.NIV[x.vg]}"></i>`:""}${x.road&&x.road.l>=3?`<span class="ice l${x.road.l===3?3:4}" title="${x.road.t}">${x.road.l===3?"GIVRE":"VERGLAS"}</span>`:""}</div>`}).join("");
   }
   function drawBest(){
     if(!H.length)return;
@@ -645,12 +652,15 @@ details p{color:var(--muted);margin-top:10px;max-width:46rem}
     parts.push(rain<0.1?"Sec.":"Environ "+nf(rain,1)+" mm de pluie.");
     parts.push("Vent "+DIRL[dirTxt(wd)]+" "+nf(ws)+" km/h, rafales "+nf(g)+" km/h, ressenti mini "+nf(app)+" °C.");
     if(ws>=12)parts.push("Partez face au vent ("+dirTxt(wd)+") pour rentrer vent de dos.");
+    const rl=w.reduce((m,x)=>x.road&&x.road.l>m.l?x.road:m,{l:0});
+    if(rl.l>=3)parts.push("<b>"+rl.t+"</b> pendant le créneau : "+rl.s.charAt(0).toLowerCase()+rl.s.slice(1));
+    else if(rl.l>=1&&rain<0.1)parts.push(rl.t+" au départ : "+rl.s.charAt(0).toLowerCase()+rl.s.slice(1));
     $("bestText").innerHTML=parts.join(" ");
-    kit(app,rain,w.some(x=>!x.day),g,ws);
+    kit(app,rain,w.some(x=>!x.day),g,ws,rl.l);
     const first=$("hours").children[b.i];
     if(first&&!reduce){const box=$("hours");box.scrollTo({left:Math.max(0,first.offsetLeft-60),behavior:"smooth"})}
   }
-  function kit(a,rain,night,gust){
+  function kit(a,rain,night,gust,ws,road){
     const L=[];
     if(a>=18)L.push("Cuissard court, maillot léger, crème solaire si le ciel est dégagé.");
     else if(a>=12)L.push("Cuissard court avec jambières ou corsaire, manchettes.");
@@ -661,6 +671,8 @@ details p{color:var(--muted);margin-top:10px;max-width:46rem}
     if(rain>=0.3)L.push("Veste imperméable et garde-boue.");else if(rain>0)L.push("Une veste déperlante dans la poche.");
     if(night)L.push("Éclairage avant et arrière, éléments réfléchissants.");
     if(gust>=45)L.push("Rafales à "+nf(gust)+" km/h : évitez les jantes hautes.");
+    if(road>=3)L.push("Route glissante possible : pneus un peu moins gonflés, pas de petites routes forestières ni de descentes rapides.");
+    else if(road>=1&&rain<0.3)L.push("Route encore humide : garde-boue, et pneus un peu moins gonflés.");
     $("xKit").innerHTML=L.map(x=>"<li>"+x+"</li>").join("");
   }
   function drawDays(){
