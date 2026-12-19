@@ -11,7 +11,7 @@
    Les voies lues sont gardées en mémoire : relancer l'analyse ou inverser le sens ne relit rien. */
 window.Revetement=(function(){
   "use strict";
-  const SERVEURS=["https://overpass-api.de/api/interpreter","https://overpass.private.coffee/api/interpreter","https://overpass.kumi.systems/api/interpreter"];
+  const SERVEURS=["https://overpass-api.de/api/interpreter","https://overpass.private.coffee/api/interpreter","https://maps.mail.ru/osm/tools/overpass/api/interpreter"];
   const CATS={
     bitume:{nom:"Bitume",court:"bitume",coul:"#7d8794"},
     paves:{nom:"Pavés",court:"pavés",coul:"#9b6fd0"},
@@ -54,11 +54,24 @@ window.Revetement=(function(){
   const memoire=new Map();
   const cle=r=>{const a=r.pts[0],b=r.pts.at(-1),m=r.pts[Math.floor(r.pts.length/2)];
     const e=[a,b].map(p=>p.lat.toFixed(4)+","+p.lon.toFixed(4)).sort().join("|");return e+"|"+Math.round(r.total/100)+"|"+(r.loop?"":m.lat.toFixed(3))};
-  async function requete(q){
+  // Simplifie un morceau de tracé (Douglas-Peucker, 10 m) : Overpass répond 5 à 10 fois plus vite
+  // avec quelques dizaines de sommets qu'avec un point tous les 100 m.
+  function simplifier(P){
+    if(P.length<3)return P;
+    const kx=111320*Math.cos(P[0].lat*Math.PI/180),ky=110540,X=P.map(p=>[p.lon*kx,p.lat*ky]);
+    const keep=new Uint8Array(P.length);keep[0]=keep[P.length-1]=1;
+    const st=[[0,P.length-1]];
+    while(st.length){const [a,b]=st.pop();let md=0,mi=-1;const [x1,y1]=X[a],[x2,y2]=X[b],L=Math.hypot(x2-x1,y2-y1);
+      for(let i=a+1;i<b;i++){const d=L?Math.abs((x2-x1)*(y1-X[i][1])-(x1-X[i][0])*(y2-y1))/L:Math.hypot(X[i][0]-x1,X[i][1]-y1);if(d>md){md=d;mi=i}}
+      if(md>10){keep[mi]=1;st.push([a,mi],[mi,b])}}
+    return P.filter((p,i)=>keep[i]);
+  }
+  // Essaie les serveurs l'un après l'autre, en commençant par « depart » (les morceaux se répartissent la charge).
+  async function requete(q,depart){
     let err=null;
-    for(const s of SERVEURS){
+    for(let n=0;n<SERVEURS.length;n++){const s=SERVEURS[(depart+n)%SERVEURS.length];
       try{
-        const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),45000);
+        const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),90000);
         const res=await fetch(s,{method:"POST",body:"data="+encodeURIComponent(q),headers:{"Content-Type":"application/x-www-form-urlencoded"},signal:ctl.signal});
         clearTimeout(to);
         if(!res.ok){err=new Error("Overpass "+res.status);continue}
@@ -73,14 +86,17 @@ window.Revetement=(function(){
     const k=cle(r);if(memoire.has(k))return memoire.get(k);
     const P=r.pts,N=400;const morceaux=[];
     for(let i=0;i<P.length-1;i+=N)morceaux.push(P.slice(i,Math.min(P.length,i+N+1)));
-    const W=new Map();
-    for(let m=0;m<morceaux.length;m++){
-      if(suivi)suivi(m,morceaux.length);
-      const ll=morceaux[m].map(p=>p.lat.toFixed(5)+","+p.lon.toFixed(5)).join(",");
+    const W=new Map();let fait=0,prochain=0;
+    if(suivi)suivi(0,morceaux.length);
+    // deux morceaux à la fois, chacun commençant par un serveur différent
+    const ouvrier=async()=>{while(prochain<morceaux.length){const m=prochain++;
+      const ll=simplifier(morceaux[m]).map(p=>p.lat.toFixed(5)+","+p.lon.toFixed(5)).join(",");
       const q=`[out:json][timeout:60];way["highway"]["highway"!~"^(proposed|construction|abandoned|platform|elevator|corridor|raceway|bus_stop)$"]["area"!="yes"](around:30,${ll});out tags geom qt;`;
-      const els=await requete(q);
+      const els=await requete(q,m);
       for(const e of els)if(e.type==="way"&&e.geometry&&!W.has(e.id))W.set(e.id,{t:e.tags||{},g:e.geometry.map(p=>[p.lat,p.lon])});
-    }
+      if(suivi)suivi(++fait,morceaux.length);
+    }};
+    await Promise.all([ouvrier(),ouvrier()]);
     const res=[...W.values()];memoire.set(k,res);return res;
   }
 
