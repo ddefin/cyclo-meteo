@@ -1,7 +1,7 @@
 // Ajoute une empreinte du contenu (?v=…) aux fichiers 3D, pour que les navigateurs et les caches
 // ne servent jamais une ancienne version après un déploiement :
 // les tuiles dans js/relief/tuiles.json, puis le script et ce manifeste dans index.html,
-// et la feuille de style et les scripts communs (css/site.css, js/site.js, js/vigilance.js) dans les deux pages.
+// et la feuille de style et les scripts communs (css/site.css, js/site.js, js/vigilance.js, js/chaussee.js) dans les deux pages.
 import { readFileSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 const h = f => createHash("sha256").update(readFileSync(f)).digest("hex").slice(0, 10);
@@ -20,7 +20,7 @@ writeFileSync("index.html", html);
 // Feuille et script communs, dans les deux pages.
 for (const page of ["index.html", "analyse.html"]) {
   let t = readFileSync(page, "utf8");
-  for (const f of ["css/site.css", "js/site.js", "js/vigilance.js"]) {
+  for (const f of ["css/site.css", "js/site.js", "js/vigilance.js", "js/chaussee.js"]) {
     const re = new RegExp(f.replace(/[./]/g, m => "\\" + m) + "\\?v=[0-9a-f]+", "g");
     if (!re.test(t)) throw new Error(f + "?v=… absent de " + page);
     t = t.replace(re, `${f}?v=${h(f)}`);
