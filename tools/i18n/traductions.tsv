@@ -839,3 +839,77 @@ ressenti –	feels like –	sensación –
 via	via	vía
 # prochaines heures	next # hours	próximas # horas
 vigilance.meteofrance.fr	vigilance.meteofrance.fr	vigilance.meteofrance.fr
+# --- analyse : revêtement et chemins (OpenStreetMap) ---
+Revêtement	Surface	Firme
+Revêtement…	Surface…	Firme…
+Revêtement et chemins	Surface and tracks	Firme y caminos
+d'après OpenStreetMap	from OpenStreetMap	según OpenStreetMap
+Lecture du revêtement sur OpenStreetMap…	Reading the road surface from OpenStreetMap…	Leyendo el firme en OpenStreetMap…
+Lecture du revêtement sur OpenStreetMap… (#/#)	Reading the road surface from OpenStreetMap… (#/#)	Leyendo el firme en OpenStreetMap… (#/#)
+Colorer le tracé selon le revêtement	Colour the route by surface	Colorear el recorrido según el firme
+Revêtement et état des voies tels que renseignés dans	Surface and condition of roads and tracks as recorded in	Firme y estado de las vías tal como figuran en
+par ses contributeurs. Quand il manque, il est déduit du type de voie (route, chemin agricole, sentier) : ces parts sont hachurées. Les petits chemins ne sont pas toujours renseignés. Boue estimée d'après la pluie des quatre derniers jours et l'évaporation. Le bouton « Revêtement » de la carte colore le tracé.	by its contributors. Where it is missing, it is deduced from the type of way (road, farm track, path): those parts are hatched. Small tracks are not always recorded. Mud is estimated from the last four days of rain and evaporation. The “Surface” button on the map colours the route.	por sus colaboradores. Cuando falta, se deduce del tipo de vía (carretera, camino agrícola, sendero): esas partes aparecen rayadas. Los caminos pequeños no siempre están registrados. Barro estimado según la lluvia de los últimos cuatro días y la evaporación. El botón «Firme» del mapa colorea el recorrido.
+Bitume	Tarmac	Asfalto
+Pavés	Cobbles	Adoquines
+Gravier, stabilisé	Gravel, hardpack	Grava, tierra compactada
+Terre, herbe, sable	Dirt, grass, sand	Tierra, hierba, arena
+Non renseigné	Unknown	Sin datos
+bitume	tarmac	asfalto
+pavés	cobbles	adoquines
+gravier	gravel	grava
+terre	dirt	tierra
+non renseigné	unknown	sin datos
+(estimé)	(estimated)	(estimado)
+bon	good	bueno
+correct	fair	aceptable
+dégradé	poor	deteriorado
+très dégradé	very poor	muy deteriorado
+état dégradé	poor condition	estado deteriorado
+état très dégradé	very poor condition	estado muy deteriorado
+revêtement estimé	estimated surface	firme estimado
+passage vers # h #	passing around # h #	paso hacia las # h #
+chemin agricole ou forestier	farm or forest track	camino agrícola o forestal
+sentier	path	sendero
+chemin piéton	footpath	camino peatonal
+chemin cavalier	bridleway	camino de herradura
+piste cyclable	cycle path	carril bici
+rue	street	calle
+voie piétonne	pedestrian street	calle peatonal
+voie de desserte	service road	vía de servicio
+petite route	minor road	carretera secundaria
+route	road	carretera
+grande route	main road	carretera principal
+voie rapide	expressway	vía rápida
+escalier	steps	escaleras
+gras	slick	resbaladizo
+boueux	muddy	embarrado
+très boueux	very muddy	muy embarrado
+flaques	puddles	charcos
+boueux par endroits	muddy in places	embarrado en algunos tramos
+gelé	frozen	helado
+glissants	slippery	resbaladizos
+chemins boueux	muddy tracks	caminos embarrados
+chemins gras	slick tracks	caminos resbaladizos
+Et # autres tronçons plus loin.	And # more sections further on.	Y # tramos más adelante.
+Parcours entièrement revêtu : idéal en vélo de route.	Fully paved route: ideal for a road bike.	Recorrido totalmente asfaltado: ideal en bici de carretera.
+# km de chemins non revêtus (# % du parcours), dont # km de terre ou d'herbe.	# km of unpaved tracks (# % of the route), including # km of dirt or grass.	# km de caminos sin asfaltar (# % del recorrido), de los cuales # km de tierra o hierba.
+# km de chemins non revêtus (# % du parcours), surtout du gravier ou du stabilisé.	# km of unpaved tracks (# % of the route), mostly gravel or hardpack.	# km de caminos sin asfaltar (# % del recorrido), sobre todo grava o tierra compactada.
+Ça passe en vélo de route avec des pneus de # mm ou plus.	Fine on a road bike with # mm tyres or wider.	Se puede hacer en bici de carretera con cubiertas de # mm o más.
+Vélo gravel ou pneus de # mm et plus conseillés.	Gravel bike or # mm tyres and wider recommended.	Se recomienda bici gravel o cubiertas de # mm o más.
+Un vrai parcours gravel : pneus de # mm et plus, voire VTT.	A real gravel route: # mm tyres or wider, or even a mountain bike.	Un auténtico recorrido gravel: cubiertas de # mm o más, o incluso BTT.
+# km de pavés : pneus un peu moins gonflés.	# km of cobbles: run slightly lower tyre pressure.	# km de adoquines: baja un poco la presión de las cubiertas.
+# km de voies signalées en mauvais état (nids-de-poule, ornières).	# km of roads or tracks reported in poor condition (potholes, ruts).	# km de vías señaladas en mal estado (baches, rodadas).
+# mm de pluie ces quatre derniers jours : chemins boueux sur environ # km. Garde-boue conseillés, et prévoyez de nettoyer le vélo.	# mm of rain over the last four days: muddy tracks on about # km. Mudguards recommended, and plan to clean the bike.	# mm de lluvia en los últimos cuatro días: caminos embarrados en unos # km. Se recomiendan guardabarros, y prevé limpiar la bici.
+Chemins un peu gras après # mm de pluie ces quatre derniers jours : prudence dans les virages.	Tracks a little slick after # mm of rain over the last four days: take care in corners.	Caminos algo resbaladizos tras # mm de lluvia en los últimos cuatro días: cuidado en las curvas.
+Pas de pluie ces quatre derniers jours : chemins secs.	No rain over the last four days: dry tracks.	Sin lluvia en los últimos cuatro días: caminos secos.
+Chemins secs : la pluie des derniers jours (# mm) a eu le temps de sécher.	Dry tracks: the rain of the last few days (# mm) has had time to dry out.	Caminos secos: la lluvia de los últimos días (# mm) ha tenido tiempo de secarse.
+La pluie des derniers jours n'a pas pu être lue : état des chemins inconnu.	The rain of the last few days could not be read: track condition unknown.	No se ha podido leer la lluvia de los últimos días: estado de los caminos desconocido.
+Pavés mouillés au passage : très glissants, ne freinez pas dessus.	Wet cobbles when you pass: very slippery, do not brake on them.	Adoquines mojados al pasar: muy resbaladizos, no frenes sobre ellos.
+# km hors des voies connues d'OpenStreetMap (tracé approximatif ou chemin absent de la carte).	# km away from ways known to OpenStreetMap (approximate route or track missing from the map).	# km fuera de las vías conocidas por OpenStreetMap (trazado aproximado o camino ausente del mapa).
+Le revêtement n'a pas pu être lu sur OpenStreetMap (service saturé ou hors ligne). Relancez l'analyse dans quelques minutes.	The road surface could not be read from OpenStreetMap (service busy or offline). Run the analysis again in a few minutes.	No se ha podido leer el firme en OpenStreetMap (servicio saturado o sin conexión). Vuelve a lanzar el análisis dentro de unos minutos.
+Le revêtement n'a pas pu être chargé.	The road surface could not be loaded.	No se ha podido cargar el firme.
+Parcours trop long pour lire le revêtement (# km au plus).	Route too long to read the surface (# km at most).	Recorrido demasiado largo para leer el firme (# km como máximo).
+# km de chemins non revêtus, probablement boueux après la pluie des derniers jours.	# km of unpaved tracks, probably muddy after the rain of the last few days.	# km de caminos sin asfaltar, probablemente embarrados tras la lluvia de los últimos días.
+# km de chemins non revêtus.	# km of unpaved tracks.	# km de caminos sin asfaltar.
+# km de pavés.	# km of cobbles.	# km de adoquines.
+🪨 Revêtement : # % bitume	🪨 Surface: # % tarmac	🪨 Firme: # % asfalto

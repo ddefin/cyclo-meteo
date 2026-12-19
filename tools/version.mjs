@@ -1,7 +1,7 @@
 // Ajoute une empreinte du contenu (?v=…) aux fichiers 3D, pour que les navigateurs et les caches
 // ne servent jamais une ancienne version après un déploiement :
 // les tuiles dans js/relief/tuiles.json, puis le script et ce manifeste dans index.html,
-// et la feuille de style et les scripts communs (css/site.css, js/site.js, js/vigilance.js, js/chaussee.js, js/parcours.js) dans chaque page.
+// et la feuille de style et les scripts communs (css/site.css, js/site.js, js/vigilance.js, js/chaussee.js, js/parcours.js, js/revetement.js) dans chaque page.
 // Enfin la liste PRECACHE et la VERSION du service worker (sw.js) de l'application installée.
 import { readFileSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
@@ -28,7 +28,7 @@ writeFileSync("js/i18n.js",i18n);
 // Feuille et scripts communs, page par page.
 const PAGES={
   "index.html":["js/i18n.js","css/site.css","js/site.js","js/vigilance.js","js/chaussee.js"],
-  "analyse.html":["js/i18n.js","css/site.css","js/site.js","js/vigilance.js","js/chaussee.js","js/parcours.js"],
+  "analyse.html":["js/i18n.js","css/site.css","js/site.js","js/vigilance.js","js/chaussee.js","js/parcours.js","js/revetement.js"],
   "comparer.html":["js/i18n.js","css/site.css","js/site.js","js/chaussee.js","js/parcours.js"],
   "hors-ligne.html":["js/i18n.js","css/site.css"]
 };
