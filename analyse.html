@@ -337,13 +337,14 @@ ul.kit li::before{content:"✓";width:26px;height:26px;border-radius:50%;backgro
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="js/vigilance.js?v=e226c7836f"></script>
 <script src="js/chaussee.js?v=a07bd6591e"></script>
-<script src="js/parcours.js?v=4ff671a965"></script>
+<script src="js/parcours.js?v=c7aa60b97f"></script>
 <script src="js/revetement.js?v=319b47661e"></script>
 <script>
 "use strict";
 const DEMO=[[48.85352,2.78805,0.0,121],[48.85358,2.79799,0.93,130],[48.8599,2.80592,1.86,127],[48.85957,2.81376,2.78,128],[48.86691,2.817,3.71,105],[48.87414,2.82308,4.63,85],[48.88154,2.82851,5.57,63],[48.88673,2.82839,6.49,51],[48.89287,2.82639,7.42,45],[48.89758,2.83308,8.35,56],[48.89742,2.84457,9.27,78],[48.90007,2.85552,10.2,101],[48.898,2.86484,11.12,123],[48.89833,2.87499,12.05,126],[48.89773,2.88708,12.98,131],[48.89878,2.89939,13.91,106],[48.89416,2.9076,14.83,117],[48.89303,2.91943,15.76,141],[48.8904,2.93138,16.69,152],[48.89197,2.94254,17.61,159],[48.88907,2.95425,18.54,159],[48.88764,2.96472,19.47,158],[48.89061,2.97638,20.39,160],[48.88847,2.98803,21.32,159],[48.88493,2.9993,22.25,157],[48.87912,3.0019,23.17,157],[48.8719,2.99839,24.1,154],[48.867,2.99708,25.02,151],[48.86151,3.00661,25.95,147],[48.85609,3.01608,26.88,144],[48.84836,3.01869,27.81,135],[48.84269,3.02407,28.73,137],[48.84542,3.0332,29.66,142],[48.85202,3.04097,30.59,147],[48.85271,3.05133,31.51,143],[48.85074,3.06311,32.44,143],[48.85076,3.07547,33.37,131],[48.84525,3.08348,34.29,129],[48.84132,3.0944,35.22,129],[48.83433,3.0968,36.15,96],[48.82753,3.09806,37.08,131],[48.82043,3.09982,38.0,129],[48.8147,3.10864,38.93,80],[48.80897,3.10932,39.86,71],[48.80892,3.0974,40.78,78],[48.80497,3.09477,41.71,76],[48.79804,3.09531,42.64,112],[48.79045,3.09722,43.56,152],[48.78295,3.09672,44.49,148],[48.77499,3.09916,45.41,138],[48.7692,3.09289,46.34,133],[48.76394,3.08764,47.27,124],[48.76054,3.07652,48.19,120],[48.75973,3.06523,49.13,115],[48.7589,3.05285,50.05,114],[48.75738,3.04224,50.98,111],[48.75547,3.03127,51.9,107],[48.76153,3.02391,52.83,115],[48.76861,3.01725,53.76,115],[48.77609,3.01162,54.69,114],[48.78369,3.00655,55.61,123],[48.78424,2.9962,56.54,126],[48.78518,2.98667,57.46,128],[48.77764,2.98326,58.39,123],[48.77098,2.97558,59.32,122],[48.76591,2.96805,60.25,120],[48.77258,2.96189,61.17,119],[48.78054,2.95798,62.1,126],[48.78776,2.95233,63.03,127],[48.7943,2.94931,63.95,133],[48.80115,2.9453,64.88,137],[48.80406,2.93778,65.81,139],[48.80687,2.92926,66.74,126],[48.81382,2.9225,67.66,92],[48.81863,2.91236,68.58,60],[48.82308,2.90258,69.51,58],[48.82979,2.89946,70.44,67],[48.82692,2.8883,71.37,112],[48.82258,2.87778,72.3,134],[48.81882,2.86687,73.22,137],[48.81674,2.85468,74.15,134],[48.81529,2.84237,75.07,131],[48.81415,2.82991,76.0,132],[48.81807,2.81939,76.93,131],[48.81672,2.80855,77.85,126],[48.81653,2.79617,78.78,126],[48.81802,2.7856,79.71,130],[48.82238,2.77485,80.63,130],[48.8263,2.76471,81.56,145],[48.83096,2.75535,82.48,135],[48.83904,2.75302,83.42,129],[48.845,2.74562,84.34,123],[48.84927,2.73518,85.26,109],[48.85567,2.73983,86.19,119],[48.85818,2.75108,87.12,124],[48.8648,2.75713,88.05,120],[48.86516,2.765,88.98,123],[48.85989,2.77041,89.9,128],[48.85686,2.77979,90.83,129],[48.85354,2.7878,91.76,130]]; // [lat,lon,km,alt]
 const $=id=>document.getElementById(id);
-const fmtH=m=>{m=Math.round(m);const h=Math.floor(m/60),mm=((m%60)+60)%60;return String(h).padStart(2,"0")+" h "+String(mm).padStart(2,"0")};
+// heure de passage ; au-delà de minuit (sorties de nuit, BRM), on indique le jour : « 02 h 30 (J+1) »
+const fmtH=m=>{m=Math.round(m);const j=Math.floor(m/1440),x=m-j*1440,h=Math.floor(x/60),mm=x%60;return String(h).padStart(2,"0")+" h "+String(mm).padStart(2,"0")+(j>0?" (J+"+j+")":"")};
 const nf=(x,d=0)=>{let v=Number(x.toFixed(d));if(Object.is(v,-0)||v===0)v=0;return v.toLocaleString((window.I18N?I18N.loc:"fr-FR"),{minimumFractionDigits:d,maximumFractionDigits:d})};
 const fmtDur=m=>{m=Math.round(m);return Math.floor(m/60)+" h "+String(m%60).padStart(2,"0")};
 const DIRS=["N","NE","E","SE","S","SO","O","NO"];
@@ -411,7 +412,7 @@ function render(r,T,W,model,best,cands,sun,date,alt){
   parts.push(best.rain<0.1?"Pas de pluie attendue sur le parcours.":best.rain<1?"Un peu de bruine possible (environ "+nf(best.rain,1)+" mm).":"Environ "+nf(best.rain,1)+" mm de pluie sur la sortie, pendant à peu près "+Math.round(best.wet)+" min.");
   if(best.ice>=1)parts.push("Risque de verglas ou de givre sur environ "+nf(Math.max(1,best.iceKm/1000))+" km (route humide autour de 0 °C) : prudence dans les descentes, à l'ombre et sur les ponts.");
   else if(best.wetKm>=2000&&best.rain<0.1)parts.push("Routes encore humides sur environ "+nf(best.wetKm/1000)+" km après la pluie des heures précédentes.");
-  if(best.dark>5)parts.push("Environ "+Math.round(best.dark)+" min de nuit : éclairage indispensable.");
+  if(best.dark>5)parts.push("Environ "+(best.dark>=120?fmtDur(best.dark):Math.round(best.dark)+" min")+" de nuit : éclairage indispensable.");
   const ww=dur-CTX.noWind;
   if(Math.abs(ww)>=3)parts.push(ww>0?"Le vent vous coûte environ "+Math.round(ww)+" min par rapport à un jour sans vent.":"Le vent vous fait gagner environ "+Math.round(-ww)+" min.");
   const worst=cands.reduce((a,b)=>b.score>a.score?b:a);
@@ -427,20 +428,21 @@ function render(r,T,W,model,best,cands,sun,date,alt){
   $("routeStats").innerHTML=`<span><b>${nf(r.total/1000,1)} km</b></span>`+(r.hasEle?`<span><b>${nf(r.up)} m</b> D+</span>`:"")+`<span>${r.loop?"Boucle":"Aller simple"}</span><span>Lever <b>${fmtH(sun.rise)}</b> · coucher <b>${fmtH(sun.set)}</b></span>`;
   const fkm=Math.round(best.fk/1000),dkm=Math.round(best.dk/1000);
   const hw=fkm<1&&dkm<1?"surtout de travers":dkm<1?"de face sur "+fkm+" km":fkm<1?"de dos sur "+dkm+" km":"de face sur "+fkm+" km, de dos sur "+dkm+" km";
-  $("vKv").innerHTML=`<div><dt>Ressenti mini</dt><dd>${nf(best.appMin)} °C<small>au plus froid de la sortie</small></dd></div><div><dt>Vent moyen</dt><dd style="color:var(--${best.head>1?"head":best.head<-1?"tail":"fg"})">${nf(best.ws)} km/h<small>${hw}</small></dd></div><div><dt>Rafales</dt><dd>${nf(best.gustMax)} km/h<small>au maximum</small></dd></div><div><dt>Pluie</dt><dd style="color:var(--${best.rain>=0.1?"rain":"fg"})">${nf(best.rain,1)} mm<small>${best.rain<0.1?"pendant la sortie":"pendant "+Math.round(best.wet)+" min"}</small></dd></div><div><dt>De nuit</dt><dd>${Math.round(best.dark)} min<small>${best.dark>0?"éclairage obligatoire":"tout de jour"}</small></dd></div><div><dt>Durée</dt><dd>${fmtDur(dur)}<small>pauses comprises</small></dd></div><div><dt>Chaussée</dt><dd style="color:var(--${best.ice>=1?"head":best.wetKm>=500||best.rain>=0.1?"rain":"fg"})">${best.ice>=1?"Verglas":best.rain>=0.1?"Mouillée":best.wetKm>=500?"Humide":"Sèche"}<small>${best.ice>=1?"risque sur "+nf(Math.max(1,best.iceKm/1000))+" km":best.wetKm>=500?"sur "+nf(best.wetKm/1000)+" km":"pas de pluie avant le départ"}</small></dd></div><div><dt>Énergie</dt><dd>${nf(Math.round(best.kj/50)*50)} kcal<small>environ ${nf(best.kj*1000/((dur-CTX.pause)*60))} W de moyenne</small></dd></div>`;
+  $("vKv").innerHTML=`<div><dt>Ressenti mini</dt><dd>${nf(best.appMin)} °C<small>au plus froid de la sortie</small></dd></div><div><dt>Vent moyen</dt><dd style="color:var(--${best.head>1?"head":best.head<-1?"tail":"fg"})">${nf(best.ws)} km/h<small>${hw}</small></dd></div><div><dt>Rafales</dt><dd>${nf(best.gustMax)} km/h<small>au maximum</small></dd></div><div><dt>Pluie</dt><dd style="color:var(--${best.rain>=0.1?"rain":"fg"})">${nf(best.rain,1)} mm<small>${best.rain<0.1?"pendant la sortie":"pendant "+Math.round(best.wet)+" min"}</small></dd></div><div><dt>De nuit</dt><dd>${best.dark>=120?fmtDur(best.dark):Math.round(best.dark)+" min"}<small>${best.dark>0?"éclairage obligatoire":"tout de jour"}</small></dd></div><div><dt>Durée</dt><dd>${fmtDur(dur)}<small>pauses comprises</small></dd></div><div><dt>Chaussée</dt><dd style="color:var(--${best.ice>=1?"head":best.wetKm>=500||best.rain>=0.1?"rain":"fg"})">${best.ice>=1?"Verglas":best.rain>=0.1?"Mouillée":best.wetKm>=500?"Humide":"Sèche"}<small>${best.ice>=1?"risque sur "+nf(Math.max(1,best.iceKm/1000))+" km":best.wetKm>=500?"sur "+nf(best.wetKm/1000)+" km":"pas de pluie avant le départ"}</small></dd></div><div><dt>Énergie</dt><dd>${nf(Math.round(best.kj/50)*50)} kcal<small>environ ${nf(best.kj*1000/((dur-CTX.pause)*60))} W de moyenne</small></dd></div>`;
   // frise
-  const tl=$("tl");tl.innerHTML="";const s0=Math.max(0,Math.min(sun.rise-60,best.start-30)),s1=Math.min(24*60,Math.max(sun.set+60,best.end+30));
+  const tl=$("tl");tl.innerHTML="";const s0=Math.max(0,Math.min(sun.rise-60,best.start-30)),s1=Math.max(Math.min(24*60,sun.set+60),best.end+30);
   const pc=m=>(m-s0)/(s1-s0)*100;
   const bar=document.createElement("div");bar.className="tl-bar";
   for(let m=s0;m<s1;m+=30){const sp=document.createElement("span");sp.style.width=(30/(s1-s0)*100)+"%";
-    const night=m+15<sun.rise||m+15>sun.set;let rr=0;W.forEach(w=>rr+=w.h.precipitation[Math.min(23,Math.floor((m+15)/60))]||0);rr/=W.length;
+    const night=isNight(sun,m+15);let rr=0;W.forEach(w=>rr+=w.h.precipitation[Math.min(w.h.precipitation.length-1,Math.floor((m+15)/60))]||0);rr/=W.length;
     if(night){sp.style.background="var(--night)"}else if(rr>=0.1){sp.style.background="var(--rain)";sp.style.opacity=Math.min(1,.3+rr/1.2)}
     sp.title=fmtH(m)+(rr>=.1?" · pluie "+nf(rr,1)+" mm/h":"");bar.appendChild(sp)}
   tl.appendChild(bar);
   const ride=document.createElement("div");ride.className="tl-ride";ride.style.left=pc(best.start)+"%";ride.style.width=(pc(best.end)-pc(best.start))+"%";tl.appendChild(ride);
   const lab=document.createElement("div");lab.className="tl-lab";lab.style.left=Math.min(85,Math.max(15,pc((best.start+best.end)/2)))+"%";lab.textContent=fmtH(best.start)+" → "+fmtH(best.end);tl.appendChild(lab);
   const ticks=document.createElement("div");ticks.className="tl-ticks";
-  for(let h=Math.ceil(s0/120)*2;h*60<=s1;h+=2){if(h*60<s0)continue;const sp=document.createElement("span");sp.style.left=pc(h*60)+"%";sp.textContent=h+" h";ticks.appendChild(sp)}
+  const tk=s1-s0>2400?6:s1-s0>1200?4:2;
+  for(let h=Math.ceil(s0/(60*tk))*tk;h*60<=s1;h+=tk){if(h*60<s0)continue;const sp=document.createElement("span");sp.style.left=pc(h*60)+"%";sp.textContent=(h%24)+" h";ticks.appendChild(sp)}
   tl.appendChild(ticks);
   $("tlLab").textContent="pluie moyenne sur le parcours";
   // candidats
@@ -593,7 +595,7 @@ async function surfRoute(r,T,b,W,date){
     return (k>0?`<span style="width:${k/tot*100}%;background:${C[c].coul}"></span>`:"")+(e>0?`<span class="est" style="width:${e/tot*100}%;background-color:${C[c].coul}"></span>`:"")}).join("");
   $("surfLeg").innerHTML=O.filter(c=>km[c]>=50).map(c=>`<span><i style="background:${C[c].coul};height:10px"></i>${C[c].nom} <b>${nf(km[c]/tot*100)} %</b> · ${nf(km[c]/1000,1)} km</span>`).join("");
   // eau dans le sol au passage : 4 jours précédents + pluie du jour avant le passage (point de prévision le plus proche)
-  const rainBefore=(d,t)=>{let w=W[0];for(const x of W)if(Math.abs(x.d-d)<Math.abs(w.d-d))w=x;let s=0;for(let h=0;h<Math.min(24,Math.floor(t/60));h++)s+=w.h.precipitation[h]||0;return s};
+  const rainBefore=(d,t)=>{let w=W[0];for(const x of W)if(Math.abs(x.d-d)<Math.abs(w.d-d))w=x;let s=0;for(let h=Math.max(0,Math.floor(t/60)-24);h<Math.min(w.h.precipitation.length,Math.floor(t/60));h++)s+=w.h.precipitation[h]||0;return s};
   const eau=(d,t)=>jours?Revetement.humidite(jours,rainBefore(d,t)):null;
   const G=Revetement.troncons(r,S,s=>(s.cat!=="bitume"&&s.cat!=="inconnu")||s.etat>=2).filter(g=>g.d1-g.d0>=200||g.cat==="terre"&&g.d1-g.d0>=100);
   let mudMax=0,mudKm=0,pavesMouilles=false;
@@ -844,25 +846,26 @@ $("form").addEventListener("submit",async e=>{
     const date=$("day").value,v=parseFloat($("speed").value)||25,pause=parseFloat($("pause").value)||0;
     const M=rider(Math.max(8,Math.min(45,v)),Math.max(40,Math.min(160,parseFloat($("poids").value)||85)));
     const dur=timeline(route,M,pause,null,0).T.at(-1);
-    const {W,model}=await fetchWeather(route,date);
-    const sun={rise:toMin(W[0].sunrise),set:toMin(W[0].sunset)};
     const tm=s=>{const [h,m]=s.split(":").map(Number);return h*60+m};
     let e0=tm($("earliest").value||"07:00"),e1=tm($("latest").value||"15:00");if(e1<e0)[e0,e1]=[e1,e0];
     const now=new Date(),todayIso=now.getFullYear()+"-"+String(now.getMonth()+1).padStart(2,"0")+"-"+String(now.getDate()).padStart(2,"0");
     if(date===todayIso)e0=Math.max(e0,Math.ceil((now.getHours()*60+now.getMinutes()+15)/30)*30);
-    e1=Math.min(e1,24*60-dur-1);
-    if(e1<e0){status(date===todayIso?"Il est trop tard pour faire cette sortie aujourd'hui : choisissez un autre jour.":"Avec ces horaires, la sortie finirait après minuit : élargissez le créneau de départ.",true);go.disabled=false;return}
+    if(e1<e0){status("Il est trop tard pour faire cette sortie aujourd'hui : choisissez un autre jour.",true);go.disabled=false;return}
+    const fx=$("fixed").value;
+    // on peut rouler la nuit et finir le lendemain (BRM, longues sorties) : la prévision couvre les jours nécessaires,
+    // avec une marge pour le vent et les arrêts
+    const lastEnd=Math.max(e1,fx?tm(fx):0)+dur*1.3+180;
+    const {W,model}=await fetchWeather(route,date,Math.floor(lastEnd/1440)+1);
+    const sun={rise:toMin(W[0].sunrise),set:toMin(W[0].sunset)};
     const starts=[];for(let s=Math.ceil(e0/30)*30;s<=e1;s+=30)starts.push(s);
     if(!starts.length)starts.push(e0);
     const run=(r,s)=>evaluate(r,M,pause,W,s,sun);
-    const pick=(r)=>{let c=starts.map(s=>run(r,s)).filter(x=>x.end<24*60);if(!c.length)c=[run(r,starts[0])];return c};
+    const pick=(r)=>starts.map(s=>run(r,s));
     const cands=pick(route);
     const best=cands.reduce((a,b)=>b.score<a.score?b:a);
-    const fx=$("fixed").value;
     CTX={noWind:dur,pause,rev:null};
     let chosen=best;
-    if(fx){const f=tm(fx);if(f+dur>=24*60){status("Avec ce départ, la sortie finirait après minuit.",true);go.disabled=false;return}
-      chosen=cands.find(c=>c.start===f)||run(route,f)}
+    if(fx){const f=tm(fx);chosen=cands.find(c=>c.start===f)||run(route,f)}
     if(route.loop){const rr=reverseRoute(route);
       const rc=fx?run(rr,tm(fx)):pick(rr).reduce((a,b)=>b.score<a.score?b:a);
       CTX.rev={r:rr,c:rc}}

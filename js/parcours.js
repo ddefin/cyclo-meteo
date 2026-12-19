@@ -73,10 +73,15 @@ function samplePoints(r){
 }
 function inFrance(p){return p.lat>41&&p.lat<51.6&&p.lon>-5.6&&p.lon<9.9}
 // Prévision horaire du jour (et de la veille, pour l'état de la route) en plusieurs points, en un seul appel.
-// Renvoie pour chaque point {h, road, sunrise, sunset} : h = tableaux horaires du jour (24 valeurs).
-async function fetchPoints(pts,date){
+// Renvoie pour chaque point {h, road, sunrise, sunset} : h = tableaux horaires à partir de 0 h du jour
+// (24 valeurs par jour ; days > 1 pour les longues sorties qui roulent la nuit, BRM).
+const isoDay=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+async function fetchPoints(pts,date,days){
+  days=Math.max(1,Math.min(16,Math.round(days)||1));
   const today=new Date();today.setHours(0,0,0,0);const dd=(new Date(date+"T00:00")-today)/864e5;
-  const model=pts.every(inFrance)&&dd<=3?"meteofrance_seamless":"best_match";
+  // la prévision gratuite ne va pas au-delà de 16 jours
+  days=Math.max(1,Math.min(days,16-Math.max(0,Math.round(dd))));
+  const model=pts.every(inFrance)&&dd+days-1<=3?"meteofrance_seamless":"best_match";
   const u=new URL("https://api.open-meteo.com/v1/forecast");
   u.searchParams.set("latitude",pts.map(p=>p.lat.toFixed(4)).join(","));
   u.searchParams.set("longitude",pts.map(p=>p.lon.toFixed(4)).join(","));
@@ -86,16 +91,16 @@ async function fetchPoints(pts,date){
   u.searchParams.set("timezone","auto");
   // la veille aussi : la pluie des heures précédentes dit si la route est mouillée
   const pv=new Date(date+"T12:00");pv.setDate(pv.getDate()-1);
-  const prevIso=pv.getFullYear()+"-"+String(pv.getMonth()+1).padStart(2,"0")+"-"+String(pv.getDate()).padStart(2,"0");
-  u.searchParams.set("start_date",prevIso);u.searchParams.set("end_date",date);
+  const ed=new Date(date+"T12:00");ed.setDate(ed.getDate()+days-1);
+  u.searchParams.set("start_date",isoDay(pv));u.searchParams.set("end_date",isoDay(ed));
   const res=await fetch(u);if(!res.ok)throw new Error("Le service météo ne répond pas ("+res.status+"). Réessayez dans un instant.");
   let js=await res.json();if(!Array.isArray(js))js=[js];
   const fill=a=>{let last=null;for(let i=0;i<a.length;i++){if(a[i]==null)a[i]=last;else last=a[i]}let nx=null;for(let i=a.length-1;i>=0;i--){if(a[i]==null)a[i]=nx;else nx=a[i]}return a};
   const P=js.map(j=>{
     const full=j.hourly;for(const key in full)if(key!=="time")fill(full[key]);
     const off=Math.max(0,full.time.findIndex(s=>s.startsWith(date)));const h={};
-    for(const key in full)h[key]=full[key].slice(off,off+24);
-    const road=[];for(let x=0;x<24;x++)road.push(window.Chaussee?Chaussee.etat(full,off+x):null);
+    for(const key in full)h[key]=full[key].slice(off,off+24*days);
+    const road=[];for(let x=0;x<24*days;x++)road.push(window.Chaussee?Chaussee.etat(full,off+x):null);
     const di=Math.max(0,j.daily.time.indexOf(date));
     return {h,road,sunrise:j.daily.sunrise[di],sunset:j.daily.sunset[di]};
   });
@@ -103,18 +108,22 @@ async function fetchPoints(pts,date){
   return {P,model};
 }
 // Prévision aux points d'échantillonnage d'un parcours : W = [{idx, d, h, road, sunrise, sunset}].
-async function fetchWeather(r,date){
+async function fetchWeather(r,date,days){
   const idx=samplePoints(r);
-  const {P,model}=await fetchPoints(idx.map(i=>r.pts[i]),date);
+  const {P,model}=await fetchPoints(idx.map(i=>r.pts[i]),date,days);
   return {W:P.map((p,k)=>({idx:idx[k],d:r.pts[idx[k]].d,...p})),model};
 }
 const toMin=s=>{const t=s.slice(11,16).split(":");return +t[0]*60+ +t[1]};
 function wx(W,d,tMin){
   let best=W[0];for(const w of W)if(Math.abs(w.d-d)<Math.abs(best.d-d))best=w;
-  const h=best.h,i=Math.max(0,Math.min(23,Math.floor(tMin/60))),j=Math.min(23,i+1),f=Math.max(0,Math.min(1,tMin/60-i));
+  // tMin peut dépasser 24 h (sortie de nuit) : les tableaux couvrent alors plusieurs jours
+  const h=best.h,N=h.temperature_2m.length-1,i=Math.max(0,Math.min(N,Math.floor(tMin/60))),j=Math.min(N,i+1),f=Math.max(0,Math.min(1,tMin/60-i));
   const L=k=>h[k][i]+(h[k][j]-h[k][i])*f;
-  return {temp:L("temperature_2m"),app:L("apparent_temperature"),rain:h.precipitation[Math.min(23,Math.max(0,Math.round(tMin/60-.5)))]||0,
-    ws:L("wind_speed_10m"),wd:h.wind_direction_10m[Math.min(23,Math.round(tMin/60))],gust:L("wind_gusts_10m"),code:h.weather_code[Math.min(23,Math.round(tMin/60))],road:best.road?best.road[i]:null};
+  return {temp:L("temperature_2m"),app:L("apparent_temperature"),rain:h.precipitation[Math.min(N,Math.max(0,Math.round(tMin/60-.5)))]||0,
+    ws:L("wind_speed_10m"),wd:h.wind_direction_10m[Math.min(N,Math.round(tMin/60))],gust:L("wind_gusts_10m"),code:h.weather_code[Math.min(N,Math.round(tMin/60))],road:best.road?best.road[i]:null};
+}
+// nuit à la minute t (comptée depuis 0 h du jour de départ, peut dépasser 24 h) ; lever et coucher varient peu d'un jour à l'autre
+function isNight(sun,t){const m=((t%1440)+1440)%1440;return m<sun.rise||m>sun.set
 }
 
 // ---------- évaluation d'un départ ----------
@@ -127,7 +136,7 @@ function evaluate(r,M,pause,W,start,sun){
     rain+=w.rain*dt/60; if(w.rain>=0.1)wet+=dt;
     const hc=w.ws*Math.cos(rad(w.wd-p.brg));headSum+=hc*L;wsSum+=w.ws*L;len+=L;if(hc>3)fk+=L;else if(hc<-3)dk+=L;
     appMin=Math.min(appMin,w.app);gustMax=Math.max(gustMax,w.gust);tSum+=w.temp;tN++;
-    if(t<sun.rise||t>sun.set)dark+=dt;
+    if(isNight(sun,t))dark+=dt;
     if(w.road){if(w.road.l>=3){ice+=dt;iceKm+=L}else if(w.road.l>=1)wetKm+=L}
   }
   const head=headSum/len,ws=wsSum/len,dur=T[T.length-1];
