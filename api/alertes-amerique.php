@@ -32,10 +32,13 @@ if (!in_array($lang, ['fr', 'en', 'es'], true)) $lang = 'fr';
 $lat = round($lat * 4) / 4;
 $lon = round($lon * 4) / 4;
 
+// ?diag=1 : pour la maintenance, quelques alertes du pays entier (pas seulement du point) et les champs de la première, sans cache ni filtre
+$diag = isset($_GET['diag']);
+
 $dir = is_writable(__DIR__) ? __DIR__ : sys_get_temp_dir();
 $cache = sprintf('%s/.cache-alertes-%s-%s-%.2f_%.2f.json', $dir, $pays, $pays === 'ca' && $lang === 'fr' ? 'fr' : 'en', $lat, $lon);
 $age = is_file($cache) ? time() - (int) filemtime($cache) : PHP_INT_MAX;
-if ($age < TTL) { header('Cache-Control: public, max-age=' . max(30, TTL - $age)); readfile($cache); exit; }
+if (!$diag && $age < TTL) { header('Cache-Control: public, max-age=' . max(30, TTL - $age)); readfile($cache); exit; }
 // ménage de temps en temps : copies de plus d'un jour
 if (mt_rand(1, 50) === 1) foreach (glob($dir . '/.cache-alertes-*.json') ?: [] as $f) if (time() - (int) @filemtime($f) > 86400) @unlink($f);
 
@@ -75,13 +78,20 @@ function phenomene(string $nom): int {
     foreach ($regles as $re => $t) if (preg_match($re, $n)) return $t;
     return 99;
 }
+function diagnostic($j): void {
+    $f = is_array($j) ? ($j['features'][0]['properties'] ?? null) : null;
+    $ex = [];
+    if (is_array($f)) foreach ($f as $k => $v) $ex[$k] = is_scalar($v) ? court((string) $v, 80) : gettype($v);
+    sortir(200, ['n' => is_array($j) ? count($j['features'] ?? []) : null, 'champs' => $ex], 0);
+}
 function court(string $s, int $n): string { $s = trim(preg_replace('/\s+/', ' ', $s)); return function_exists('mb_substr') ? mb_substr($s, 0, $n) : substr($s, 0, $n); }
 
 $infos = [];
 $nom = '';
 if ($pays === 'us') {
-    $brut = lire(sprintf('https://api.weather.gov/alerts/active?point=%.4f,%.4f', $lat, $lon));
+    $brut = lire($diag ? 'https://api.weather.gov/alerts/active?status=actual&limit=3' : sprintf('https://api.weather.gov/alerts/active?point=%.4f,%.4f', $lat, $lon));
     $j = $brut !== null ? json_decode($brut, true) : null;
+    if ($diag) diagnostic($j);
     if (!is_array($j) || !isset($j['features'])) $infos = null;
     else foreach ($j['features'] as $f) {
         $p = $f['properties'] ?? [];
@@ -102,8 +112,10 @@ if ($pays === 'us') {
 } else {
     $l = $lang === 'fr' ? 'fr' : 'en';
     $d = 0.02;
-    $brut = lire(sprintf('https://api.weather.gc.ca/collections/weather-alerts/items?f=json&limit=100&bbox=%.4f,%.4f,%.4f,%.4f', $lon - $d, $lat - $d, $lon + $d, $lat + $d));
+    $brut = lire($diag ? 'https://api.weather.gc.ca/collections/weather-alerts/items?f=json&limit=3'
+        : sprintf('https://api.weather.gc.ca/collections/weather-alerts/items?f=json&limit=100&bbox=%.4f,%.4f,%.4f,%.4f', $lon - $d, $lat - $d, $lon + $d, $lat + $d));
     $j = $brut !== null ? json_decode($brut, true) : null;
+    if ($diag) diagnostic($j);
     if (!is_array($j) || !isset($j['features'])) $infos = null;
     else foreach ($j['features'] as $f) {
         $p = $f['properties'] ?? [];
