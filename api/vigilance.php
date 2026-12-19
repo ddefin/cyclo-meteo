@@ -60,8 +60,9 @@ function lire(string $url): ?string {
 }
 
 // Les flux peuvent peser plusieurs dizaines de Mo (Pays-Bas) : on décode alerte par alerte
-// pour ne jamais tenir tout le flux en tableaux PHP.
-function alertes(string $brut): ?array {
+// pour ne jamais tenir tout le flux en tableaux PHP ; $filtre (facultatif) réduit ou écarte chaque alerte
+// au fil de la lecture (16 000 alertes vertes aux Pays-Bas dépassaient la mémoire permise par OVH).
+function alertes(string $brut, ?callable $filtre = null): ?array {
     if (strpos($brut, '"warnings"') === false) return null;
     $pos = [];
     $o = 0;
@@ -77,7 +78,11 @@ function alertes(string $brut): ?array {
             $m = preg_replace('/\]\s*(,\s*"[^"]*"\s*:\s*[^\]]*)?\}\s*$/s', '', $morceau);
             $w = json_decode((string) $m, true);
         }
-        if (is_array($w) && isset($w['alert']) && is_array($w['alert'])) $out[] = $w['alert'];
+        if (is_array($w) && isset($w['alert']) && is_array($w['alert'])) {
+            $a = $filtre ? $filtre($w['alert']) : $w['alert'];
+            if ($a !== null) $out[] = $a;
+        }
+        unset($w);
     }
     return $out;
 }
@@ -148,18 +153,43 @@ function compacterFrance(array $alertes): array {
 
 // Autres pays : alertes en cours ou à venir, sans celles remplacées ou annulées.
 // Une alerte vise des zones par code (EMMA_ID, NUTS…) ou par polygone.
-function compacterEurope(array $alertes, array $prefs): array {
-    $remplacees = [];
-    foreach ($alertes as $a) {
+// Lecture d'une alerte d'un autre pays : relève les alertes qu'elle remplace et les noms des zones
+// (aussi dans les bulletins verts : l'Espagne en publie pour toutes ses zones), puis ne garde
+// que ses infos jaunes ou plus, en cours ou à venir.
+function filtreEurope(array &$remplacees, array &$noms): callable {
+    $maintenant = time();
+    return function (array $a) use (&$remplacees, &$noms, $maintenant): ?array {
         foreach (preg_split('/\s+/', trim((string) ($a['references'] ?? ''))) as $ref) {
             $p = explode(',', $ref);
             if (count($p) >= 2) $remplacees[$p[1]] = true;
         }
-    }
+        $garde = [];
+        foreach ($a['info'] ?? [] as $i) {
+            foreach ($i['area'] ?? [] as $ar) {
+                $desc = trim((string) ($ar['areaDesc'] ?? ''));
+                if ($desc === '' || strpos($desc, ',') !== false) continue;
+                foreach ($ar['geocode'] ?? [] as $g) {
+                    $v = (string) ($g['value'] ?? '');
+                    if (($g['valueName'] ?? '') === 'EMMA_ID' && !isset($noms[$v])) $noms[$v] = html_entity_decode($desc, ENT_QUOTES, 'UTF-8');
+                }
+            }
+            if ((int) param($i, 'awareness_level') < 2) continue;
+            $exT = strtotime((string) ($i['expires'] ?? ''));
+            if ($exT && $exT < $maintenant) continue;
+            $garde[] = $i;
+        }
+        if (!$garde) return null;
+        $a['info'] = $garde;
+        return $a;
+    };
+}
+
+// Autres pays : alertes en cours ou à venir, sans celles remplacées ou annulées.
+// Une alerte vise des zones par code (EMMA_ID, NUTS…) ou par polygone.
+function compacterEurope(array $alertes, array $prefs, array $remplacees, array $noms): array {
     $maintenant = time();
     $groupes = [];
     $polys = [];
-    $noms = [];
     $source = '';
     $web = '';
     foreach ($alertes as $a) {
@@ -167,12 +197,6 @@ function compacterEurope(array $alertes, array $prefs): array {
         if (isset($remplacees[(string) ($a['identifier'] ?? '')])) continue;
         $sent = strtotime((string) ($a['sent'] ?? '')) ?: 0;
         foreach (infosLangue($a['info'] ?? [], $prefs) as $i) {
-            // noms des zones, relevés aussi dans les bulletins verts (l'Espagne en publie pour toutes ses zones)
-            foreach ($i['area'] ?? [] as $ar) {
-                $desc = trim((string) ($ar['areaDesc'] ?? ''));
-                if ($desc === '' || strpos($desc, ',') !== false) continue;
-                foreach ($ar['geocode'] ?? [] as $g) if (($g['valueName'] ?? '') === 'EMMA_ID' && !isset($noms[(string) $g['value']])) $noms[(string) $g['value']] = html_entity_decode($desc, ENT_QUOTES, 'UTF-8');
-            }
             $niv = (int) param($i, 'awareness_level');
             $typ = (int) param($i, 'awareness_type');
             if ($niv < 2 || !$typ) continue;
@@ -238,14 +262,16 @@ if ($age < TTL) {
 // VIGILANCE_SOURCE (tests) : dossier local contenant feeds-<pays>.json
 $src = getenv('VIGILANCE_SOURCE');
 $brut = $src ? (@file_get_contents($src . '/feeds-' . FLUX[$pays] . '.json') ?: null) : lire('https://feeds.meteoalarm.org/api/v1/warnings/feeds-' . FLUX[$pays]);
-$alertes = $brut !== null ? alertes($brut) : null;
+$remplacees = [];
+$noms = [];
+$alertes = $brut !== null ? alertes($brut, $pays === 'fr' ? null : filtreEurope($remplacees, $noms)) : null;
 unset($brut);
 if ($alertes !== null) {
     // une seule lecture du flux sert les trois langues
     $json = '';
     foreach ($pays === 'fr' ? ['fr'] : LANGUES as $l) {
         $prefs = array_values(array_unique([$l, 'en', 'fr', 'es']));
-        $r = $pays === 'fr' ? compacterFrance($alertes) : compacterEurope($alertes, $prefs);
+        $r = $pays === 'fr' ? compacterFrance($alertes) : compacterEurope($alertes, $prefs, $remplacees, $noms);
         $j = json_encode(['maj' => date('c'), 'pays' => $pays] + $r, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
         $f = $cacheDe($l);
         @file_put_contents($f . '.tmp', $j);
