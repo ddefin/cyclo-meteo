@@ -810,15 +810,32 @@ details p{color:var(--muted);margin-top:10px;max-width:46rem}
     return {move(p){if(map){map.setView([p.lat,p.lon],Math.max(map.getZoom(),7));mk.setLatLng([p.lat,p.lon])}}};
   })();
 
-  /* --- recherche de commune (IGN, puis Open-Meteo hors de France) --- */
+  /* --- recherche de commune : IGN (France, codes postaux) et Open-Meteo (monde entier) en même temps --- */
   const q=$("q"),list=$("qList");let items=[],active=-1,timer=null,seq=0;
+  const norm=x=>String(x||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
   async function search(s){
-    const id=++seq;let out=[];
-    try{const r=await fetch("https://data.geopf.fr/geocodage/search?q="+encodeURIComponent(s)+"&type=municipality&limit=6&autocomplete=1");
-      if(r.ok){const j=await r.json();out=j.features.map(f=>({name:f.properties.name||f.properties.city,sub:(f.properties.postcode||"")+" · "+(f.properties.context||"").split(",").slice(1).join(",").trim(),lat:f.geometry.coordinates[1],lon:f.geometry.coordinates[0]}))}}catch(e){}
-    if(!out.length&&!/^\d+$/.test(s)){try{const r=await fetch("https://geocoding-api.open-meteo.com/v1/search?count=6&language="+(window.I18N?I18N.lang:"fr")+"&format=json&name="+encodeURIComponent(s));
-      if(r.ok){const j=await r.json();out=(j.results||[]).map(x=>({name:x.name,sub:[x.admin1,x.country].filter(Boolean).join(" · "),lat:x.latitude,lon:x.longitude}))}}catch(e){}}
-    if(id!==seq)return null;return out;
+    const id=++seq,code=/^\d+$/.test(s);
+    // L'IGN répond toujours par des communes françaises au nom approchant (« Madrid » → Madriat) :
+    // on interroge donc aussi Open-Meteo, puis on classe : nom exact, puis début du nom, puis le reste.
+    const ign=fetch("https://data.geopf.fr/geocodage/search?q="+encodeURIComponent(s)+"&type=municipality&limit=6&autocomplete=1")
+      .then(r=>r.ok?r.json():{features:[]}).then(j=>j.features.map(f=>({name:f.properties.name||f.properties.city,sub:(f.properties.postcode||"")+" · "+(f.properties.context||"").split(",").slice(1).join(",").trim(),
+        lat:f.geometry.coordinates[1],lon:f.geometry.coordinates[0],pop:+f.properties.population||0,score:f.properties.score||0,fr:1}))).catch(()=>[]);
+    const om=code||s.length<2?Promise.resolve([]):fetch("https://geocoding-api.open-meteo.com/v1/search?count=10&language="+(window.I18N?I18N.lang:"fr")+"&format=json&name="+encodeURIComponent(s))
+      .then(r=>r.ok?r.json():{}).then(j=>(j.results||[]).map(x=>({name:x.name,sub:[x.admin1,x.country].filter(Boolean).join(" · "),lat:x.latitude,lon:x.longitude,pop:x.population||0,score:.7,fr:x.country_code==="FR"}))).catch(()=>[]);
+    const [a,b]=await Promise.all([ign,om]);
+    if(id!==seq)return null;
+    if(code)return a;
+    const n=norm(s),rang=x=>{const m=norm(x.name);return m===n?0:m.startsWith(n)?1:x.score>=.6?2:3};
+    const out=[];
+    for(const x of a.concat(b)){
+      // même commune vue par les deux sources : on garde celle de l'IGN (code postal)
+      const d=out.find(y=>Math.abs(y.lat-x.lat)<.03&&Math.abs(y.lon-x.lon)<.04);
+      if(d)continue;
+      out.push(x);
+    }
+    // les noms seulement approchants ne restent que s'il n'y a rien de mieux
+    const bons=out.filter(x=>rang(x)<3);
+    return (bons.length?bons:out).sort((x,y)=>rang(x)-rang(y)||y.pop-x.pop).slice(0,8);
   }
   function show(o){items=o||[];active=items.length?0:-1;
     list.innerHTML=items.map((x,i)=>`<li role="option" id="opt${i}" aria-selected="${i===active}" data-i="${i}"><span>${x.name.replace(/</g,"&lt;")}</span><small>${(x.sub||"").replace(/</g,"&lt;")}</small></li>`).join("");
