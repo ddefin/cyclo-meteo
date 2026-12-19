@@ -17,6 +17,17 @@ Site statique : `index.html` et `analyse.html`, servis tels quels.
 - Analyse (`analyse.html`) : GPX déposé n'importe où dans la page, réglages mémorisés, verdict, frise, carte (fond assombri en thème sombre), tronçons, profil coloré selon le vent et lié à la carte au survol, tenue, partage WhatsApp. `analyse.html#demo` lance directement l'exemple.
 - `npm run build` (ou seulement `node tools/version.mjs`) met aussi à jour l'empreinte `?v=` de `css/site.css`, `js/site.js` et `js/vigilance.js` dans les deux pages : à relancer après chaque modification de ces fichiers.
 
+## Application iPhone et Android (PWA)
+
+Le site s'installe sur l'écran d'accueil (Safari : Partager puis « Sur l'écran d'accueil » ; Chrome : « Installer l'application »).
+Il s'ouvre alors en plein écran avec une barre d'onglets (Météo, Radar, Club, Analyser, Comparer).
+
+- `manifest.webmanifest`, icônes dans `icones/` (source `icones/app.svg`) et `icone-velo-180.png` pour iOS.
+- `sw.js` : pages en réseau d'abord avec repli sur le cache puis `hors-ligne.html` ; prévisions Open-Meteo, vigilance et parcours en réseau d'abord avec la dernière réponse si le réseau manque ; fichiers à empreinte en cache d'abord ; radar jamais en cache.
+- `node tools/version.mjs` réécrit la liste `PRECACHE` et la `VERSION` de `sw.js` : à relancer après chaque modification, comme pour les empreintes ?v=.
+- `js/site.js` : enregistrement du service worker, barre d'onglets (classe `.app`), invitation à installer (lien « Installer l'appli » du pied de page, ou `/#installer`), bandeau hors ligne.
+- `.htaccess` : type du manifeste et `sw.js` jamais mis en cache par Apache.
+
 ## Vigilance Météo-France et radar de pluie
 
 - **Vigilance** : `api/vigilance.php` (seul fichier PHP du site, exécuté par l'hébergement OVH) lit les bulletins CAP officiels de Météo-France relayés par MeteoAlarm (`https://feeds.meteoalarm.org/api/v1/warnings/feeds-france`, public, sans clé, mais sans en-tête CORS, d'où le relais). Il garde 10 min de cache (`api/.cache-vigilance.json`) et ne renvoie que les bulletins en français des 48 dernières heures. Si la source ne répond pas, il sert l'ancienne copie (moins de 12 h), sinon une erreur 503 : les pages affichent alors un lien vers vigilance.meteofrance.fr.
