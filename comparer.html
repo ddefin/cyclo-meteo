@@ -14,14 +14,18 @@
 <link rel="icon" href="icone-velo.ico" sizes="48x48">
 <link rel="apple-touch-icon" href="icone-velo-180.png">
 <link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Météo cyclo">
 <meta name="theme-color" content="#0b0d0c">
-<script>try{var t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t}catch(e){}document.documentElement.classList.remove("no-js")</script>
+<script>try{var t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t}catch(e){}document.documentElement.classList.remove("no-js");if(matchMedia("(display-mode: standalone)").matches||navigator.standalone)document.documentElement.classList.add("app")</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://api.open-meteo.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;800;900&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
-<link rel="stylesheet" href="css/site.css?v=2b2c48a945">
+<link rel="stylesheet" href="css/site.css?v=c7ff7f7a36">
 <style>
 .top{position:relative;overflow:hidden;background:radial-gradient(100% 120% at 100% 0%,#1a2213 0%,transparent 55%),var(--bg)}
 .top .wrap{padding-block:48px 120px;display:grid;gap:14px}
@@ -299,7 +303,7 @@ td .btn{min-height:34px;padding:6px 12px;font-size:.8rem}
 
 <div class="dropall" id="dropall" aria-hidden="true"><div>Lâchez les GPX</div></div>
 
-<script src="js/site.js?v=34d8f3c93e" defer></script>
+<script src="js/site.js?v=f4bb2dd7e1" defer></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="js/chaussee.js?v=a07bd6591e"></script>
 <script src="js/parcours.js?v=c2fca45359"></script>

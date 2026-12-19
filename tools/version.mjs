@@ -2,6 +2,7 @@
 // ne servent jamais une ancienne version après un déploiement :
 // les tuiles dans js/relief/tuiles.json, puis le script et ce manifeste dans index.html,
 // et la feuille de style et les scripts communs (css/site.css, js/site.js, js/vigilance.js, js/chaussee.js, js/parcours.js) dans chaque page.
+// Enfin la liste PRECACHE et la VERSION du service worker (sw.js) de l'application installée.
 import { readFileSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 const h = f => createHash("sha256").update(readFileSync(f)).digest("hex").slice(0, 10);
@@ -21,7 +22,8 @@ writeFileSync("index.html", html);
 const PAGES={
   "index.html":["css/site.css","js/site.js","js/vigilance.js","js/chaussee.js"],
   "analyse.html":["css/site.css","js/site.js","js/vigilance.js","js/chaussee.js","js/parcours.js"],
-  "comparer.html":["css/site.css","js/site.js","js/chaussee.js","js/parcours.js"]
+  "comparer.html":["css/site.css","js/site.js","js/chaussee.js","js/parcours.js"],
+  "hors-ligne.html":["css/site.css"]
 };
 for (const [page, files] of Object.entries(PAGES)) {
   let t = readFileSync(page, "utf8");
@@ -32,3 +34,20 @@ for (const [page, files] of Object.entries(PAGES)) {
   }
   writeFileSync(page, t);
 }
+
+// Application installée : liste des fichiers mis en cache à l'installation du service worker (sw.js),
+// avec leur empreinte, et une VERSION qui change dès qu'une page ou un fichier commun change.
+const COMMUNS=[...new Set(Object.values(PAGES).flat())];
+const IMAGES=["icone-velo.svg","icone-velo-180.png","icones/icone-192.png","manifest.webmanifest"];
+const PAGES_SW=Object.keys(PAGES);
+const version=createHash("sha256").update([...PAGES_SW,...COMMUNS,...IMAGES].map(f=>readFileSync(f)).join("\n")).digest("hex").slice(0,10);
+const precache=[
+  "/", ...PAGES_SW.filter(f=>f!=="index.html").map(f=>"/"+f),
+  ...COMMUNS.map(f=>`/${f}?v=${h(f)}`),
+  ...IMAGES.map(f=>"/"+f)
+];
+let sw=readFileSync("sw.js","utf8");
+const bloc=/\/\/ <precache>[\s\S]*?\/\/ <\/precache>/;
+if(!bloc.test(sw))throw new Error("bloc <precache> absent de sw.js");
+sw=sw.replace(bloc,`// <precache>\nconst VERSION = "${version}";\nconst PRECACHE = ${JSON.stringify(precache,null,2)};\n// </precache>`);
+writeFileSync("sw.js",sw);

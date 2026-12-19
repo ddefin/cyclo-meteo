@@ -15,13 +15,17 @@
 <link rel="icon" href="icone-velo.ico" sizes="48x48">
 <link rel="apple-touch-icon" href="icone-velo-180.png">
 <link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Météo cyclo">
 <meta name="theme-color" content="#0b0d0c">
-<script>try{var t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t}catch(e){}document.documentElement.classList.remove("no-js")</script>
+<script>try{var t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t}catch(e){}document.documentElement.classList.remove("no-js");if(matchMedia("(display-mode: standalone)").matches||navigator.standalone)document.documentElement.classList.add("app")</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://api.open-meteo.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;800;900&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="css/site.css?v=2b2c48a945">
+<link rel="stylesheet" href="css/site.css?v=c7ff7f7a36">
 <style>
 /* ---------- héros : le vent réel souffle sur la page ---------- */
 .hero{position:relative;overflow:hidden;isolation:isolate;background:radial-gradient(120% 90% at 85% 10%,#1a2213 0%,transparent 55%),radial-gradient(90% 70% at 0% 100%,#0f1a1f 0%,transparent 60%),var(--bg)}
@@ -503,7 +507,7 @@ details p{color:var(--muted);margin-top:10px;max-width:46rem}
   </div>
 </footer>
 
-<script src="js/site.js?v=34d8f3c93e" defer></script>
+<script src="js/site.js?v=f4bb2dd7e1" defer></script>
 <script src="js/vigilance.js?v=960c447ba6"></script>
 <script src="js/chaussee.js?v=a07bd6591e"></script>
 

@@ -1,14 +1,27 @@
 {
+  "id": "/",
   "name": "La météo du cyclo",
   "short_name": "Météo cyclo",
   "description": "La météo pensée pour les cyclotouristes : meilleur créneau, vent sur le parcours, analyse GPX.",
   "lang": "fr",
-  "start_url": "./",
+  "dir": "ltr",
+  "start_url": "/?source=app",
+  "scope": "/",
   "display": "standalone",
+  "orientation": "any",
   "background_color": "#0b0d0c",
   "theme_color": "#0b0d0c",
+  "categories": ["weather", "sports", "travel"],
   "icons": [
-    { "src": "icone-velo.svg", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "icones/icone-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icones/icone-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icones/icone-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
     { "src": "icone-velo-180.png", "sizes": "180x180", "type": "image/png" }
+  ],
+  "shortcuts": [
+    { "name": "Quand rouler", "short_name": "Quand rouler", "url": "/?source=app#express", "icons": [{ "src": "icones/icone-192.png", "sizes": "192x192" }] },
+    { "name": "Radar de pluie", "short_name": "Radar", "url": "/?source=app#radar", "icons": [{ "src": "icones/icone-192.png", "sizes": "192x192" }] },
+    { "name": "Analyser un GPX", "short_name": "Analyser", "url": "/analyse.html?source=app", "icons": [{ "src": "icones/icone-192.png", "sizes": "192x192" }] },
+    { "name": "Comparer des parcours", "short_name": "Comparer", "url": "/comparer.html?source=app", "icons": [{ "src": "icones/icone-192.png", "sizes": "192x192" }] }
   ]
 }

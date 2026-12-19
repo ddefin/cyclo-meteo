@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="fr" class="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Hors ligne · La météo du cyclo</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="icone-velo.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icone-velo-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0b0d0c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Météo cyclo">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;800;900&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="css/site.css?v=c7ff7f7a36">
+<style>
+  body{min-height:100vh;min-height:100dvh;display:grid;place-items:center;background:var(--bg);color:var(--fg)}
+  .hl{max-width:520px;padding:calc(40px + env(safe-area-inset-top,0px)) 24px calc(40px + env(safe-area-inset-bottom,0px))}
+  .hl .k{font:500 .75rem/1 var(--f-mono);letter-spacing:.16em;color:var(--accent);margin-bottom:18px}
+  .hl h1{font:900 clamp(3rem,14vw,5.2rem)/.86 var(--f-display);text-transform:uppercase;margin:0 0 18px}
+  .hl h1 span{color:var(--accent)}
+  .hl p{color:var(--muted);margin:0 0 22px;line-height:1.55}
+  .hl ul{list-style:none;margin:0 0 26px;padding:0;display:grid;gap:8px}
+  .hl ul a{display:flex;justify-content:space-between;padding:14px 16px;border:1px solid var(--line);border-radius:var(--r-m);color:var(--fg);text-decoration:none;font-weight:600}
+  .hl ul a::after{content:"→";color:var(--accent)}
+</style>
+</head>
+<body>
+<main class="hl">
+  <div class="k">PAS DE RÉSEAU</div>
+  <h1>Pause <span>ravito.</span></h1>
+  <p>Le téléphone n'a pas de connexion pour l'instant. Les pages déjà ouvertes restent disponibles avec les dernières prévisions enregistrées.</p>
+  <ul>
+    <li><a href="/">Accueil et « Quand rouler »</a></li>
+    <li><a href="/analyse.html">Analyser un GPX</a></li>
+    <li><a href="/comparer.html">Comparer des parcours</a></li>
+  </ul>
+  <button class="btn primary" type="button" onclick="location.reload()">Réessayer</button>
+</main>
+</body>
+</html>
