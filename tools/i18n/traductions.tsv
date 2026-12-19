@@ -913,3 +913,5 @@ Parcours trop long pour lire le revêtement (# km au plus).	Route too long to re
 # km de chemins non revêtus.	# km of unpaved tracks.	# km de caminos sin asfaltar.
 # km de pavés.	# km of cobbles.	# km de adoquines.
 🪨 Revêtement : # % bitume	🪨 Surface: # % tarmac	🪨 Firme: # % asfalto
+Lecture du revêtement sur OpenStreetMap… # %	Reading the road surface from OpenStreetMap… # %	Leyendo el firme en OpenStreetMap… # %
+# km n'ont pas pu être lus (serveurs OpenStreetMap saturés) : relancez l'analyse plus tard pour compléter.	# km could not be read (OpenStreetMap servers busy): run the analysis again later to complete it.	No se han podido leer # km (servidores de OpenStreetMap saturados): vuelve a lanzar el análisis más tarde para completarlo.
