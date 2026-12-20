@@ -76,7 +76,9 @@ export async function start(host, opts) {
   const z16 = new Uint16Array(await (await fetch(base + A.fichier)).arrayBuffer());
 
   // tuiles à charger : celles sous le parcours, avec 6 km de marge
-  const lats = route.map(p => p[0]), lons = route.map(p => p[1]);
+  const extra = opts.extra || [];                  // autres parcours affichés en même temps : [{ nom, pts }]
+  const allPts = route.concat(...extra.map(e => e.pts));
+  const lats = allPts.map(p => p[0]), lons = allPts.map(p => p[1]);
   const rb = { la0: Math.min(...lats), la1: Math.max(...lats), lo0: Math.min(...lons), lo1: Math.max(...lons) };
   const mLa = 0.054, mLo = 0.08;
   const tiles = M.tuiles.filter(t => t.lo1 > rb.lo0 - mLo && t.lo0 < rb.lo1 + mLo && t.la1 > rb.la0 - mLa && t.la0 < rb.la1 + mLa);
@@ -108,6 +110,7 @@ export async function start(host, opts) {
   const BASE = 0.35;
   const sideMat = new MeshBasicMaterial({ color: 0x1a1410 });
   const sunU = { uSunH: { value: new Vector2(0, 1) }, uSunTan: { value: 0.3 } };
+  const roadU = { uWet: { value: 0 }, uFrost: { value: 0 }, uSkyCol: { value: new Color(0xcfe2f2) } };
   await Promise.all(tiles.map(async t => {
     const nx = Math.round((t.lo1 - t.lo0) / A.dx) + 1, ny = Math.round((t.la1 - t.la0) / A.dy) + 1;
     const pos = new Float32Array(nx * ny * 3), uv = new Float32Array(nx * ny * 2), idx = [];
@@ -148,10 +151,10 @@ export async function start(host, opts) {
   const MAXC = 18;
   const shadowU = { uClouds: { value: Array.from({ length: MAXC }, () => new Vector3(0, -99, 0)) }, uShadow: { value: 0 }, uSun: { value: new Vector3(0.3, 0, 0.5) } };
   function groundShader(sh, tile) {
-    Object.assign(sh.uniforms, shadowU, sunU, { uSur: { value: tile.sur }, uSize: { value: tile.size }, uCan: { value: M.canopee || 3 } });
+    Object.assign(sh.uniforms, shadowU, sunU, roadU, { uSur: { value: tile.sur }, uSize: { value: tile.size }, uCan: { value: M.canopee || 3 } });
     sh.vertexShader = "varying vec3 vWp; varying vec2 vUv2;\n" + sh.vertexShader.replace("#include <project_vertex>", "#include <project_vertex>\nvWp = (modelMatrix * vec4(transformed, 1.)).xyz; vUv2 = uv;");
     sh.fragmentShader = `varying vec3 vWp; varying vec2 vUv2; uniform vec3 uClouds[${MAXC}]; uniform float uShadow; uniform vec3 uSun;
-      uniform sampler2D uSur; uniform vec2 uSize, uSunH; uniform float uSunTan, uCan;
+      uniform sampler2D uSur; uniform vec2 uSize, uSunH; uniform float uSunTan, uCan, uWet, uFrost; uniform vec3 uSkyCol;
       float sunVis() {
         // forêts et bâtiments : on remonte vers le soleil ; un sursol plus haut que le rayon fait de l'ombre
         float h0 = texture2D(uSur, vUv2).r * 40.;
@@ -172,7 +175,17 @@ export async function start(host, opts) {
           occ = max(occ, exp(-dot(dd * vec2(.55, .85), dd * vec2(.55, .85))));
         }
         return vis * (1. - uShadow * occ);
-      }\n` + sh.fragmentShader.replace("#include <lights_fragment_end>", "#include <lights_fragment_end>\nreflectedLight.directDiffuse *= sunVis();");
+      }\n` + sh.fragmentShader
+      // givre ou neige : les champs blanchissent, les forêts un peu ; sol mouillé : plus sombre
+      .replace("#include <map_fragment>", `#include <map_fragment>
+        float open = 1. - smoothstep(1.5, 6., texture2D(uSur, vUv2).r * 40.);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.88, .91, .95), uFrost * mix(.3, .8, open));
+        diffuseColor.rgb *= 1. - .28 * uWet;`)
+      .replace("#include <lights_fragment_end>", "#include <lights_fragment_end>\nreflectedLight.directDiffuse *= sunVis();")
+      // sol mouillé : reflet du ciel en lumière rasante (Fresnel)
+      .replace("#include <opaque_fragment>", `float fres = pow(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 4.);
+        outgoingLight = mix(outgoingLight, uSkyCol, uWet * fres * .6);
+        #include <opaque_fragment>`);
   }
 
   // --- moteur ---
@@ -219,61 +232,112 @@ export async function start(host, opts) {
   const applyFog = () => { scene.fog.density = 1.15 / (fogBase * 3.4 * fogK) + fogAmt * (fly ? 0.09 : 0.012); };
   let fly = null;
 
-  // --- tracé ---
-  const pts = [];
-  for (const p of route) {
-    const v = new Vector3(toX(p[1]), hy(elevAt(p[1], p[0])) + 0.07, toZ(p[0]));
-    if (!pts.length || v.distanceTo(pts[pts.length - 1]) > 0.05) pts.push(v);
-  }
-  const loop = pts.length > 2 && pts[0].distanceTo(pts[pts.length - 1]) < 0.4;
-  if (loop) pts.pop();
-  const curve = new CatmullRomCurve3(pts, loop, "centripetal");
+  // --- tracés : celui du groupe choisi, et les autres groupes en plus fin pour comparer ---
   const tubSeg = light ? 500 : 1100, radSeg = light ? 5 : 8;
-  const tube = new TubeGeometry(curve, tubSeg, light ? 0.11 : 0.085, radSeg, loop);
-  const tcol = new Float32Array(tube.attributes.position.count * 3).fill(1);
-  tube.setAttribute("color", new BufferAttribute(tcol, 3));
   const tubeMat = new MeshBasicMaterial({ vertexColors: true, fog: false });
-  const tubeMesh = new Mesh(tube, tubeMat); scene.add(tubeMesh);
-  // tracé fin pour le survol, vu de près (mêmes couleurs)
-  const thin = new TubeGeometry(curve, tubSeg, 0.022, radSeg, loop); thin.setAttribute("color", tube.attributes.color);
-  const thinMesh = new Mesh(thin, tubeMat); thinMesh.visible = false; scene.add(thinMesh);
   const brg = (p, q) => {
     const a = rad(p[0]), b = rad(q[0]), dl = rad(q[1] - p[1]);
     return (Math.atan2(Math.sin(dl) * Math.cos(b), Math.cos(a) * Math.sin(b) - Math.sin(a) * Math.cos(b) * Math.cos(dl)) * 180 / Math.PI + 360) % 360;
   };
-  const segBrg = route.map((p, i) => brg(route[Math.max(0, i - 1)], route[Math.min(route.length - 1, i + 1)]));
   const C = { head: new Color(opts.colors.head), tail: new Color(opts.colors.tail), cross: new Color(opts.colors.cross) };
-  function colorRoute(windFrom) {
-    const n = route.length;
-    for (let s = 0; s <= tubSeg; s++) {
-      const i = Math.min(n - 1, Math.round(s / tubSeg * (n - 1)));
-      const h = Math.cos(rad(windFrom - segBrg[i]));
-      const c = h > 0.4 ? C.head : h < -0.4 ? C.tail : C.cross;
-      for (let r = 0; r <= radSeg; r++) tcol.set([c.r, c.g, c.b], (s * (radSeg + 1) + r) * 3);
+  function buildRoute(rt, radius, lift) {
+    const pts = [];
+    for (const p of rt) {
+      const v = new Vector3(toX(p[1]), hy(elevAt(p[1], p[0])) + lift, toZ(p[0]));
+      if (!pts.length || v.distanceTo(pts[pts.length - 1]) > 0.05) pts.push(v);
     }
-    tube.attributes.color.needsUpdate = true;
+    const loop = pts.length > 2 && pts[0].distanceTo(pts[pts.length - 1]) < 0.4;
+    if (loop) pts.pop();
+    const curve = new CatmullRomCurve3(pts, loop, "centripetal");
+    const tube = new TubeGeometry(curve, tubSeg, radius, radSeg, loop);
+    const tcol = new Float32Array(tube.attributes.position.count * 3).fill(1);
+    tube.setAttribute("color", new BufferAttribute(tcol, 3));
+    const mesh = new Mesh(tube, tubeMat); scene.add(mesh);
+    const segBrg = rt.map((p, i) => brg(rt[Math.max(0, i - 1)], rt[Math.min(rt.length - 1, i + 1)]));
+    function color(windFrom) {
+      const n = rt.length;
+      for (let s = 0; s <= tubSeg; s++) {
+        const i = Math.min(n - 1, Math.round(s / tubSeg * (n - 1)));
+        const h = Math.cos(rad(windFrom - segBrg[i]));
+        const c = h > 0.4 ? C.head : h < -0.4 ? C.tail : C.cross;
+        for (let r = 0; r <= radSeg; r++) tcol.set([c.r, c.g, c.b], (s * (radSeg + 1) + r) * 3);
+      }
+      tube.attributes.color.needsUpdate = true;
+    }
+    return { curve, tube, mesh, loop, color };
   }
+  const mainR = buildRoute(route, light ? 0.11 : 0.085, 0.07);
+  const curve = mainR.curve, tubeMesh = mainR.mesh;
+  const others = extra.map((e, k) => buildRoute(e.pts, light ? 0.06 : 0.045, 0.07 + 0.03 * (k + 1)));
+  // tracé fin pour le survol, vu de près (mêmes couleurs)
+  const thin = new TubeGeometry(curve, tubSeg, 0.022, radSeg, mainR.loop); thin.setAttribute("color", mainR.tube.attributes.color);
+  const thinMesh = new Mesh(thin, tubeMat); thinMesh.visible = false; scene.add(thinMesh);
+  function colorRoute(windFrom) { mainR.color(windFrom); others.forEach(o => o.color(windFrom)); }
 
   const rider = new Mesh(new SphereGeometry(0.16, 16, 12), new MeshBasicMaterial({ color: 0xffffff, fog: false }));
   const halo = new Mesh(new SphereGeometry(0.34, 16, 12), new MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.25, depthWrite: false, fog: false }));
   rider.add(halo); scene.add(rider);
 
-  function label(text, lon, lat, big) {
-    const cv = document.createElement("canvas"), g = cv.getContext("2d"), fs = 44;
+  const KIND = { ville: ["rgba(11,31,46,.78)", "#eef4f9", 1.2], cote: ["rgba(122,24,24,.88)", "#fff1ec", 0.9], cafe: ["rgba(86,52,24,.9)", "#fff4e6", 0.9],
+    km: ["rgba(240,244,236,.9)", "#111", 0.6], groupe: ["rgba(215,255,61,.95)", "#111", 1.1] };
+  const markers = [], allLabels = [];
+  const PRIO = { groupe: 1, cote: 2, cafe: 3, ville: 4, km: 5 };
+  // étiquettes qui se chevauchent à l'écran : on garde les plus utiles (départ, groupes, côtes, cafés, villes, bornes)
+  const _v = new Vector3();
+  function declutter() {
+    const Wp = renderer.domElement.clientWidth, Hp = renderer.domElement.clientHeight, k = camera.projectionMatrix.elements[5] * Hp / 2;
+    // les cases météo, le bouton et la légende posés sur la 3D comptent comme occupés
+    const cr = renderer.domElement.getBoundingClientRect();
+    const placed = [...host.querySelectorAll(".wx > div:not([hidden]), .fly:not([hidden]), .wscale")].map(e => {
+      const r = e.getBoundingClientRect(); return [r.left - cr.left, r.top - cr.top, r.right - cr.left, r.bottom - cr.top];
+    });
+    allLabels.slice().sort((a, b) => a.prio - b.prio).forEach(L => {
+      _v.copy(L.sp.position).project(camera);
+      const x = (_v.x + 1) / 2 * Wp, y = (1 - _v.y) / 2 * Hp, w = L.sp.scale.x * k, h = L.sp.scale.y * k;
+      const r = [x - w / 2 - 4, y - h / 2 - 3, x + w / 2 + 4, y + h / 2 + 3];
+      const ok = _v.z < 1 && !placed.some(q => r[0] < q[2] && r[2] > q[0] && r[1] < q[3] && r[3] > q[1]);
+      L.sp.visible = L.pin.visible = ok;
+      if (ok) placed.push(r);
+    });
+  }
+  let declT = 0;
+  function label(text, lon, lat, big, kind = "ville") {
+    const [bg, fg, hpin] = KIND[kind];
+    const cv = document.createElement("canvas"), g = cv.getContext("2d"), fs = kind === "km" ? 34 : 44;
     g.font = `600 ${fs}px Inter, system-ui, sans-serif`;
     const w = Math.ceil(g.measureText(text).width) + 36; cv.width = w; cv.height = fs + 28;
     g.font = `600 ${fs}px Inter, system-ui, sans-serif`;
-    g.fillStyle = "rgba(11,31,46,.78)"; g.beginPath(); g.roundRect(0, 0, w, cv.height, 14); g.fill();
-    g.fillStyle = "#eef4f9"; g.textBaseline = "middle"; g.fillText(text, 18, cv.height / 2 + 2);
+    g.fillStyle = bg; g.beginPath(); g.roundRect(0, 0, w, cv.height, 14); g.fill();
+    g.fillStyle = fg; g.textBaseline = "middle"; g.fillText(text, 18, cv.height / 2 + 2);
     const tex = new CanvasTexture(cv); tex.colorSpace = SRGBColorSpace;
     const sp = new Sprite(new SpriteMaterial({ map: tex, depthTest: false, transparent: true, fog: false, toneMapped: false, sizeAttenuation: false }));
-    const s = (big ? 0.05 : 0.042) * (light ? 1.25 : 1); sp.scale.set(s * w / cv.height, s, 1);
+    const s = (big ? 0.05 : kind === "km" ? 0.03 : 0.042) * (light ? 1.25 : 1); sp.scale.set(s * w / cv.height, s, 1);
     const x = toX(lon), zz = toZ(lat), y = hy(elevAt(lon, lat));
-    sp.position.set(x, y + 1.5, zz); sp.renderOrder = 10;
-    const pin = new Mesh(new CylinderGeometry(0.02, 0.02, 1.2, 6), new MeshBasicMaterial({ color: 0xeef4f9, transparent: true, opacity: 0.7, fog: false }));
-    pin.position.set(x, y + 0.65, zz);
+    sp.position.set(x, y + hpin + 0.3, zz); sp.renderOrder = 10;
+    const pin = new Mesh(new CylinderGeometry(0.02, 0.02, hpin, 6), new MeshBasicMaterial({ color: kind === "ville" ? 0xeef4f9 : new Color(bg.replace(/,[.\d]+\)$/, ")").replace("rgba", "rgb")), transparent: true, opacity: 0.8, fog: false }));
+    pin.position.set(x, y + hpin / 2 + 0.05, zz);
     scene.add(sp, pin);
+    allLabels.push({ sp, pin, prio: big ? 0 : PRIO[kind] });
+    return [sp, pin];
   }
+  // repères ajoutés par la page : côtes, cafés, bornes kilométriques, nom des groupes
+  function addMarkers(list) {
+    for (const m of list) markers.push(...label(m.text, m.lon, m.lat, false, m.kind));
+  }
+  // nom de chaque groupe à l'endroit où son tracé s'écarte le plus des autres
+  if (extra.length) {
+    const sets = [{ nom: opts.nom || "", pts: route }].concat(extra);
+    sets.forEach((A, a) => {
+      let best = 0, bi = 0;
+      for (let i = 0; i < A.pts.length; i += 2) {
+        let dmin = 1e9;
+        sets.forEach((B, b) => { if (b !== a) for (let j = 0; j < B.pts.length; j += 2) dmin = Math.min(dmin, Math.hypot((A.pts[i][1] - B.pts[j][1]) * kx, (A.pts[i][0] - B.pts[j][0]) * KM_LAT)); });
+        if (dmin > best) { best = dmin; bi = i; }
+      }
+      addMarkers([{ text: A.nom, lon: A.pts[bi][1], lat: A.pts[bi][0], kind: "groupe" }]);
+    });
+  }
+
   // départ, puis les villes les plus proches du tracé (à moins de 2,5 km), en évitant les doublons
   label(opts.startLabel || "Départ", route[0][1], route[0][0], true);
   const near = VILLES.map(([n, lo, la]) => {
@@ -398,6 +462,10 @@ export async function start(host, opts) {
       mat.opacity = MathUtils.clamp(need, 0, 1) * (k < 2 ? 0.9 : 0.7); pl.visible = mat.opacity > 0.01;
       mat.color.setScalar(night ? 0.35 : 1 - grey * 0.15);
     });
+    // état du sol : mouillé (reflets, plus sombre, moins rugueux) ; givre, verglas ou neige (blanchi)
+    roadU.uWet.value = MathUtils.clamp(wx.wet || 0, 0, 1); roadU.uFrost.value = MathUtils.clamp(wx.frost || 0, 0, 1);
+    roadU.uSkyCol.value.copy(hor).multiplyScalar(night ? 0.5 : 1.05);
+    groundMats.forEach(m => { m.roughness = 1 - 0.55 * roadU.uWet.value; });
     if (fogAmt > 0) { scene.fog.color.lerp(new Color(night ? 0x202a36 : 0xdfe4e8), fogAmt * 0.8); }
     applyFog();
     // neige : flocons blancs et lents à la place des traits de pluie
@@ -537,6 +605,7 @@ export async function start(host, opts) {
       dropGeo.attributes.position.needsUpdate = true;
     }
 
+    declT -= dt; if (declT <= 0) { declT = 0.25; declutter(); }
     renderer.render(scene, camera);
     if (visible && !document.hidden && !dead) raf = requestAnimationFrame(frame);
   }
@@ -565,5 +634,5 @@ export async function start(host, opts) {
     for (const d of drops) d[1] = -99;
     f.onEnd && f.onEnd(!!done);
   }
-  return { setWeather, destroy, flyover, stopFly, flying: () => !!fly };
+  return { setWeather, destroy, flyover, stopFly, flying: () => !!fly, addMarkers };
 }
