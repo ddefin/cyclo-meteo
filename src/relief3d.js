@@ -9,7 +9,7 @@
 // le navigateur n'offre pas WebGPU.
 // Construit avec `npm run build` vers js/relief3d.js.
 import {
-  WebGPURenderer, MeshStandardNodeMaterial, MeshBasicNodeMaterial, PointsNodeMaterial, InstancedBufferAttribute,
+  WebGPURenderer, RenderPipeline, MeshStandardNodeMaterial, MeshBasicNodeMaterial, PointsNodeMaterial, InstancedBufferAttribute,
   Scene, PerspectiveCamera, Color, Mesh, MeshBasicMaterial,
   CatmullRomCurve3, TubeGeometry, Vector3, SphereGeometry, Group, Shape, ShapeGeometry, BufferAttribute,
   InstancedMesh, Object3D, BufferGeometry, LineSegments, LineBasicMaterial, Sprite, SpriteMaterial,
@@ -20,8 +20,11 @@ import {
 import {
   uniform, uniformArray, texture, uv, positionWorld, positionLocal, positionViewDirection, normalView, cameraViewMatrix,
   vec2, vec3, vec4, float, Fn, Loop, If, mix, smoothstep, clamp, max, min, exp, sin, pow, dot, normalize, select,
-  instancedBufferAttribute
+  instancedBufferAttribute, mx_fractal_noise_float, interleavedGradientNoise, modelWorldMatrixInverse, cameraPosition,
+  screenCoordinate, Break, length, pass, mrt, output, screenUV, builtinAOContext
 } from "three/tsl";
+import { ao } from "three/examples/jsm/tsl/display/GTAONode.js";
+import { bloom } from "three/examples/jsm/tsl/display/BloomNode.js";
 import { SkyMesh } from "three/examples/jsm/objects/SkyMesh.js";
 import { makeProche } from "./proche.js";
 
@@ -259,6 +262,26 @@ export async function start(host, opts) {
   scene.add(world);
   const camera = new PerspectiveCamera(40, 1, 0.1, 500);
 
+  // post-traitement (ordinateur) : occlusion ambiante GTAO (creux du relief, pieds des murs, sous-bois) appliquée à
+  // la seule lumière du ciel, et halo autour du soleil et des reflets les plus vifs
+  let post = null, aoN = null;
+  if (!light) {
+    const pre = pass(scene, camera);                 // passe rapide : profondeur et normales, sans les objets transparents
+    pre.transparent = false; pre.overrideMaterial = new MeshBasicNodeMaterial();
+    pre.setMRT(mrt({ output: normalView }));
+    aoN = ao(pre.getTextureNode("depth"), pre.getTextureNode(), camera);
+    aoN.resolutionScale = 0.5; aoN.samples.value = 12;
+    const sp = pass(scene, camera);
+    sp.contextNode = builtinAOContext(aoN.getTextureNode().sample(screenUV).r);
+    const col = sp.getTextureNode();
+    post = new RenderPipeline(renderer);
+    // halo plafonné : le disque du soleil du ciel physique est des milliers de fois plus lumineux que le reste
+    post.outputNode = col.add(bloom(vec4(min(col.rgb, vec3(5)), 1), 0.14, 0.25, 2.5));
+  }
+  // rayon de l'occlusion : quelques centaines de mètres sur le relief, quelques mètres en vue rapprochée
+  const setAO = r => { if (aoN) { aoN.radius.value = r; aoN.thickness.value = r * 2; } };
+  setAO(0.35);
+
   // ciel en dégradé, la brume reprend la couleur de l'horizon
   const skyU = { top: uniform(new Color()), horizon: uniform(new Color()), bottom: uniform(new Color()), sunDir: uniform(new Vector3(0, 0.2, 1).normalize()), sunK: uniform(1) };
   const skyMat = new MeshBasicNodeMaterial({ side: BackSide, depthWrite: false, fog: false, toneMapped: false });
@@ -434,12 +457,57 @@ export async function start(host, opts) {
     }
   }
 
-  // --- nuages : grappes de flocons doux ---
+  // --- nuages ---
+  // sur ordinateur : nuages en volume, calculés par lancer de rayons dans un bruit 3D (forme, ombre propre,
+  // bords effilochés qui bougent) ; sur mobile : grappes de flocons doux, plus légères
+  const vol = !light;
+  const cloudU = { uLit: uniform(new Color(1, 1, 1)), uShade: uniform(new Color(0.55, 0.6, 0.68)), uDens: uniform(7), uTime: uniform(0) };
+  const cloudBox = new BoxGeometry(1, 1, 1);
+  function cloudMaterial(seed, sc) {
+    const m = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: BackSide, fog: false });
+    const { uLit, uShade, uDens, uTime } = cloudU, NS = 22;
+    // densité au point p (repère de la boîte, -0,5…0,5) : un ellipsoïde à base plate, rongé par le bruit
+    const dens = Fn(([p, oct]) => {
+      const q = p.mul(2), r = length(q.mul(vec3(1, 1.15, 1)));
+      const n = mx_fractal_noise_float(p.mul(sc).mul(1.6).add(vec3(seed, uTime.mul(0.03), seed * 1.7)), oct, 2.1, 0.5);
+      return clamp(float(1).sub(r).mul(1.7).add(n.mul(0.85)).sub(0.2), 0, 1).mul(smoothstep(-1, -0.55, q.y));
+    });
+    m.colorNode = Fn(() => {
+      const ro = modelWorldMatrixInverse.mul(vec4(cameraPosition, 1)).xyz;
+      const rd = normalize(positionLocal.sub(ro));
+      const sl = normalize(modelWorldMatrixInverse.mul(vec4(skyU.sunDir, 0)).xyz);
+      const inv = vec3(1).div(rd.add(vec3(1e-6)));
+      const ta = vec3(-0.5).sub(ro).mul(inv), tb = vec3(0.5).sub(ro).mul(inv), tn = min(ta, tb), tx = max(ta, tb);
+      const t0 = max(max(max(tn.x, tn.y), tn.z), 0), t1 = min(min(tx.x, tx.y), tx.z);
+      const dt = t1.sub(t0).div(NS);
+      const t = t0.add(dt.mul(interleavedGradientNoise(screenCoordinate.xy))).toVar();
+      const Tr = float(1).toVar(), C = vec3(0).toVar();
+      Loop(NS, () => {
+        const p = ro.add(rd.mul(t));
+        const d = dens(p, 3);
+        If(d.greaterThan(0.005), () => {
+          const lit = exp(dens(p.add(sl.mul(0.14)), 2).mul(-2.6));                 // lumière qui traverse vers le soleil
+          const col = mix(uShade, uLit, clamp(lit.mul(0.85).add(p.y.add(0.5).mul(0.25)), 0, 1));
+          const a = float(1).sub(exp(d.mul(dt).mul(uDens).negate()));
+          C.addAssign(col.mul(a).mul(Tr)); Tr.mulAssign(a.oneMinus());
+        });
+        t.addAssign(dt);
+        If(Tr.lessThan(0.02), () => { Break(); });
+      });
+      const al = Tr.oneMinus();
+      return vec4(C.div(max(al, 1e-3)), al);
+    })();
+    return m;
+  }
   const puff = puffTexture();
   const cloudMats = [];
   const maxClouds = light ? 8 : 18, clouds = [];
   for (let i = 0; i < maxClouds; i++) {
-    const g = new Group(), n = light ? 7 : 12;
+    const g = new Group(), n = vol ? 0 : light ? 7 : 12;
+    if (vol) {
+      const sc = new Vector3(3.6 + Math.random() * 1.6, 1.1 + Math.random() * 0.5, 2.2 + Math.random() * 1);
+      const b = new Mesh(cloudBox, cloudMaterial(i * 7.31, sc)); b.scale.copy(sc); b.frustumCulled = false; g.add(b);
+    }
     for (let k = 0; k < n; k++) {
       const m = new SpriteMaterial({ map: puff, transparent: true, depthWrite: false, opacity: 0.6, fog: false });
       cloudMats.push(m);
@@ -520,6 +588,10 @@ export async function start(host, opts) {
     const hl = Math.hypot(sd.x, sd.z) || 1; sunU.uSunH.value.set(sd.x / hl, sd.z / hl); sunU.uSunTan.value = Math.tan(Math.max(sun.el, rad(3)));
     const cc = night ? 0.22 : 1 - grey * 0.35;
     cloudMats.forEach(m => { m.color.setScalar(cc); m.opacity = wx.rain > 0 ? 0.75 : 0.6; });
+    // nuages en volume : face au soleil, sa couleur ; côté ombre, la teinte du ciel ; plus épais et gris s'il pleut
+    cloudU.uLit.value.copy(sunCol).lerp(new Color(1, 1, 1), 0.45).multiplyScalar(night ? 0.12 : (1.25 - grey * 0.45) * (sun.el < 0 ? 0.5 : 1));
+    cloudU.uShade.value.copy(hemi.color).multiplyScalar(night ? 0.06 : 0.5 - grey * 0.18);
+    cloudU.uDens.value = wx.rain > 0 ? 11 : 6 + grey * 4;
     // brouillard : code météo 45/48, ou visibilité réduite
     const vis = wx.vis ?? 30;
     fogAmt = wx.code === 45 || wx.code === 48 ? Math.max(0.8, MathUtils.clamp((3 - vis) / 2.5, 0, 1)) : MathUtils.clamp((6 - vis) / 5, 0, 1) * 0.8;
@@ -592,7 +664,7 @@ export async function start(host, opts) {
     raf = 0;
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
     const anim = reduced ? 0 : dt;
-    t += anim; idle += dt; hiU.uTime.value = t;
+    t += anim; idle += dt; hiU.uTime.value = t; cloudU.uTime.value = t;
     let u, p;
     if (fly) {
       // survol : la caméra suit le cycliste, un peu en arrière et au-dessus, et regarde la route devant lui
@@ -681,7 +753,7 @@ export async function start(host, opts) {
     }
 
     declT -= dt; if (declT <= 0) { declT = 0.25; declutter(); }
-    renderer.render(scene, camera);
+    if (post) post.render(); else renderer.render(scene, camera);
     if (visible && !document.hidden && !dead) raf = requestAnimationFrame(frame);
   }
   const kick = () => { if (!raf && visible && !document.hidden && !dead) { last = performance.now(); raf = requestAnimationFrame(frame); } };
@@ -811,7 +883,7 @@ export async function start(host, opts) {
     thinMesh.visible = !v;                       // en vue rapprochée, le tracé est peint sur la photo, au sol
     rider.scale.setScalar(0.35); rider.visible = !v;          // en vue rapprochée, un vrai cycliste (proche.js) remplace la boule
     camera.near = v ? 0.004 : 0.1; camera.far = v ? 60 : 500; camera.updateProjectionMatrix();
-    fogBase = v ? 1 : 9; applyFog();
+    fogBase = v ? 1 : 9; applyFog(); setAO(v ? 0.02 : 0.35);
     fly.first = true;
     if (!v) setWeather(wx);
     kick(); return near;
