@@ -257,7 +257,10 @@ export async function start(host, opts) {
   const renderer = new WebGPURenderer({ antialias: !light, powerPreference: light ? "low-power" : "high-performance" });
   await renderer.init();
   const gpu = !!renderer.backend.isWebGPUBackend;           // sinon : repli WebGL 2
-  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, light ? 1.5 : 2));
+  // résolution adaptative : on part de la pleine résolution et on la baisse si l'appareil n'arrive pas à suivre
+  const dprMax = Math.min(devicePixelRatio || 1, light ? 1.5 : 2), dprMin = Math.min(dprMax, Math.max(0.75, dprMax * 0.5));
+  let dpr = dprMax;
+  renderer.setPixelRatio(dpr);
   renderer.outputColorSpace = SRGBColorSpace;
   renderer.toneMapping = ACESFilmicToneMapping; renderer.toneMappingExposure = 1.3;
   // ombres portées : sur ordinateur, et sur mobile quand WebGPU est là (plus économe)
@@ -319,7 +322,7 @@ export async function start(host, opts) {
   scene.fog = new FogExp2(0xffffff, 0.012);
   let fogK = 1, fogBase = 30, snow = false;
   const applyFog = () => { scene.fog.density = 1.15 / (fogBase * 3.4 * fogK) + fogAmt * (fly ? 0.09 : 0.012); };
-  let fly = null, near = false, proche = null;
+  let fly = null, near = false, proche = null, speedK = 1;
   const sunDir = new Vector3(0, 1, 0);
 
   // --- tracés : celui du groupe choisi, et les autres groupes en plus fin pour comparer ---
@@ -668,8 +671,29 @@ export async function start(host, opts) {
 
   // --- animation ---
   let visible = true, last = performance.now(), t = 0, raf = 0, dead = false;
+  // mesure de fluidité : moyenne des images sur ~2 s ; en dessous de 40 images/s on baisse la résolution
+  // (puis, sur ordinateur, on coupe l'occlusion ambiante) ; au-dessus de 57 on la remonte
+  // (le seuil suit la cadence maximale vue : un iPhone en économie d'énergie plafonne à 30 images/s)
+  let perfT = 0, perfN = 0, perfSlow = 0, postOff = false, fpsBest = 30, capDpr = 9, capUntil = 0;
+  function perf(raw) {
+    if (raw > 1) return;                         // reprise après une pause ou un onglet caché : pas une mesure
+    perfT += raw; perfN++;
+    if (perfT < 2) return;
+    const fps = perfN / perfT; perfT = 0; perfN = 0;
+    fpsBest = Math.max(fpsBest * 0.995, fps);
+    if (fps < Math.min(40, fpsBest * 0.75)) {
+      // la résolution qui ramait n'est pas retentée avant une minute (pas de va-et-vient)
+      if (dpr > dprMin + 0.01) { capDpr = dpr; capUntil = performance.now() + 60000; dpr = Math.max(dprMin, dpr - 0.25); renderer.setPixelRatio(dpr); }
+      else if (post && ++perfSlow >= 3) { postOff = true; }
+    } else if (fps > Math.min(57, fpsBest * 0.93)) {
+      perfSlow = 0;
+      const top = performance.now() < capUntil ? capDpr - 0.25 : dprMax;
+      if (dpr < top - 0.01) { dpr = Math.min(top, dpr + 0.25); renderer.setPixelRatio(dpr); }
+    }
+  }
   function frame(now) {
     raf = 0;
+    perf((now - last) / 1000);
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
     const anim = reduced ? 0 : dt;
     t += anim; idle += dt; hiU.uTime.value = t; cloudU.uTime.value = t;
@@ -677,7 +701,7 @@ export async function start(host, opts) {
     if (fly) {
       // survol : la caméra suit le cycliste, un peu en arrière et au-dessus, et regarde la route devant lui
       // vue rapprochée : on avance à ~300 m/s (soit ~1 000 km/h) pour laisser charger photo, bâtiments et arbres
-      if (!fly.paused) fly.u = Math.min(0.9999, fly.u + (near ? dt * (light ? 0.24 : 0.3) / routeLen : dt / fly.seconds));
+      if (!fly.paused) fly.u = Math.min(0.9999, fly.u + (near ? dt * (light ? 0.24 : 0.3) * speedK / routeLen : dt / fly.seconds));
       // en vue rapprochée, le cycliste suit le tracé calé sur les routes, posé au sol (le tracé du survol passe 70 m au-dessus)
       const cv = near && roadCurve ? roadCurve : curve;
       u = fly.u; p = cv.getPointAt(u);
@@ -765,7 +789,7 @@ export async function start(host, opts) {
     }
 
     declT -= dt; if (declT <= 0) { declT = 0.25; declutter(); }
-    if (post) post.render(); else renderer.render(scene, camera);
+    if (post && !postOff) post.render(); else renderer.render(scene, camera);
     if (visible && !document.hidden && !dead) raf = requestAnimationFrame(frame);
   }
   const kick = () => { if (!raf && visible && !document.hidden && !dead) { last = performance.now(); raf = requestAnimationFrame(frame); } };
@@ -918,6 +942,7 @@ export async function start(host, opts) {
     f.onEnd && f.onEnd(!!done);
   }
   // pause : le cycliste s'arrête, la scène reste animée (nuages, pluie, eau) ; reprise au même endroit
+  function setSpeed(k) { speedK = k; kick(); return speedK; }
   function pauseFly(v) { if (fly) { fly.paused = !!v; kick(); } return !!(fly && fly.paused); }
-  return { setWeather, destroy, flyover, stopFly, pauseFly, paused: () => !!(fly && fly.paused), flying: () => !!fly, setNear, near: () => near, addMarkers, setRadar, extent: () => ({ ...ext }) };
+  return { setWeather, destroy, flyover, stopFly, pauseFly, setSpeed, paused: () => !!(fly && fly.paused), flying: () => !!fly, setNear, near: () => near, addMarkers, setRadar, extent: () => ({ ...ext }) };
 }
