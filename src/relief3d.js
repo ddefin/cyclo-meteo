@@ -685,7 +685,11 @@ export async function start(host, opts) {
       const ahead = cv.getPointAt(Math.min(0.9999, u + (near ? 0.25 / routeLen : 0.012))), tg = ahead.clone().sub(p); tg.y = 0; tg.normalize();
       fly.dir.lerp(tg, 1 - Math.exp(-dt * 1.5)).normalize();
       const back = near ? 0.21 : 3.2, up = near ? 0.062 : 1.5, look = near ? 0.28 : 2.2;
-      const want = p.clone().addScaledVector(fly.dir, -back); want.y = Math.max(p.y, hy(elevXZ(want.x, want.z))) + up;
+      const want = p.clone().addScaledVector(fly.dir, -back);
+      // la caméra reste au-dessus du relief sur toute la ligne de visée vers le cycliste (un talus ne la masque pas)
+      let gy = p.y;
+      for (let q = 0; q <= 4; q++) { const f = q / 4; gy = Math.max(gy, hy(elevXZ(want.x + (p.x - want.x) * f, want.z + (p.z - want.z) * f)) + (near ? 0.01 * (1 - f) : 0)); }
+      want.y = gy + up;
       const k = fly.first ? 1 : 1 - Math.exp(-dt * 2.5); fly.first = false;
       fly.cam.lerp(want, k); fly.look.lerp(p.clone().addScaledVector(fly.dir, look), k);
       camera.position.copy(fly.cam); camera.lookAt(fly.look);
