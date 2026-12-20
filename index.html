@@ -188,9 +188,23 @@ html:lang(es) .h.inbest.first::before{content:"Franja"}
 .fly::before{content:"";position:absolute;left:16px;top:50%;margin-top:-6px;border:6px solid transparent;border-left:10px solid currentColor;border-right:0}
 .fly[aria-pressed="true"]::before{border:0;width:10px;height:12px;margin-top:-6px;background:linear-gradient(90deg,currentColor 35%,transparent 35% 65%,currentColor 65%)}
 .fly:disabled{opacity:.7;cursor:wait}
+/* pendant le survol : un simple rond « pause » qui laisse voir le parcours */
+.fly[aria-pressed="true"]{width:44px;height:44px;min-height:0;padding:0;font-size:0;opacity:.85}
+.fly[aria-pressed="true"]::before{left:50%;margin-left:-5px}
+@media (max-width:900px),(pointer:coarse){
+  .fly{font-size:.8rem;padding:9px 13px 9px 30px;min-height:38px}
+  .fly::before{left:13px;margin-top:-5px;border-width:5px;border-left-width:8px}
+  .fly[aria-pressed="true"]{width:40px;height:40px;padding:0;font-size:0}
+  .fly[aria-pressed="true"]::before{margin-top:-6px}
+  .stage.flying .wscale{display:none}
+  .stage.flying .wx{gap:4px;left:8px;top:8px;max-width:calc(100% - 16px)}
+  .stage.flying .wx div{padding:4px 7px;font-size:.5rem;border-radius:8px}
+  .stage.flying .wx b{font-size:.92rem;margin-top:1px}
+  .stage.flying .wx .compass{width:11px;height:11px}
+}
 .flyhud{position:absolute;left:0;right:0;bottom:0;height:4px;background:rgba(255,255,255,.12);pointer-events:none}
 .flyhud i{display:block;height:100%;width:0;background:var(--fluo)}
-@media (max-width:720px){.fly{top:auto;bottom:72px;right:10px}}
+@media (max-width:720px){.fly{top:auto;bottom:72px;right:10px}.stage.flying .fly{bottom:12px}}
 .wscale{position:absolute;right:14px;bottom:14px;width:min(300px,calc(100% - 28px));background:rgba(8,10,9,.72);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:8px 12px;pointer-events:none;font:500 .6rem/1.2 var(--f-mono);letter-spacing:.08em;text-transform:uppercase;color:#a6b0a6}
 .wscale i{display:block;height:6px;border-radius:3px;margin:6px 0 4px;background:linear-gradient(90deg,#bfe6ff 0%,#5fd3ff 15.4%,#7cf08a 30.8%,#ffe14a 46.2%,#ff9a2e 61.5%,#ff4d6d 76.9%,#c77dff 100%)}
 .wscale em{display:flex;justify-content:space-between;font-style:normal;letter-spacing:0;text-transform:none}
@@ -1057,11 +1071,11 @@ function brg(p,q){const a=rad(p[0]),b=rad(q[0]),dl=rad(q[1]-p[1]);return(Math.at
     btn.disabled=false;
     const at=flyR?wxAtFactory(flyR,dep,speed):(u=>lastC?{...lastC,quand:"Au km "+Math.round(u*cumKm(route).at(-1))+" · météo du départ"}:null);
     const bar=$("flyBar");$("flyHud").hidden=false;
-    btn.textContent="Arrêter le survol";btn.setAttribute("aria-pressed","true");
+    btn.textContent="Arrêter le survol";btn.setAttribute("aria-pressed","true");btn.title="Arrêter le survol";stage.classList.add("flying");
     view.flyover({seconds:matchMedia("(max-width:720px)").matches?45:60,
       wxAt:u=>{const c=at(u);if(!c)return null;paintWx(c,toWx(c));return toWx(c)},
       onStep:u=>{bar.style.width=(u*100).toFixed(1)+"%"},
-      onEnd:()=>{$("flyHud").hidden=true;btn.textContent="Survoler le parcours";btn.setAttribute("aria-pressed","false");if(lastC)showWx(lastC)}});
+      onEnd:()=>{$("flyHud").hidden=true;btn.textContent="Survoler le parcours";btn.setAttribute("aria-pressed","false");btn.removeAttribute("title");stage.classList.remove("flying");if(lastC)showWx(lastC)}});
   }
   const weather=sortieP.then(async s=>{
     sortie=s;
