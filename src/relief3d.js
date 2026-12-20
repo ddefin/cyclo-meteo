@@ -12,7 +12,7 @@ import {
   InstancedMesh, Object3D, BufferGeometry, LineSegments, LineBasicMaterial, Sprite, SpriteMaterial,
   CanvasTexture, SRGBColorSpace, CylinderGeometry, DoubleSide, MathUtils, BackSide, ACESFilmicToneMapping,
   MeshStandardMaterial, TextureLoader, ObjectSpaceNormalMap, DirectionalLight, HemisphereLight, PCFSoftShadowMap,
-  FogExp2, Vector2, NoColorSpace
+  FogExp2, Vector2, NoColorSpace, RepeatWrapping, PlaneGeometry, Points, PointsMaterial
 } from "three";
 import { Sky } from "three/examples/jsm/objects/Sky.js";
 
@@ -35,6 +35,21 @@ function sunPos(date, lat, lon) {
   const el = Math.asin(Math.sin(la) * Math.sin(dec) + Math.cos(la) * Math.cos(dec) * Math.cos(H));
   const az = Math.atan2(-Math.sin(H), Math.tan(dec) * Math.cos(la) - Math.sin(la) * Math.cos(H));
   return { az: (az + 2 * Math.PI) % (2 * Math.PI), el };
+}
+
+// voile de brume : taches douces répétables, dessinées une fois
+function mistTexture() {
+  const s = 256, cv = document.createElement("canvas"); cv.width = cv.height = s;
+  const g = cv.getContext("2d");
+  for (let k = 0; k < 60; k++) {
+    const x = Math.random() * s, y = Math.random() * s, r = s * (0.08 + Math.random() * 0.18);
+    for (const dx of [-s, 0, s]) for (const dy of [-s, 0, s]) {
+      const gr = g.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, r);
+      gr.addColorStop(0, "rgba(255,255,255,.32)"); gr.addColorStop(1, "rgba(255,255,255,0)");
+      g.fillStyle = gr; g.beginPath(); g.arc(x + dx, y + dy, r, 0, 7); g.fill();
+    }
+  }
+  const t = new CanvasTexture(cv); t.colorSpace = SRGBColorSpace; t.wrapS = t.wrapT = RepeatWrapping; return t;
 }
 
 // texture douce d'un flocon de nuage, dessinée une fois
@@ -200,8 +215,9 @@ export async function start(host, opts) {
   }
   // brume : perspective aérienne, plus dense par temps couvert
   scene.fog = new FogExp2(0xffffff, 0.012);
-  let fogK = 1, fogBase = 30;
-  const applyFog = () => { scene.fog.density = 1.15 / (fogBase * 3.4 * fogK); };
+  let fogK = 1, fogBase = 30, snow = false;
+  const applyFog = () => { scene.fog.density = 1.15 / (fogBase * 3.4 * fogK) + fogAmt * (fly ? 0.09 : 0.012); };
+  let fly = null;
 
   // --- tracé ---
   const pts = [];
@@ -216,7 +232,11 @@ export async function start(host, opts) {
   const tube = new TubeGeometry(curve, tubSeg, light ? 0.11 : 0.085, radSeg, loop);
   const tcol = new Float32Array(tube.attributes.position.count * 3).fill(1);
   tube.setAttribute("color", new BufferAttribute(tcol, 3));
-  scene.add(new Mesh(tube, new MeshBasicMaterial({ vertexColors: true, fog: false })));
+  const tubeMat = new MeshBasicMaterial({ vertexColors: true, fog: false });
+  const tubeMesh = new Mesh(tube, tubeMat); scene.add(tubeMesh);
+  // tracé fin pour le survol, vu de près (mêmes couleurs)
+  const thin = new TubeGeometry(curve, tubSeg, 0.022, radSeg, loop); thin.setAttribute("color", tube.attributes.color);
+  const thinMesh = new Mesh(thin, tubeMat); thinMesh.visible = false; scene.add(thinMesh);
   const brg = (p, q) => {
     const a = rad(p[0]), b = rad(q[0]), dl = rad(q[1] - p[1]);
     return (Math.atan2(Math.sin(dl) * Math.cos(b), Math.cos(a) * Math.sin(b) - Math.sin(a) * Math.cos(b) * Math.cos(dl)) * 180 / Math.PI + 360) % 360;
@@ -314,7 +334,20 @@ export async function start(host, opts) {
   const dropGeo = new BufferGeometry(); dropGeo.setAttribute("position", new BufferAttribute(dropPos, 3));
   const rain = new LineSegments(dropGeo, new LineBasicMaterial({ color: 0xc4d6ef, transparent: true, opacity: 0.5, fog: false }));
   rain.visible = false; scene.add(rain);
+  const snowPts = new Points(dropGeo, new PointsMaterial({ color: 0xffffff, size: light ? 2.5 : 3, sizeAttenuation: false, transparent: true, opacity: 0.9, fog: false }));
+  snowPts.visible = false; scene.add(snowPts);
   const drops = []; for (let i = 0; i < nDrops; i++) drops.push([(Math.random() - 0.5) * W, Math.random() * 5, (Math.random() - 0.5) * D]);
+
+  // --- brouillard : nappes posées au fond des vallées (Marne, Grand Morin), les plateaux en émergent ---
+  const mistTex = mistTexture();
+  const mists = [30, 55, 85, 130].map((m, k) => {
+    const tex = mistTex.clone(); tex.needsUpdate = true; tex.repeat.set(W / 9, D / 9);
+    const mat = new MeshBasicMaterial({ map: tex, color: 0xffffff, transparent: true, opacity: 0, depthWrite: false });
+    const pl = new Mesh(new PlaneGeometry(W, D), mat); pl.rotation.x = -Math.PI / 2;
+    pl.position.y = hy(M.min + m); pl.renderOrder = 4; pl.visible = false; scene.add(pl);
+    return { pl, mat, tex, k };
+  });
+  let fogAmt = 0;
 
   // --- météo : ciel, lumière du sol, nuages ---
   const wx = { from: 215, speed: 12, gust: 20, cloud: 40, rain: 0, day: 1 };
@@ -357,8 +390,21 @@ export async function start(host, opts) {
     const hl = Math.hypot(sd.x, sd.z) || 1; sunU.uSunH.value.set(sd.x / hl, sd.z / hl); sunU.uSunTan.value = Math.tan(Math.max(sun.el, rad(3)));
     const cc = night ? 0.22 : 1 - grey * 0.35;
     cloudMats.forEach(m => { m.color.setScalar(cc); m.opacity = wx.rain > 0 ? 0.75 : 0.6; });
-    rain.visible = wx.rain > 0;
-    rain.material.opacity = MathUtils.clamp(0.25 + wx.rain * 0.25, 0.25, 0.75);
+    // brouillard : code météo 45/48, ou visibilité réduite
+    const vis = wx.vis ?? 30;
+    fogAmt = wx.code === 45 || wx.code === 48 ? Math.max(0.8, MathUtils.clamp((3 - vis) / 2.5, 0, 1)) : MathUtils.clamp((6 - vis) / 5, 0, 1) * 0.8;
+    mists.forEach(({ pl, mat, k }) => {
+      const need = k < 2 ? fogAmt : k === 2 ? fogAmt - 0.3 : fogAmt - 0.6;      // nappes hautes seulement par brouillard épais
+      mat.opacity = MathUtils.clamp(need, 0, 1) * (k < 2 ? 0.9 : 0.7); pl.visible = mat.opacity > 0.01;
+      mat.color.setScalar(night ? 0.35 : 1 - grey * 0.15);
+    });
+    if (fogAmt > 0) { scene.fog.color.lerp(new Color(night ? 0x202a36 : 0xdfe4e8), fogAmt * 0.8); }
+    applyFog();
+    // neige : flocons blancs et lents à la place des traits de pluie
+    snow = (wx.code >= 71 && wx.code <= 77) || wx.code === 85 || wx.code === 86;
+    rain.visible = wx.rain > 0 && !snow; snowPts.visible = snow;
+    rain.material.color.set(snow ? 0xffffff : 0xc4d6ef);
+    rain.material.opacity = snow ? 0.9 : MathUtils.clamp(0.25 + wx.rain * 0.25, 0.25, 0.75);
     rider.material.color.set(night ? 0xffe9a8 : 0xffffff);
     // soleil à l'heure de la prévision : halo dans le ciel, sens des ombres de nuages
     skyU.sunDir.value.copy(sd);
@@ -376,7 +422,7 @@ export async function start(host, opts) {
   const RW = (rx1 - rx0) + 4, RD = (rz1 - rz0) + 4;             // emprise du parcours, avec 2 km de marge
   const cv = renderer.domElement;
   cv.style.touchAction = "pan-y";
-  cv.addEventListener("pointerdown", e => { dragging = true; lastX = e.clientX; lastY = e.clientY; cv.setPointerCapture(e.pointerId); });
+  cv.addEventListener("pointerdown", e => { if (fly) stopFly(false); dragging = true; lastX = e.clientX; lastY = e.clientY; cv.setPointerCapture(e.pointerId); });
   cv.addEventListener("pointermove", e => {
     if (!dragging) return;
     az -= (e.clientX - lastX) * 0.006;
@@ -394,6 +440,7 @@ export async function start(host, opts) {
     const w = host.clientWidth, h = host.clientHeight;
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
+    if (fly) { camera.fov = 55; camera.updateProjectionMatrix(); return; }
     camera.fov = w / h < 1 ? 55 : 40;
     camera.updateProjectionMatrix();
     const tv = Math.tan(rad(camera.fov / 2)), th = tv * camera.aspect, diag = Math.hypot(RW, RD) * 0.5;
@@ -411,13 +458,29 @@ export async function start(host, opts) {
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
     const anim = reduced ? 0 : dt;
     t += anim; idle += dt;
-    if (!dragging && idle > 2.5 && !reduced) az += dt * 0.05;
-    camera.position.set(target.x + dist * Math.cos(el) * Math.sin(az), target.y + dist * Math.sin(el), target.z + dist * Math.cos(el) * Math.cos(az));
-    camera.lookAt(target);
+    let u, p;
+    if (fly) {
+      // survol : la caméra suit le cycliste, un peu en arrière et au-dessus, et regarde la route devant lui
+      fly.u = Math.min(0.9999, fly.u + dt / fly.seconds);
+      u = fly.u; p = curve.getPointAt(u);
+      const ahead = curve.getPointAt(Math.min(0.9999, u + 0.012)), tg = ahead.clone().sub(p); tg.y = 0; tg.normalize();
+      fly.dir.lerp(tg, 1 - Math.exp(-dt * 1.5)).normalize();
+      const want = p.clone().addScaledVector(fly.dir, -3.2); want.y = Math.max(p.y, hy(elevXZ(want.x, want.z))) + 1.5;
+      const k = fly.first ? 1 : 1 - Math.exp(-dt * 2.5); fly.first = false;
+      fly.cam.lerp(want, k); fly.look.lerp(p.clone().addScaledVector(fly.dir, 2.2), k);
+      camera.position.copy(fly.cam); camera.lookAt(fly.look);
+      fly.tick -= dt;
+      if (fly.tick <= 0) { fly.tick = 0.35; const w = fly.wxAt(u); if (w) setWeather(w); fly.onStep && fly.onStep(u); }
+      if (fly.u >= 0.9999) stopFly(true);
+    } else {
+      if (!dragging && idle > 2.5 && !reduced) az += dt * 0.05;
+      camera.position.set(target.x + dist * Math.cos(el) * Math.sin(az), target.y + dist * Math.sin(el), target.z + dist * Math.cos(el) * Math.cos(az));
+      camera.lookAt(target);
+      u = MathUtils.clamp((t / 40) % 1, 0, 0.9999); p = curve.getPointAt(u);
+    }
     sky.position.copy(camera.position); phys.position.copy(camera.position);
-
-    const u = MathUtils.clamp((t / 40) % 1, 0, 0.9999), p = curve.getPointAt(u);
     rider.position.copy(p); rider.position.y += 0.1;
+    mists.forEach(({ tex, k }) => { if (tex.offset) { tex.offset.x += wind.x * anim * 0.004 * (k + 1); tex.offset.y -= wind.z * anim * 0.004 * (k + 1); } });
     halo.scale.setScalar(1 + 0.25 * Math.sin(t * 4));
 
     const ang = Math.atan2(-wind.x, -wind.z), gx2 = -wind.z, gz2 = wind.x;
@@ -434,7 +497,7 @@ export async function start(host, opts) {
       if (a[1] > D / 2) a[1] -= D; if (a[1] < -D / 2) a[1] += D;
       const fade = Math.sin((a[2] % 1) * Math.PI);
       const edge = Math.min(1, (W / 2 - Math.abs(a[0])) / 2, (D / 2 - Math.abs(a[1])) / 2);
-      const s = sc * fade * Math.max(0, edge) + 1e-4;
+      const s = sc * fade * Math.max(0, edge) * (fly ? 0.35 : 1) + 1e-4;
       dummy.position.set(a[0], hy(elevXZ(a[0], a[1])) + 0.8 + 0.08 * Math.sin(i + t), a[1]);
       dummy.rotation.set(0, ang, 0);
       dummy.scale.set(s, s, s * (0.85 + Math.min(kmh, 80) / 45));
@@ -454,13 +517,14 @@ export async function start(host, opts) {
       if (i < activeClouds) u3.copy(clouds[i].position); else u3.y = -99;
     }
 
-    if (rain.visible) {
-      const fall = 9 * anim, slant = 0.08 + wx.speed / 120;
+    if (rain.visible || snowPts.visible) {
+      const fall = (snow ? 1.6 : 9) * anim * (fly ? 0.35 : 1), slant = (snow ? 0.3 : 0.08) + wx.speed / 120, len = snow ? 0.05 : fly ? 0.12 : 0.35;
       for (let i = 0; i < nDrops; i++) {
         const d = drops[i];
         d[1] -= fall; d[0] += wind.x * slant * fall; d[2] += wind.z * slant * fall;
         if (d[1] < hy(elevXZ(d[0], d[2]))) {
-          const c = activeClouds ? clouds[i % activeClouds].position : null;
+          const c = fly ? { x: rider.position.x + (Math.random() - 0.5) * 2, y: rider.position.y + 2.5, z: rider.position.z + (Math.random() - 0.5) * 2 }
+            : activeClouds ? clouds[i % activeClouds].position : null;
           d[0] = c ? c.x + (Math.random() - 0.5) * 4 : (Math.random() - 0.5) * W;
           d[2] = c ? c.z + (Math.random() - 0.5) * 2.5 : (Math.random() - 0.5) * D;
           d[1] = c ? c.y - 0.5 : 5;
@@ -468,7 +532,7 @@ export async function start(host, opts) {
         }
         const o = i * 6;
         dropPos[o] = d[0]; dropPos[o + 1] = d[1]; dropPos[o + 2] = d[2];
-        dropPos[o + 3] = d[0] - wind.x * slant * 0.35; dropPos[o + 4] = d[1] + 0.35; dropPos[o + 5] = d[2] - wind.z * slant * 0.35;
+        dropPos[o + 3] = d[0] - wind.x * slant * len; dropPos[o + 4] = d[1] + len; dropPos[o + 5] = d[2] - wind.z * slant * len;
       }
       dropGeo.attributes.position.needsUpdate = true;
     }
@@ -487,5 +551,19 @@ export async function start(host, opts) {
     scene.traverse(o => { if (o.geometry) o.geometry.dispose(); const m = o.material; if (m) [].concat(m).forEach(x => { if (x.map) x.map.dispose(); x.dispose(); }); });
     renderer.dispose(); renderer.domElement.remove();
   }
-  return { setWeather, destroy };
+  // survol du parcours : opts = { seconds, wxAt(u) → météo au passage, onStep(u), onEnd() }
+  function flyover(opts) {
+    fly = { u: 0, seconds: opts.seconds || 50, wxAt: opts.wxAt || (() => null), onStep: opts.onStep, onEnd: opts.onEnd,
+      cam: camera.position.clone(), look: target.clone(), dir: new Vector3(0, 0, -1), tick: 0, first: false };
+    fogBase = 9; camera.fov = 55; tubeMesh.visible = false; thinMesh.visible = true; rider.scale.setScalar(0.35); camera.updateProjectionMatrix(); applyFog(); kick();
+  }
+  function stopFly(done) {
+    if (!fly) return;
+    const f = fly; fly = null; idle = 0; resize();
+    tubeMesh.visible = true; thinMesh.visible = false; rider.scale.setScalar(1);
+    // les gouttes regagnent les nuages
+    for (const d of drops) d[1] = -99;
+    f.onEnd && f.onEnd(!!done);
+  }
+  return { setWeather, destroy, flyover, stopFly, flying: () => !!fly };
 }

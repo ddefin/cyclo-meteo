@@ -538,6 +538,11 @@ Tracé de la sortie coloré selon le vent	Ride track coloured by wind	Trazado de
 Pastilles : sens du vent aux points de prévision	Dots: wind direction at forecast points	Puntos: dirección del viento en los puntos de previsión
 Flèche : sens du vent	Arrow: wind direction	Flecha: dirección del viento
 Vent de face	Headwind	Viento de cara
+Survoler le parcours	Fly over the route	Sobrevolar el recorrido
+Arrêter le survol	Stop the flyover	Detener el sobrevuelo
+Préparation du survol…	Preparing the flyover…	Preparando el sobrevuelo…
+Au km #, passage vers # h # (moyenne # km/h)	At km #, passing around #:# (average # km/h)	En el km #, paso hacia las #:# (media # km/h)
+Au km # · météo du départ	At km # · weather at the start	En el km # · tiempo de la salida
 Force du vent sur les flèches	Wind strength on the arrows	Fuerza del viento en las flechas
 # km/h	# km/h	# km/h
 Tronçon par tronçon	Section by section	Tramo a tramo
