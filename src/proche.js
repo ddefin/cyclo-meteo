@@ -6,7 +6,7 @@
 import {
   BufferGeometry, BufferAttribute, Mesh, MeshStandardMaterial, MeshDepthMaterial, RGBADepthPacking, InstancedMesh,
   IcosahedronGeometry, ConeGeometry, CylinderGeometry, PlaneGeometry, CanvasTexture, SRGBColorSpace, DoubleSide,
-  Color, Object3D, ShapeUtils, Vector2, MathUtils
+  Color, Object3D, ShapeUtils, Vector2, Vector3, MathUtils, Group, SphereGeometry, TorusGeometry, Quaternion
 } from "three";
 import { mergeGeometries, mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
@@ -51,13 +51,22 @@ export function makeProche(E) {
   const pg = patch.getContext("2d");
   const hiTex = new CanvasTexture(patch); hiTex.colorSpace = SRGBColorSpace; hiTex.anisotropy = 8;
   E.hiU.uHi.value = hiTex;
+  // masque de l'eau (rivières, étangs, lacs de la BD TOPO), même emprise que la photo
+  const WS = S / 2;
+  const wpatch = document.createElement("canvas"); wpatch.width = wpatch.height = 3 * WS;
+  const wg = wpatch.getContext("2d");
+  const watTex = new CanvasTexture(wpatch);
+  E.hiU.uWat.value = watTex;
   function drawPatch() {
     if (!centre) return;
     pg.clearRect(0, 0, patch.width, patch.height);
+    wg.fillStyle = "#000"; wg.fillRect(0, 0, wpatch.width, wpatch.height);
     for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
       const c = cells.get((centre.ci + di) + "," + (centre.cj + dj));
       if (c && c.img) pg.drawImage(c.img, (di + 1) * S, (1 - dj) * S, S, S);
+      if (c && c.wat) wg.drawImage(c.wat, (di + 1) * WS, (1 - dj) * WS, WS, WS);
     }
+    watTex.needsUpdate = true;
     const lo0 = (centre.ci - 1) * CLO, lo1 = (centre.ci + 2) * CLO, la0 = (centre.cj - 1) * CLA, la1 = (centre.cj + 2) * CLA;
     // le tracé du GPX, peint sur la photo : il colle à la route au lieu de flotter au-dessus
     if (E.route) {
@@ -122,8 +131,23 @@ export function makeProche(E) {
       }
       c.veg = g.getImageData(0, 0, MS, MS).data;
     });
+    const wat = wfs("surface_hydrographique", c, "geometrie,persistance,position_par_rapport_au_sol").then(fs => {
+      const cv = document.createElement("canvas"); cv.width = cv.height = WS;
+      const g = cv.getContext("2d"); g.fillStyle = "#fff";
+      const P = (p) => [(p[0] - c.lo0) / CLO * WS, (c.la1 - p[1]) / CLA * WS];
+      let n = 0;
+      for (const f of fs) {
+        const pr = f.properties;
+        if (!f.geometry || pr.persistance === "Intermittent" || /souterrain/i.test(pr.position_par_rapport_au_sol || "")) continue;
+        g.beginPath();
+        const polys = f.geometry.type === "Polygon" ? [f.geometry.coordinates] : f.geometry.coordinates;
+        for (const poly of polys) for (const ring of poly) ring.forEach((p, k) => { const [x, y] = P(p); k ? g.lineTo(x, y) : g.moveTo(x, y); });
+        g.fill("evenodd"); n++;
+      }
+      if (n) { c.wat = cv; c.watPx = g.getImageData(0, 0, WS, WS).data; if (on && centre && Math.abs(c.ci - centre.ci) <= 1 && Math.abs(c.cj - centre.cj) <= 1) drawPatch(); }
+    });
     const bat = wfs("batiment", c, "geometrie,hauteur,usage_1,nombre_d_etages,altitude_minimale_toit,altitude_maximale_toit");
-    const [rp, rv, rb] = await Promise.allSettled([photo, veg, bat]);
+    const [rp, rv, rb] = await Promise.allSettled([photo, veg, bat, wat]);
     if (rb.status === "fulfilled") c.feats = rb.value;
     c.ok = rp.status === "fulfilled" || rv.status === "fulfilled" || rb.status === "fulfilled";
     if (c.feats && !c.dead) buildHouses(c);
@@ -321,6 +345,7 @@ export function makeProche(E) {
       const lon = E.toLon(x), lat = E.toLat(z), s = sampleCell(lon, lat); if (!s) continue;
       const { c, k } = s;
       let cls = c.veg && c.veg[k + 3] > 120 ? Math.round(c.veg[k] / 30) : 0;
+      if (c.watPx && c.watPx[(Math.min(WS - 1, Math.floor((lon - c.lo0) / CLO * WS)) + Math.min(WS - 1, Math.floor((c.la1 - lat) / CLA * WS)) * WS) * 4] > 128) continue;
       let r = 0.3, g = 0.4, b = 0.25;
       if (c.px) { r = c.px[k] / 255; g = c.px[k + 1] / 255; b = c.px[k + 2] / 255; }
       const lum = (r + g + b) / 3, sur = E.surAt(lon, lat);
@@ -358,9 +383,50 @@ export function makeProche(E) {
     E.kick();
   }
 
+  // --- le cycliste : vélo et coureur en volume (×6,5, pour qu’on le voie de la caméra), roues et jambes animées ---
+  const bike = new Group(); bike.visible = false; scene.add(bike);
+  const mat = c => new MeshStandardMaterial({ color: c, roughness: 0.6, metalness: 0.1 });
+  const mFrame = mat(0x22262a), mJersey = mat(0xd7ff3d), mShort = mat(0x15171a), mSkin = mat(0xd9a988), mHelmet = mat(0xf2f2f2), mTyre = mat(0x111111);
+  const unitCyl = new CylinderGeometry(1, 1, 1, 8); unitCyl.translate(0, 0.5, 0);
+  const _up = new Vector3(0, 1, 0), _q = new Quaternion(), _v = new Vector3();
+  const limb = (m, r) => { const o = new Mesh(unitCyl, m); o.userData.r = r; o.castShadow = !light; bike.add(o); return o; };
+  const place = (o, a, b) => { _v.subVectors(b, a); const L = _v.length(); o.position.copy(a); o.quaternion.copy(_q.setFromUnitVectors(_up, _v.normalize())); o.scale.set(o.userData.r, L, o.userData.r); };
+  const V = (x, y, z) => new Vector3(x, y, z);
+  const wheelGeo = new TorusGeometry(0.34, 0.03, 6, 24); wheelGeo.rotateY(Math.PI / 2);
+  const wheels = [V(0, 0.34, -0.52), V(0, 0.34, 0.52)].map(p => { const w = new Mesh(wheelGeo, mTyre); w.position.copy(p); w.castShadow = !light; bike.add(w); return w; });
+  const BB = V(0, 0.3, -0.04), SEAT = V(0, 0.86, -0.24), HEAD = V(0, 0.8, 0.36), BAR = V(0, 0.9, 0.42);
+  for (const [a, b] of [[wheels[0].position, BB], [BB, SEAT], [SEAT, wheels[0].position], [BB, HEAD], [SEAT, HEAD], [HEAD, wheels[1].position], [HEAD, BAR]]) place(limb(mFrame, 0.018), a, b);
+  const HIP = V(0, 0.95, -0.2), SH = V(0, 1.34, 0.22);
+  place(limb(mJersey, 0.13), HIP, SH);
+  const head = new Mesh(new SphereGeometry(0.13, 12, 10), mHelmet); head.position.set(0, 1.5, 0.34); head.castShadow = !light; bike.add(head);
+  for (const x of [-0.17, 0.17]) { const e = V(x, 1.12, 0.36); place(limb(mJersey, 0.05), V(x, 1.3, 0.2), e); place(limb(mSkin, 0.04), e, V(x * 0.8, 0.92, 0.42)); }
+  const legs = [-0.1, 0.1].map(x => ({ x, th: limb(mShort, 0.07), sh: limb(mSkin, 0.05) }));
+  bike.scale.setScalar(0.0065);
+  let crank = 0, lastP = null;
+  function pose(dt) {
+    legs.forEach((l, k) => {
+      const a = crank + k * Math.PI, hip = V(l.x, 0.95, -0.18), ped = V(l.x * 1.4, 0.3 + 0.17 * Math.cos(a), -0.04 + 0.17 * Math.sin(a));
+      // genou : sur le cercle de la cuisse (0,45 m) et du tibia (0,45 m), vers l'avant
+      const d = hip.distanceTo(ped), h = Math.sqrt(Math.max(0, 0.45 * 0.45 - (d / 2) ** 2)), mid = hip.clone().add(ped).multiplyScalar(0.5);
+      const dir = ped.clone().sub(hip).normalize(), fwd = V(0, dir.z, -dir.y);   // perpendiculaire dans le plan du vélo
+      if (fwd.z < 0) fwd.negate();
+      const knee = mid.addScaledVector(fwd, h);
+      place(l.th, hip, knee); place(l.sh, knee, ped);
+    });
+  }
+  pose(0);
+
   // appelé à chaque image du survol en vue rapprochée
   function update(p, dir) {
     if (!on) return;
+    // le cycliste : posé sur la route, tourné dans le sens de la marche ; la vitesse fait tourner roues et pédalier
+    bike.position.copy(p); bike.rotation.set(0, Math.atan2(dir.x, dir.z), 0);
+    if (lastP) {
+      const dm = Math.hypot(p.x - lastP.x, p.z - lastP.z) * 1000 / 6.5;   // mètres « à l’échelle du vélo »
+      for (const w of wheels) w.rotation.x += dm / 0.34;
+      crank += dm / 2.2; pose();
+    }
+    lastP = p.clone();
     const ax = p.x + dir.x * 0.5, az = p.z + dir.z * 0.5, lon = E.toLon(ax), lat = E.toLat(az);
     const ci = Math.floor(E.toLon(p.x) / CLO), cj = Math.floor(E.toLat(p.z) / CLA);
     if (!centre || centre.ci !== ci || centre.cj !== cj) { centre = { ci, cj }; want(lon, lat, 1.8); forget(lon, lat); drawPatch(); }
@@ -370,6 +436,7 @@ export function makeProche(E) {
     on = !!v;
     E.hiU.uHiK.value = on ? 1 : 0;
     for (const m of all) m.visible = on;
+    bike.visible = on; lastP = null;
     for (const c of cells.values()) if (c.mesh) c.mesh.visible = on;
     if (!on) { centre = null; popAt = null; queue.length = 0; }
     E.kick();

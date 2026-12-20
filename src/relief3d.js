@@ -99,6 +99,19 @@ export async function start(host, opts) {
     return M.min + ((a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v) * M.scale;
   }
   const elevXZ = (x, zz) => elevAt((x + cx) / kx + M.lonc, M.latc - (zz + cz) / KM_LAT);
+  // altitude exactement sur les triangles du maillage (pour poser bâtiments, arbres et cycliste sans les enterrer)
+  function elevTri(lon, lat) {
+    // même grille et mêmes triangles que le maillage de la tuile (ses sommets ne tombent pas toujours sur la grille d'altitude)
+    const t = tiles.find(t => lon >= t.lo0 && lon <= t.lo1 && lat >= t.la0 && lat <= t.la1);
+    if (!t) return elevAt(lon, lat);
+    const nx = Math.round((t.lo1 - t.lo0) / A.dx) + 1, ny = Math.round((t.la1 - t.la0) / A.dy) + 1;
+    const fx = MathUtils.clamp((lon - t.lo0) / (t.lo1 - t.lo0) * (nx - 1), 0, nx - 1.001), fy = MathUtils.clamp((t.la1 - lat) / (t.la1 - t.la0) * (ny - 1), 0, ny - 1.001);
+    const i = fx | 0, j = fy | 0, u = fx - i, v = fy - j;
+    const L = k => t.lo0 + (t.lo1 - t.lo0) * k / (nx - 1), B = k => t.la1 - (t.la1 - t.la0) * k / (ny - 1);
+    const a = elevAt(L(i), B(j)), b = elevAt(L(i + 1), B(j)), c = elevAt(L(i), B(j + 1)), d = elevAt(L(i + 1), B(j + 1));
+    return u + v <= 1 ? a + (b - a) * u + (c - a) * v : d + (c - d) * (1 - u) + (b - d) * (1 - v);
+  }
+  const elevMesh = (x, zz) => elevTri((x + cx) / kx + M.lonc, M.latc - (zz + cz) / KM_LAT);
 
   // --- relief : maillage tiré de la grille d'altitude, textures haute définition par tuile ---
   const tl = new TextureLoader();
@@ -113,7 +126,7 @@ export async function start(host, opts) {
   const sunU = { uSunH: { value: new Vector2(0, 1) }, uSunTan: { value: 0.3 } };
   const radarU = { uRadar: { value: null }, uRadarK: { value: 0 }, uRadBox: { value: new Vector4() } };
   const roadU = { uWet: { value: 0 }, uFrost: { value: 0 }, uSkyCol: { value: new Color(0xcfe2f2) } };
-  const hiU = { uHi: { value: null }, uHiK: { value: 0 }, uHiBox: { value: new Vector4() } };   // photo HD de la vue rapprochée
+  const hiU = { uHi: { value: null }, uHiK: { value: 0 }, uHiBox: { value: new Vector4() }, uWat: { value: null }, uTime: { value: 0 } };   // photo HD de la vue rapprochée
   await Promise.all(tiles.map(async t => {
     const nx = Math.round((t.lo1 - t.lo0) / A.dx) + 1, ny = Math.round((t.la1 - t.la0) / A.dy) + 1;
     const pos = new Float32Array(nx * ny * 3), uv = new Float32Array(nx * ny * 2), idx = [];
@@ -158,7 +171,7 @@ export async function start(host, opts) {
     Object.assign(sh.uniforms, shadowU, sunU, roadU, radarU, hiU, { uSur: { value: tile.sur }, uSize: { value: tile.size }, uCan: { value: M.canopee || 3 } });
     sh.vertexShader = "varying vec3 vWp; varying vec2 vUv2;\n" + sh.vertexShader.replace("#include <project_vertex>", "#include <project_vertex>\nvWp = (modelMatrix * vec4(transformed, 1.)).xyz; vUv2 = uv;");
     sh.fragmentShader = `varying vec3 vWp; varying vec2 vUv2; uniform vec3 uClouds[${MAXC}]; uniform float uShadow; uniform vec3 uSun;
-      uniform sampler2D uSur, uRadar, uHi; uniform vec2 uSize, uSunH; uniform float uSunTan, uCan, uWet, uFrost, uRadarK, uHiK; uniform vec3 uSkyCol; uniform vec4 uRadBox, uHiBox;
+      uniform sampler2D uSur, uRadar, uHi, uWat; uniform vec2 uSize, uSunH; uniform float uSunTan, uCan, uWet, uFrost, uRadarK, uHiK, uTime; float gWat = 0.; uniform vec3 uSkyCol; uniform vec4 uRadBox, uHiBox;
       float sunVis() {
         // forêts et bâtiments : on remonte vers le soleil ; un sursol plus haut que le rayon fait de l'ombre
         float h0 = texture2D(uSur, vUv2).r * 40.;
@@ -188,10 +201,13 @@ export async function start(host, opts) {
             vec4 hc = texture2D(uHi, huv); hc.rgb = pow(hc.rgb, vec3(1.12)) * .93;   // même rendu que la photo des tuiles (occlusion cuite)
             float e = smoothstep(0., .05, min(min(huv.x, 1. - huv.x), min(huv.y, 1. - huv.y)));
             diffuseColor.rgb = mix(diffuseColor.rgb, hc.rgb, hc.a * e * uHiK);
+            // eau : plus sombre et lisse, elle reflète le ciel (plus bas)
+            gWat = smoothstep(.3, .7, texture2D(uWat, huv).r) * e * uHiK;
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.025, .05, .06), gWat * .8);
           }
         }
         float open = 1. - smoothstep(1.5, 6., texture2D(uSur, vUv2).r * 40.);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.88, .91, .95), uFrost * mix(.3, .8, open));
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.88, .91, .95), uFrost * mix(.3, .8, open) * (1. - gWat * .7));
         diffuseColor.rgb *= 1. - .28 * uWet;`)
       // radar de pluie en direct, posé sur le relief
       .replace("#include <opaque_fragment>", `if (uRadarK > 0.) {
@@ -200,10 +216,19 @@ export async function start(host, opts) {
           outgoingLight = mix(outgoingLight, rc.rgb * 1.1, clamp(rc.a * 1.25, 0., .85) * uRadarK);
         }
         #include <opaque_fragment>`)
+      .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, .1, gWat);")
+      .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
+        if (gWat > 0.) {
+          // rides de l'eau, poussées par le temps (longueur d'onde de quelques mètres)
+          vec2 q = vWp.xz * 900.;
+          vec2 rp = vec2(sin(q.x + uTime * 1.7) + .6 * sin(q.x * 1.9 - q.y * 1.3 + uTime * 2.3), sin(q.y * 1.1 - uTime * 1.4) + .6 * sin(q.y * 2.1 + q.x * .7 - uTime * 2.));
+          normal = normalize(normal + (viewMatrix * vec4(rp.x, 0., rp.y, 0.)).xyz * .05 * gWat);
+        }`)
       .replace("#include <lights_fragment_end>", "#include <lights_fragment_end>\nreflectedLight.directDiffuse *= sunVis();")
       // sol mouillé : reflet du ciel en lumière rasante (Fresnel)
       .replace("#include <opaque_fragment>", `float fres = pow(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 4.);
         outgoingLight = mix(outgoingLight, uSkyCol, uWet * fres * .6);
+        outgoingLight = mix(outgoingLight, uSkyCol * .9, gWat * (.18 + fres * .7));
         #include <opaque_fragment>`);
   }
 
@@ -550,7 +575,7 @@ export async function start(host, opts) {
     raf = 0;
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
     const anim = reduced ? 0 : dt;
-    t += anim; idle += dt;
+    t += anim; idle += dt; hiU.uTime.value = t;
     let u, p;
     if (fly) {
       // survol : la caméra suit le cycliste, un peu en arrière et au-dessus, et regarde la route devant lui
@@ -559,10 +584,10 @@ export async function start(host, opts) {
       // en vue rapprochée, le cycliste suit le tracé calé sur les routes, posé au sol (le tracé du survol passe 70 m au-dessus)
       const cv = near && roadCurve ? roadCurve : curve;
       u = fly.u; p = cv.getPointAt(u);
-      if (near) p.y = hy(elevXZ(p.x, p.z));
+      if (near) p.y = hy(elevMesh(p.x, p.z));
       const ahead = cv.getPointAt(Math.min(0.9999, u + (near ? 0.25 / routeLen : 0.012))), tg = ahead.clone().sub(p); tg.y = 0; tg.normalize();
       fly.dir.lerp(tg, 1 - Math.exp(-dt * 1.5)).normalize();
-      const back = near ? 0.26 : 3.2, up = near ? 0.075 : 1.5, look = near ? 0.32 : 2.2;
+      const back = near ? 0.21 : 3.2, up = near ? 0.062 : 1.5, look = near ? 0.28 : 2.2;
       const want = p.clone().addScaledVector(fly.dir, -back); want.y = Math.max(p.y, hy(elevXZ(want.x, want.z))) + up;
       const k = fly.first ? 1 : 1 - Math.exp(-dt * 2.5); fly.first = false;
       fly.cam.lerp(want, k); fly.look.lerp(p.clone().addScaledVector(fly.dir, look), k);
@@ -752,7 +777,7 @@ export async function start(host, opts) {
     for (const q of opts.trace) { const v = new Vector3(toX(q[1]), 0, toZ(q[0])); if (!rp.length || v.distanceTo(rp[rp.length - 1]) > 0.004) rp.push(v); }
     roadCurve = new CatmullRomCurve3(rp, mainR.loop && rp[0].distanceTo(rp[rp.length - 1]) < 0.4, "centripetal");
   }
-  proche = makeProche({ scene, light, hiU, kx, toX, toZ, hy, elevXZ, surAt, kick: () => kick(), route: road, colors: C, windFrom: () => wx.from,
+  proche = makeProche({ scene, light, hiU, kx, toX, toZ, hy, elevXZ: elevMesh, surAt, kick: () => kick(), route: road, colors: C, windFrom: () => wx.from,
     toLon: x => (x + cx) / kx + M.lonc, toLat: z => M.latc - (z + cz) / KM_LAT, time: () => wx.time || Date.now() });
   function fitShadow(p) {
     if (light) return;
@@ -766,7 +791,7 @@ export async function start(host, opts) {
     near = v; proche.setOn(v);
     trees.visible = houses.visible = !v; arrows.visible = !v;
     thinMesh.visible = !v;                       // en vue rapprochée, le tracé est peint sur la photo, au sol
-    rider.scale.setScalar(v ? 0.03 : 0.35);
+    rider.scale.setScalar(0.35); rider.visible = !v;          // en vue rapprochée, un vrai cycliste (proche.js) remplace la boule
     camera.near = v ? 0.004 : 0.1; camera.far = v ? 60 : 500; camera.updateProjectionMatrix();
     fogBase = v ? 1 : 9; applyFog();
     fly.first = true;
