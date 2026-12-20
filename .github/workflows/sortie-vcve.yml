@@ -6,6 +6,8 @@ name: Sortie VCVE de la semaine
 on:
   schedule:
     - cron: "15 4 * * *"
+    # et le dimanche en début d'après-midi, une fois la sortie du matin terminée
+    - cron: "30 12 * * 0"
   workflow_dispatch:
 
 permissions:

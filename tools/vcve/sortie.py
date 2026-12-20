@@ -77,7 +77,9 @@ def main():
     else:
         text = open(src, encoding="utf-8").read()
     lib = json.load(open("data/parcours-vcve.json", encoding="utf-8"))["parcours"]
-    # la sortie reste affichée jusqu'à 4 h après le départ
+    # la sortie reste affichée jusqu'à 4 h après le départ ; la suivante est jointe pour que la page
+    # passe d'elle-même à la sortie de la semaine d'après sans attendre la prochaine exécution
+    found = []
     for ev in parse_ics(text):
         if ev["start"] + dt.timedelta(hours=4) < now: continue
         season = season_of(ev["start"]); groups = {}
@@ -90,10 +92,14 @@ def main():
         if not groups:
             print("Pas de parcours trouvé pour", ev["summary"], "; sortie suivante.", file=sys.stderr)
             continue
-        out = {"titre": ev["summary"], "depart": ev["start"].isoformat(), "url": ev.get("url"), "saison": season, "groupes": groups}
-        json.dump(out, open("js/sortie-vcve.json", "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
+        found.append({"titre": ev["summary"], "depart": ev["start"].isoformat(), "url": ev.get("url"), "saison": season, "groupes": groups})
         print(ev["start"].strftime("%d/%m %H:%M"), ev["summary"], "→", {g: v["parcours"] for g, v in groups.items()})
+        if len(found) == 2: break
+    if not found:
+        print("Aucune sortie à venir avec un parcours connu.", file=sys.stderr)
         return
-    print("Aucune sortie à venir avec un parcours connu.", file=sys.stderr)
+    out = found[0]
+    if len(found) > 1: out["suivante"] = found[1]
+    json.dump(out, open("js/sortie-vcve.json", "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
 
 main()

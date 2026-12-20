@@ -22,6 +22,17 @@ const VILLES = [["Serris", 2.788, 48.8535], ["Coulommiers", 3.0833, 48.8156], ["
   ["Ozoir-la-Ferrière", 2.672, 48.763], ["Faremoutiers", 2.997, 48.799], ["May-en-Multien", 3.030, 49.067], ["Acy-en-Multien", 2.958, 49.104],
   ["Chaumes-en-Brie", 2.842, 48.667], ["Jouarre", 3.130, 48.927], ["Esbly", 2.812, 48.905], ["Mormant", 2.890, 48.609], ["Blandy", 2.781, 48.567]];
 
+// position du soleil (azimut depuis le nord, élévation, en radians), formule simplifiée de la NOAA
+function sunPos(date, lat, lon) {
+  const d = date.getTime() / 864e5 - 10957.5, g = rad((357.529 + 0.98560028 * d) % 360), q = (280.459 + 0.98564736 * d) % 360;
+  const L = rad(q + 1.915 * Math.sin(g) + 0.020 * Math.sin(2 * g)), e = rad(23.439 - 0.00000036 * d);
+  const ra = Math.atan2(Math.cos(e) * Math.sin(L), Math.cos(L)), dec = Math.asin(Math.sin(e) * Math.sin(L));
+  const gmst = (18.697374558 + 24.06570982441908 * d) % 24, H = rad(gmst * 15 + lon) - ra, la = rad(lat);
+  const el = Math.asin(Math.sin(la) * Math.sin(dec) + Math.cos(la) * Math.cos(dec) * Math.cos(H));
+  const az = Math.atan2(-Math.sin(H), Math.tan(dec) * Math.cos(la) - Math.sin(la) * Math.cos(H));
+  return { az: (az + 2 * Math.PI) % (2 * Math.PI), el };
+}
+
 // texture douce d'un flocon de nuage, dessinée une fois
 function puffTexture() {
   const s = 128, cv = document.createElement("canvas"); cv.width = cv.height = s;
@@ -79,8 +90,25 @@ export async function start(host, opts) {
     if (map) map.anisotropy = 4;
     const m = new MeshBasicMaterial(map ? { map } : { color: old.emissive && old.emissive.getHex() ? old.emissive : new Color(0x2a1f17) });
     m.userData.base = m.color.clone();
+    m.onBeforeCompile = shadowShader;
     o.material = m; groundMats.push(m);
   });
+
+  // ombres des nuages : chaque nuage visible projette une tache douce sur le sol, décalée à l'opposé du soleil
+  const MAXC = 18;
+  const shadowU = { uClouds: { value: Array.from({ length: MAXC }, () => new Vector3(0, -99, 0)) }, uShadow: { value: 0 }, uSun: { value: new Vector3(0.3, 0, 0.5) } };
+  function shadowShader(sh) {
+    Object.assign(sh.uniforms, shadowU);
+    sh.vertexShader = "varying vec3 vWp;\n" + sh.vertexShader.replace("#include <project_vertex>", "#include <project_vertex>\nvWp = (modelMatrix * vec4(transformed, 1.)).xyz;");
+    sh.fragmentShader = `varying vec3 vWp; uniform vec3 uClouds[${MAXC}]; uniform float uShadow; uniform vec3 uSun;\n` + sh.fragmentShader.replace("#include <map_fragment>", `#include <map_fragment>
+      float occ = 0.;
+      for (int i = 0; i < ${MAXC}; i++) {
+        vec3 c = uClouds[i]; if (c.y < -50.) continue;
+        vec2 d = vWp.xz - (c.xz + uSun.xz * (c.y - vWp.y));
+        occ = max(occ, exp(-dot(d * vec2(.55, .85), d * vec2(.55, .85))));
+      }
+      diffuseColor.rgb *= 1. - uShadow * occ;`);
+  }
 
   // --- moteur ---
   const renderer = new WebGLRenderer({ antialias: !light, powerPreference: light ? "low-power" : "high-performance" });
@@ -95,13 +123,16 @@ export async function start(host, opts) {
   const camera = new PerspectiveCamera(40, 1, 0.1, 500);
 
   // ciel en dégradé, la brume reprend la couleur de l'horizon
-  const skyU = { top: { value: new Color() }, horizon: { value: new Color() }, bottom: { value: new Color() } };
+  const skyU = { top: { value: new Color() }, horizon: { value: new Color() }, bottom: { value: new Color() }, sunDir: { value: new Vector3(0, 0.2, 1).normalize() }, sunK: { value: 1 } };
   const sky = new Mesh(new SphereGeometry(190, 32, 16), new ShaderMaterial({
     side: BackSide, depthWrite: false, fog: false, uniforms: skyU,
     vertexShader: "varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }",
-    fragmentShader: `uniform vec3 top, horizon, bottom; varying vec3 vP;
-      void main(){ float h = vP.y; vec3 c = h > 0. ? mix(horizon, top, pow(h, .55)) : mix(horizon, bottom, pow(-h, .4));
-      gl_FragColor = vec4(c, 1.); }`
+    fragmentShader: `uniform vec3 top, horizon, bottom, sunDir; uniform float sunK; varying vec3 vP;
+      void main(){ float h = vP.y; vec3 c = h > 0. ? mix(horizon, top, pow(max(h, 0.), .55)) : mix(horizon, bottom, pow(-h, .4));
+        float s = max(dot(normalize(vP), sunDir), 0.);
+        vec3 warm = vec3(1., .82, .58) * (1. - smoothstep(.0, .35, sunDir.y)) + vec3(1., .96, .88) * smoothstep(.0, .35, sunDir.y);
+        c += warm * sunK * (pow(s, 900.) * 1.6 + pow(s, 40.) * .35 + pow(s, 6.) * .12 * (1. - max(h, 0.)));
+        gl_FragColor = vec4(c, 1.); }`
   }));
   scene.add(sky);
   scene.fog = new Fog(0xffffff, 40, 110);
@@ -167,16 +198,33 @@ export async function start(host, opts) {
   }).filter(v => v.d < 2.5 && v.d0 > 4).sort((a, b) => a.d - b.d).slice(0, light ? 3 : 5);
   near.forEach(v => label(v.n, v.lo, v.la));
 
-  // --- flèches de vent, fines et translucides ---
+  // --- flèches de vent : couleur et longueur selon la force du vent qu'elles portent (vent moyen + rafales) ---
   const sh = new Shape();
-  sh.moveTo(-0.04, -0.5); sh.lineTo(0.04, -0.5); sh.lineTo(0.04, 0.18); sh.lineTo(0.14, 0.18);
-  sh.lineTo(0, 0.5); sh.lineTo(-0.14, 0.18); sh.lineTo(-0.04, 0.18); sh.closePath();
-  const arrowGeo = new ShapeGeometry(sh); arrowGeo.rotateX(-Math.PI / 2);
-  const nArrows = light ? 20 : 42;
-  const arrows = new InstancedMesh(arrowGeo, new MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.88, side: DoubleSide, depthWrite: false, fog: false }), nArrows);
+  sh.moveTo(-0.02, -0.5); sh.lineTo(0.02, -0.5); sh.lineTo(0.07, 0.14); sh.lineTo(0.2, 0.1);
+  sh.lineTo(0, 0.5); sh.lineTo(-0.2, 0.1); sh.lineTo(-0.07, 0.14); sh.closePath();
+  const arrowGeo = new ShapeGeometry(sh, 6); arrowGeo.rotateX(-Math.PI / 2);
+  const nArrows = light ? 34 : 80;
+  const arrowMat = new MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, side: DoubleSide, depthWrite: false, fog: false, toneMapped: false });
+  // la queue de la flèche s'efface comme une traînée
+  arrowMat.onBeforeCompile = s => {
+    s.vertexShader = "varying float vLz;\n" + s.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvLz = position.z;");
+    s.fragmentShader = "varying float vLz;\n" + s.fragmentShader.replace("#include <color_fragment>", "#include <color_fragment>\ndiffuseColor.a *= smoothstep(.5, -.1, vLz);");
+  };
+  const arrows = new InstancedMesh(arrowGeo, arrowMat, nArrows);
   arrows.renderOrder = 5; scene.add(arrows);
+  const aCol = new Color();
+  for (let i = 0; i < nArrows; i++) arrows.setColorAt(i, aCol.set(0xffffff));
   const aPos = []; for (let i = 0; i < nArrows; i++) aPos.push([(Math.random() - 0.5) * W, (Math.random() - 0.5) * D, Math.random()]);
   const dummy = new Object3D();
+
+  // échelle de couleur du vent (km/h), la même que la légende de la page
+  const WSCALE = [[0, 0xbfe6ff], [10, 0x5fd3ff], [20, 0x7cf08a], [30, 0xffe14a], [40, 0xff9a2e], [50, 0xff4d6d], [65, 0xc77dff]].map(([k, c]) => [k, new Color(c)]);
+  function windColor(kmh, out) {
+    for (let i = 1; i < WSCALE.length; i++) if (kmh <= WSCALE[i][0] || i === WSCALE.length - 1) {
+      const [k0, c0] = WSCALE[i - 1], [k1, c1] = WSCALE[i];
+      return out.copy(c0).lerp(c1, MathUtils.clamp((kmh - k0) / (k1 - k0), 0, 1));
+    }
+  }
 
   // --- nuages : grappes de flocons doux ---
   const puff = puffTexture();
@@ -228,6 +276,15 @@ export async function start(host, opts) {
     rain.visible = wx.rain > 0;
     rain.material.opacity = MathUtils.clamp(0.25 + wx.rain * 0.25, 0.25, 0.75);
     rider.material.color.set(night ? 0xffe9a8 : 0xffffff);
+    // soleil à l'heure de la prévision : halo dans le ciel, sens des ombres de nuages
+    const sun = sunPos(wx.time ? new Date(wx.time) : new Date(), M.latc, M.lonc);
+    const sd = new Vector3(Math.sin(sun.az) * Math.cos(sun.el), Math.sin(sun.el), -Math.cos(sun.az) * Math.cos(sun.el));
+    skyU.sunDir.value.copy(sd);
+    skyU.sunK.value = night ? 0 : MathUtils.clamp(1 - (wx.cloud - 30) / 60, 0.05, 1) * (wx.rain > 0 ? 0.3 : 1) * MathUtils.clamp(sun.el / rad(3) + 0.3, 0, 1);
+    // décalage horizontal de l'ombre par unité de hauteur (hauteurs exagérées ×EXAG, soleil bas limité à 10°)
+    const k = 1 / Math.tan(Math.max(sun.el, rad(10))) / EXAG;
+    shadowU.uSun.value.set(-Math.sin(sun.az) * k, 0, Math.cos(sun.az) * k);
+    shadowU.uShadow.value = night ? 0 : MathUtils.clamp(0.42 - Math.max(0, wx.cloud - 75) / 60, 0.1, 0.42) * (wx.cloud > 5 ? 1 : 0);
   }
   setWeather({});
 
@@ -281,10 +338,15 @@ export async function start(host, opts) {
     rider.position.copy(p); rider.position.y += 0.1;
     halo.scale.setScalar(1 + 0.25 * Math.sin(t * 4));
 
-    const v = (0.5 + wx.speed / 9) * anim, sc = 1.2 + Math.min(wx.speed, 50) / 26;
-    const ang = Math.atan2(-wind.x, -wind.z);
+    const ang = Math.atan2(-wind.x, -wind.z), gx2 = -wind.z, gz2 = wind.x;
     for (let i = 0; i < nArrows; i++) {
       const a = aPos[i];
+      // rafales : des bouffées qui avancent avec le vent ; chaque flèche porte le vent local, entre le vent moyen et la rafale
+      const along = a[0] * wind.x + a[1] * wind.z, across = a[0] * gx2 + a[1] * gz2;
+      const g = MathUtils.clamp(0.5 + 0.5 * Math.sin(along * 0.42 - t * (0.6 + wx.speed / 30)) * Math.cos(across * 0.33 + t * 0.15) + 0.15 * Math.sin(i * 7.3), 0, 1);
+      const kmh = wx.speed + (Math.max(wx.gust, wx.speed) - wx.speed) * g * g;
+      const v = (0.5 + kmh / 9) * anim, sc = 1.5 + Math.min(kmh, 70) / 16;
+      arrows.setColorAt(i, windColor(kmh, aCol));
       a[0] += wind.x * v; a[1] += wind.z * v; a[2] += anim * 0.25;
       if (a[0] > W / 2) a[0] -= W; if (a[0] < -W / 2) a[0] += W;
       if (a[1] > D / 2) a[1] -= D; if (a[1] < -D / 2) a[1] += D;
@@ -293,10 +355,10 @@ export async function start(host, opts) {
       const s = sc * fade * Math.max(0, edge) + 1e-4;
       dummy.position.set(a[0], hy(elevXZ(a[0], a[1])) + 0.8 + 0.08 * Math.sin(i + t), a[1]);
       dummy.rotation.set(0, ang, 0);
-      dummy.scale.set(s, s, s * (0.8 + Math.min(wx.gust, 80) / 60));
+      dummy.scale.set(s, s, s * (0.85 + Math.min(kmh, 80) / 45));
       dummy.updateMatrix(); arrows.setMatrixAt(i, dummy.matrix);
     }
-    arrows.instanceMatrix.needsUpdate = true;
+    arrows.instanceMatrix.needsUpdate = true; arrows.instanceColor.needsUpdate = true;
 
     const cv2 = (0.15 + wx.speed / 40) * anim;
     for (let i = 0; i < activeClouds; i++) {
@@ -304,6 +366,10 @@ export async function start(host, opts) {
       c.position.x += wind.x * cv2; c.position.z += wind.z * cv2;
       if (c.position.x > W / 2 + 3) c.position.x -= W + 6; if (c.position.x < -W / 2 - 3) c.position.x += W + 6;
       if (c.position.z > D / 2 + 3) c.position.z -= D + 6; if (c.position.z < -D / 2 - 3) c.position.z += D + 6;
+    }
+    for (let i = 0; i < MAXC; i++) {
+      const u3 = shadowU.uClouds.value[i];
+      if (i < activeClouds) u3.copy(clouds[i].position); else u3.y = -99;
     }
 
     if (rain.visible) {
