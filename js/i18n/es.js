@@ -559,6 +559,7 @@ I18N.add({
 "Ma position":"Mi ubicación",
 "ma sortie":"mi salida",
 "Maint.":"Ahora",
+"Maisons, immeubles et forêts en volume, photo aérienne en haute définition":"Casas, edificios y bosques en 3D, foto aérea en alta definición",
 "mar.":"mar.",
 "Match nul :":"Empate:",
 "Meilleur créneau":"Mejor franja",
@@ -1192,6 +1193,8 @@ I18N.add({
 "Votre rythme":"Tu ritmo",
 "Votre sortie":"Tu salida",
 "Votre tracé, kilomètre par kilomètre":"Tu trazado, kilómetro a kilómetro",
+"Vue d'ensemble":"Vista general",
+"Vue rapprochée":"Vista cercana",
 "Zoom in":"Acercar",
 "Zoom out":"Alejar"
 },
