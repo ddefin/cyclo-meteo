@@ -8,7 +8,7 @@ import {
   IcosahedronGeometry, ConeGeometry, CylinderGeometry, PlaneGeometry, CanvasTexture, SRGBColorSpace, DoubleSide,
   Color, Object3D, ShapeUtils, Vector2, Vector3, MathUtils, Group, SphereGeometry, TorusGeometry, Quaternion
 } from "three/webgpu";
-import { attribute, uniform, vertexColor, vec2, vec3, vec4, float, floor, fract, step, sin, dot, mix } from "three/tsl";
+import { attribute, uniform, vertexColor, vec2, vec3, vec4, float, floor, fract, step, sin, dot, mix, smoothstep, clamp, fwidth, max, select, positionView, length } from "three/tsl";
 import { mergeGeometries, mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 const GEO = "https://data.geopf.fr";
@@ -81,6 +81,38 @@ function branchTexture() {
   br(s / 2, s, 0, s * 0.26, 11, 7);
   const t = new CanvasTexture(cv); t.colorSpace = SRGBColorSpace; t.anisotropy = 4; return t;
 }
+
+function leafTexture() {
+  // une touffe de feuilles : petites ellipses claires (teintées par arbre), plus denses au centre, fond transparent
+  const s = 128, cv = document.createElement("canvas"); cv.width = cv.height = s;
+  const g = cv.getContext("2d");
+  let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let k = 0; k < 230; k++) {
+    const a = rnd() * 6.283, r = Math.sqrt(rnd()) * s * 0.46, x = s / 2 + Math.cos(a) * r, y = s / 2 + Math.sin(a) * r;
+    const l = 150 + rnd() * 105 - r / s * 90;
+    g.fillStyle = `rgb(${l * 0.92 | 0},${l | 0},${l * 0.8 | 0})`;
+    g.beginPath(); g.ellipse(x, y, 2.2 + rnd() * 2.6, 1.1 + rnd() * 1.2, rnd() * 3.14, 0, 6.283); g.fill();
+  }
+  const t = new CanvasTexture(cv); t.colorSpace = SRGBColorSpace; t.anisotropy = 4; return t;
+}
+
+// couronne en touffes : des cartes de feuilles orientées au hasard dans une sphère, normales tournées vers
+// l'extérieur pour un éclairage doux, comme un vrai feuillage vu de près
+function cardsGeometry() {
+  const quads = [];
+  let seed = 5; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let k = 0; k < 11; k++) {
+    const q = new PlaneGeometry(1.05, 1.05);
+    q.rotateX((rnd() - 0.5) * 2.4); q.rotateY(rnd() * 6.283); q.rotateZ((rnd() - 0.5) * 1.2);
+    const u = rnd() * 6.283, v = Math.acos(2 * rnd() - 1), rr = 0.25 + rnd() * 0.4;
+    q.translate(Math.sin(v) * Math.cos(u) * rr, Math.cos(v) * rr * 0.8, Math.sin(v) * Math.sin(u) * rr);
+    quads.push(q);
+  }
+  const g = mergeGeometries(quads), p = g.attributes.position, n = g.attributes.normal;
+  for (let i = 0; i < p.count; i++) { _v.set(p.getX(i), p.getY(i) + 0.15, p.getZ(i)).normalize(); n.setXYZ(i, _v.x, _v.y, _v.z); }
+  return g;
+}
+const _v = new Vector3();
 
 export function makeProche(E) {
   const { scene, light } = E;
@@ -277,7 +309,18 @@ export function makeProche(E) {
     const wuv = attribute("wuv", "vec2"), win = attribute("win", "float");
     const g = vec2(wuv.x.div(3.2), wuv.y.div(2.9)), f = fract(g), id = floor(g);
     const isWin = step(0.3, f.x).mul(step(f.x, 0.7)).mul(step(0.3, f.y)).mul(step(f.y, 0.8)).mul(step(wuv.y.add(0.7), win)).mul(step(0.2, wuv.y)).mul(step(0.5, win));
-    houseMat.colorNode = vec4(mix(vertexColor().rgb, vec3(0.07, 0.09, 0.12), isWin), 1);
+    // toits : rangées de tuiles décalées (ombre sous chaque rangée, teinte un peu différente d'une tuile à l'autre) ;
+    // toit plat : gravier et plaques ; le motif s'efface au loin pour ne pas scintiller
+    const roof = step(win, -0.5), flatR = step(win, -1.5);
+    const row = wuv.y.div(0.19), tile = vec2(wuv.x.div(0.27).add(floor(row).mul(0.5)), row);
+    const tf = fract(tile), tid = floor(tile);
+    const rnd = fract(sin(dot(tid, vec2(12.9898, 78.233))).mul(43758.5453));
+    const tileK = mix(0.72, 1, smoothstep(0, 0.3, tf.y)).mul(mix(0.94, 1.06, rnd)).mul(mix(0.88, 1, smoothstep(0, 0.06, tf.x)));
+    const pid = floor(wuv.xy.div(vec2(2.5, 2.5))), prnd = fract(sin(dot(pid, vec2(39.3, 11.1))).mul(24634.6));
+    const flatK = mix(0.9, 1.08, prnd).mul(mix(0.96, 1, step(0.04, fract(wuv.x.div(2.5)))));
+    const fade = clamp(float(1).sub(max(fwidth(wuv.x), fwidth(wuv.y)).mul(3)), 0, 1);
+    const roofK = mix(1, select(flatR.greaterThan(0.5), flatK, tileK), fade);
+    houseMat.colorNode = vec4(mix(vertexColor().rgb, vec3(0.07, 0.09, 0.12), isWin).mul(mix(1, roofK, roof)), 1);
     const lit = isWin.mul(step(0.55, fract(sin(dot(id, vec2(12.9898, 78.233))).mul(43758.5453))));
     houseMat.emissiveNode = vec3(1, 0.72, 0.38).mul(lit.mul(night).mul(1.6));
   }
@@ -308,6 +351,10 @@ export function makeProche(E) {
     const pos = [], col = [], wuv = [], win = [];
     const push = (x, y, z, cc, u, v, w) => { pos.push(x, y, z); col.push(cc.r, cc.g, cc.b); wuv.push(u, v); win.push(w); };
     const tri = (a, b, d, cc) => { push(...a, cc, 0, 0, 0); push(...b, cc, 0, 0, 0); push(...d, cc, 0, 0, 0); };
+    // pan de toit : u le long de la gouttière, v la montée (m) ; win -1 = tuiles ou ardoises, -2 = toit plat
+    const triR = (a, b, d, cc, ex, ez, y0, w) => {
+      for (const q of [a, b, d]) push(...q, cc, (q[0] * ex + q[2] * ez) * 1000, (q[1] - y0) / VS, w);
+    };
     const wc = new Color(), rc = new Color();
     for (const f of c.feats) {
       const g = f.geometry; if (!g) continue;
@@ -364,11 +411,12 @@ export function makeProche(E) {
           for (let k = 0; k < ring.length; k++) {
             const [x0, z0] = ring[k], [x1, z1] = ring[(k + 1) % ring.length];
             const A = [x0, yE, z0], B = [x1, yE, z1], RA = ridge(x0, z0), RB = ridge(x1, z1);
-            tri(A, B, RB, rc); tri(A, RB, RA, rc);
+            const L = Math.hypot(x1 - x0, z1 - z0) || 1, ex = (x1 - x0) / L, ez = (z1 - z0) / L;
+            triR(A, B, RB, rc, ex, ez, yE, -1); triR(A, RB, RA, rc, ex, ez, yE, -1);
           }
         } else {
           const v2 = ring.map(([x, z]) => new Vector2(x, z));
-          for (const [a, b, d] of ShapeUtils.triangulateShape(v2, [])) tri([ring[a][0], yE, ring[a][1]], [ring[b][0], yE, ring[b][1]], [ring[d][0], yE, ring[d][1]], rc);
+          for (const [a, b, d] of ShapeUtils.triangulateShape(v2, [])) triR([ring[a][0], yE, ring[a][1]], [ring[b][0], yE, ring[b][1]], [ring[d][0], yE, ring[d][1]], rc, 1, 0, yE, -2);
         }
       }
     }
@@ -395,13 +443,17 @@ export function makeProche(E) {
   const bareGeo = mergeGeometries([pl1, pl2]);
   const bTex = branchTexture();
   const mk = (geo, mat, n, shadow) => { const m = new InstancedMesh(geo, mat, n); m.count = 0; m.frustumCulled = false; m.visible = false; m.castShadow = shadow && CS; m.receiveShadow = CS; scene.add(m); return m; };
-  const trunks = mk(trunkGeo, new MeshStandardMaterial({ color: 0x4d4136, roughness: 1 }), MAXT, true);
-  const leaves = mk(leafGeo, new MeshStandardMaterial({ roughness: 0.95, flatShading: false }), MAXT, true);
-  const cones = mk(coneGeo, new MeshStandardMaterial({ roughness: 0.95, flatShading: true }), MAXT, true);
-  const bareMat = new MeshStandardMaterial({ map: bTex, alphaTest: 0.35, side: DoubleSide, roughness: 1 });
+  // arbres : effacés tout près de la caméra (sinon une couronne traversée remplit l'écran)
+  const treeMat = o => { const m = new MeshStandardNodeMaterial({ alphaTest: 0.45, ...o }); m.opacityNode = smoothstep(0.018, 0.04, length(positionView)); return m; };
+  const trunks = mk(trunkGeo, treeMat({ color: 0x4d4136, roughness: 1 }), MAXT, true);
+  leafGeo.scale(0.8, 0.8, 0.8);                          // cœur plein, un peu plus petit, sous les touffes
+  const leaves = mk(leafGeo, treeMat({ roughness: 0.95 }), MAXT, true);
+  const cards = mk(cardsGeometry(), treeMat({ map: leafTexture(), side: DoubleSide, roughness: 0.85 }), MAXT, true);
+  const cones = mk(coneGeo, treeMat({ roughness: 0.95, flatShading: true }), MAXT, true);
+  const bareMat = treeMat({ map: bTex, alphaTest: 0.35, side: DoubleSide, roughness: 1 });
   const bare = mk(bareGeo, bareMat, MAXT, true);
-  for (const m of [leaves, cones, bare]) m.setColorAt(0, _c.set(0x557744));
-  const all = [trunks, leaves, cones, bare];
+  for (const m of [leaves, cards, cones, bare]) m.setColorAt(0, _c.set(0x557744));
+  const all = [trunks, leaves, cards, cones, bare];
   const _o = new Object3D(), tc = new Color(), green = new Color(0x4f6b35), dark = new Color(0x2c4430), barec = new Color(0x67625c);
 
   function sampleCell(lon, lat) {
@@ -441,7 +493,8 @@ export function makeProche(E) {
         _o.position.set(x, y + Hs - crownH * 0.95, z); _o.scale.set(wR, crownH, wR); _o.updateMatrix(); leaves.setMatrixAt(nL, _o.matrix);
         tc.setRGB(r, g, b, SRGBColorSpace).lerp(green, 0.45).offsetHSL((hA - 0.5) * 0.04, 0, (hB - 0.5) * 0.08);
         if (autumn) tc.lerp(_w.set(hA < 0.5 ? 0xb0742c : 0xc29a3a), 0.45);
-        leaves.setColorAt(nL++, tc);
+        cards.setMatrixAt(nL, _o.matrix); cards.setColorAt(nL, tc);
+        leaves.setColorAt(nL++, tc.multiplyScalar(0.62));        // l'intérieur de la couronne est à l'ombre
       }
     };
     const vegClass = (c, k) => c.veg && c.veg[k + 3] > 120 ? Math.round(c.veg[k] / 30) : 0;
@@ -492,7 +545,7 @@ export function makeProche(E) {
       const H = cls === 5 ? 5 + hA * 4 : cls === 7 ? 2 + hA * 2 : cls === 6 ? 4 + hA * 2 : cls === 4 ? 22 + hA * 8 : MathUtils.clamp(sur > 4 ? sur : 14, 8, 30) * (0.8 + hA * 0.4);
       plant(x, z, c, k, cls, H, 0, hA, hB);
     }
-    trunks.count = nT; leaves.count = nL; cones.count = nC; bare.count = nB;
+    trunks.count = nT; leaves.count = cards.count = nL; cones.count = nC; bare.count = nB;
     for (const m of all) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
     E.kick();
   }
