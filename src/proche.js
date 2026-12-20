@@ -16,6 +16,52 @@ const CLO = 0.02, CLA = 0.0135;                    // taille d'une case (degrés
 const VEG = { "Forêt fermée de feuillus": 1, "Bois": 1, "Forêt ouverte": 1, "Forêt fermée de conifères": 2, "Forêt fermée mixte": 3,
   "Peupleraie": 4, "Haie": 5, "Verger": 6, "Lande ligneuse": 7 };
 const MS = 128;                                    // résolution des masques de végétation et de l'échantillon photo (px par case)
+const LIDAR = "IGNF_LIDAR-HD_MNH_ELEVATION.ELEVATIONGRIDCOVERAGE.WGS84G";   // hauteur du sursol LiDAR HD (là où l'IGN l'a publiée)
+
+// hauteur des arbres et bâtiments (m) sur une case : LiDAR HD, complété par le modèle de surface moins le terrain
+async function canopy(c, n) {
+  const box = `${c.la0},${c.lo0},${c.la1},${c.lo1}`;
+  const bil = layer => fetch(`${GEO}/wms-r?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=${layer}&STYLES=&CRS=EPSG:4326&BBOX=${box}&WIDTH=${n}&HEIGHT=${n}&FORMAT=image/x-bil;bits=32`)
+    .then(r => { if (!r.ok) throw r.status; return r.arrayBuffer(); }).then(b => { if (b.byteLength !== n * n * 4) throw "taille"; return new Float32Array(b); });
+  const h = await bil(LIDAR).catch(() => null);
+  let miss = 0;
+  if (h) for (let i = 0; i < h.length; i++) if (!(h[i] > -50)) miss++;
+  if (h && miss === 0) return { h, lidar: 1 };
+  const [mns, mnt] = await Promise.all([bil("ELEVATION.ELEVATIONGRIDCOVERAGE.HIGHRES.MNS"), bil("ELEVATION.ELEVATIONGRIDCOVERAGE.HIGHRES")]);
+  const out = h || new Float32Array(n * n);
+  for (let i = 0; i < out.length; i++) if (!h || !(h[i] > -50)) out[i] = mns[i] > -100 && mnt[i] > -100 ? mns[i] - mnt[i] : 0;
+  return { h: out, lidar: h ? 1 - miss / h.length : 0 };
+}
+
+// arbres d'une case : sommets locaux de la hauteur du sursol, hors bâtiments et eau ; hauteur et rayon de couronne mesurés
+function findTrees(c, H, n, mask) {
+  const out = [], px = CLO * 111.2 * Math.cos(c.la0 * Math.PI / 180) * 1000 / n;     // taille d'un pixel (m)
+  const at = (i, j) => H[j * n + i];
+  for (let j = 2; j < n - 2; j++) for (let i = 2; i < n - 2; i++) {
+    const h = at(i, j);
+    if (!(h > 2.5 && h < 48) || mask[j * n + i]) continue;
+    // fenêtre de recherche à la taille d'une couronne de cet arbre
+    const w = Math.max(1, Math.min(4, Math.round((h > 12 ? 3.6 : h > 6 ? 2.6 : 1.6) / px)));
+    let top = true, flat = 0, nb = 0;
+    for (let dj = -w; dj <= w && top; dj++) for (let di = -w; di <= w; di++) {
+      if (!di && !dj) continue;
+      const ii = i + di, jj = j + dj; if (ii < 0 || jj < 0 || ii >= n || jj >= n) continue;
+      const v = at(ii, jj);
+      if (v > h || (v === h && (dj < 0 || (dj === 0 && di < 0)))) { top = false; break; }
+      nb++; if (h - v < 0.25) flat++;
+    }
+    if (!top || flat > nb * 0.6) continue;                // un toit plat n'est pas un arbre
+    // rayon : là où la hauteur tombe sous 60 % du sommet, dans quatre directions
+    let rs = 0;
+    for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      let k = 1; while (k < 8 && i + di * k >= 0 && i + di * k < n && j + dj * k >= 0 && j + dj * k < n && at(i + di * k, j + dj * k) > h * 0.6) k++;
+      rs += k;
+    }
+    const cr = Math.min(Math.max(rs / 4 * px, 1.2), 0.45 * h + 1);
+    out.push(c.lo0 + (i + 0.5) / n * CLO, c.la1 - (j + 0.5) / n * CLA, h, cr);
+  }
+  return new Float32Array(out);
+}
 
 const rad0 = d => d * Math.PI / 180;
 const hash = (a, b) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); };
@@ -46,6 +92,7 @@ export function makeProche(E) {
   const R = light ? (G ? 1.0 : 0.8) : (G ? 1.35 : 1.05);   // rayon des arbres autour du cycliste (km)
   const SP = light ? (G ? 0.0105 : 0.013) : (G ? 0.0075 : 0.009);   // espacement des arbres en forêt (km)
   const MAXT = light ? (G ? 14000 : 7000) : (G ? 40000 : 22000);
+  const CN = light ? 512 : 768;                     // pixels de hauteur du sursol par case (~2,9 m ou ~1,9 m)
   const cells = new Map();
   let on = false, centre = null, popAt = null, busy = 0;
   const queue = [];
@@ -68,32 +115,55 @@ export function makeProche(E) {
     }
     watTex.needsUpdate = true;
     const lo0 = (centre.ci - 1) * CLO, lo1 = (centre.ci + 2) * CLO, la0 = (centre.cj - 1) * CLA, la1 = (centre.cj + 2) * CLA;
-    // le tracé du GPX, peint sur la photo : il colle à la route au lieu de flotter au-dessus
-    if (E.route) {
-      const W = patch.width, Hh = patch.height, X = lon => (lon - lo0) / (lo1 - lo0) * W, Y = lat => (la1 - lat) / (la1 - la0) * Hh;
-      const pxm = W / ((lo1 - lo0) * E.kx * 1000);                     // pixels par mètre
-      pg.lineCap = pg.lineJoin = "round";
-      const rt = E.route, m = 0.004, wf = E.windFrom() || 0, k = Math.cos(rad0((rt[0][0] + rt.at(-1)[0]) / 2));
-      // couleur de chaque tronçon selon le vent (face, travers, dos), sur un cap lissé de quelques points
-      const col = i => {
-        const a = rt[Math.max(0, i - 3)], b = rt[Math.min(rt.length - 1, i + 2)];
-        const brg = Math.atan2((b[1] - a[1]) * k, b[0] - a[0]) * 180 / Math.PI;
-        const h = Math.cos(rad0(wf - brg));
-        return "#" + (h > 0.4 ? E.colors.head : h < -0.4 ? E.colors.tail : E.colors.cross).getHexString(SRGBColorSpace);
-      };
-      const pass = (w, colFn) => {
-        pg.lineWidth = w;
-        for (let i = 1; i < rt.length; i++) {
-          const a = rt[i - 1], b = rt[i];
-          if (Math.max(a[1], b[1]) < lo0 - m || Math.min(a[1], b[1]) > lo1 + m || Math.max(a[0], b[0]) < la0 - m || Math.min(a[0], b[0]) > la1 + m) continue;
-          pg.strokeStyle = colFn(i); pg.beginPath(); pg.moveTo(X(a[1]), Y(a[0])); pg.lineTo(X(b[1]), Y(b[0])); pg.stroke();
-        }
-      };
-      pass(Math.max(3, 6.5 * pxm), () => "rgba(10,12,11,.5)");           // liseré sombre
-      pass(Math.max(1.8, 4 * pxm), col);
-    }
+    paintRoute(pg, lo0, lo1, la0, la1, patch.width, patch.height);
     E.hiU.uHiBox.value.set(E.toX(lo0), E.toZ(la1), E.toX(lo1), E.toZ(la0));
     hiTex.needsUpdate = true; E.kick();
+  }
+
+  // le tracé, peint sur la photo : il colle à la route au lieu de flotter au-dessus
+  function paintRoute(pg, lo0, lo1, la0, la1, W, Hh) {
+    if (!E.route) return;
+    const X = lon => (lon - lo0) / (lo1 - lo0) * W, Y = lat => (la1 - lat) / (la1 - la0) * Hh;
+    const pxm = W / ((lo1 - lo0) * E.kx * 1000);                     // pixels par mètre
+    pg.lineCap = pg.lineJoin = "round";
+    const rt = E.route, m = 0.004, wf = E.windFrom() || 0, k = Math.cos(rad0((rt[0][0] + rt.at(-1)[0]) / 2));
+    // couleur de chaque tronçon selon le vent (face, travers, dos), sur un cap lissé de quelques points
+    const col = i => {
+      const a = rt[Math.max(0, i - 3)], b = rt[Math.min(rt.length - 1, i + 2)];
+      const brg = Math.atan2((b[1] - a[1]) * k, b[0] - a[0]) * 180 / Math.PI;
+      const h = Math.cos(rad0(wf - brg));
+      return "#" + (h > 0.4 ? E.colors.head : h < -0.4 ? E.colors.tail : E.colors.cross).getHexString(SRGBColorSpace);
+    };
+    const pass = (w, colFn) => {
+      pg.lineWidth = w;
+      for (let i = 1; i < rt.length; i++) {
+        const a = rt[i - 1], b = rt[i];
+        if (Math.max(a[1], b[1]) < lo0 - m || Math.min(a[1], b[1]) > lo1 + m || Math.max(a[0], b[0]) < la0 - m || Math.min(a[0], b[0]) > la1 + m) continue;
+        pg.strokeStyle = colFn(i); pg.beginPath(); pg.moveTo(X(a[1]), Y(a[0])); pg.lineTo(X(b[1]), Y(b[0])); pg.stroke();
+      }
+    };
+    pass(Math.max(3, 6.5 * pxm), () => "rgba(10,12,11,.5)");           // liseré sombre
+    pass(Math.max(1.8, 4 * pxm), col);
+  }
+
+  // --- photo très fine (~0,4 m par pixel) sur ~450 m devant le cycliste : le sol proche devient net ---
+  const DN = light ? 768 : 1024, DLO = 0.006, DLA = 0.004;
+  const dcv = E.hiU.detCv, dg = dcv.getContext("2d");
+  let detAt = null, detBusy = false;
+  function detail(lon, lat) {
+    const i = Math.round(lon / (DLO / 3)), j = Math.round(lat / (DLA / 3));
+    if (detBusy || (detAt && detAt.i === i && detAt.j === j)) return;
+    const lo0 = i * DLO / 3 - DLO / 2, la0 = j * DLA / 3 - DLA / 2, lo1 = lo0 + DLO, la1 = la0 + DLA;
+    detBusy = true;
+    fetch(`${GEO}/wms-r?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=ORTHOIMAGERY.ORTHOPHOTOS&STYLES=&CRS=EPSG:4326&BBOX=${la0},${lo0},${la1},${lo1}&WIDTH=${DN}&HEIGHT=${DN}&FORMAT=image/jpeg`)
+      .then(r => { if (!r.ok) throw r.status; return r.blob(); }).then(createImageBitmap).then(img => {
+        detAt = { i, j };
+        if (!on) return;
+        dg.clearRect(0, 0, dcv.width, dcv.height); dg.drawImage(img, 0, 0, dcv.width, dcv.height); img.close && img.close();
+        paintRoute(dg, lo0, lo1, la0, la1, dcv.width, dcv.height);
+        E.hiU.detTex.needsUpdate = true;
+        E.hiU.uDetBox.value.set(E.toX(lo0), E.toZ(la1), E.toX(lo1), E.toZ(la0)); E.hiU.uDetK.value = 1; E.kick();
+      }).catch(() => {}).finally(() => { detBusy = false; });
   }
 
   // --- chargement d'une case : photo, bâtiments, végétation ---
@@ -147,10 +217,28 @@ export function makeProche(E) {
       if (n) { c.wat = cv; c.watPx = g.getImageData(0, 0, WS, WS).data; if (on && centre && Math.abs(c.ci - centre.ci) <= 1 && Math.abs(c.cj - centre.cj) <= 1) drawPatch(); }
     });
     const bat = wfs("batiment", c, "geometrie,hauteur,usage_1,nombre_d_etages,altitude_minimale_toit,altitude_maximale_toit");
-    const [rp, rv, rb] = await Promise.allSettled([photo, veg, bat, wat]);
+    const chm = canopy(c, CN);
+    const [rp, rv, rb, , rc] = await Promise.allSettled([photo, veg, bat, wat, chm]);
     if (rb.status === "fulfilled") c.feats = rb.value;
     c.ok = rp.status === "fulfilled" || rv.status === "fulfilled" || rb.status === "fulfilled";
     if (c.feats && !c.dead) buildHouses(c);
+    if (rc.status === "fulfilled" && !c.dead) {
+      // masque des bâtiments (le sursol les contient aussi) et de l'eau, puis les arbres un par un
+      const cv = document.createElement("canvas"); cv.width = cv.height = CN;
+      const g = cv.getContext("2d", { willReadFrequently: true }); g.fillStyle = "#fff"; g.strokeStyle = "#fff"; g.lineWidth = 2;
+      const P = (p) => [(p[0] - c.lo0) / CLO * CN, (c.la1 - p[1]) / CLA * CN];
+      for (const f of c.feats || []) {
+        if (!f.geometry) continue;
+        g.beginPath();
+        const polys = f.geometry.type === "Polygon" ? [f.geometry.coordinates] : f.geometry.coordinates;
+        for (const poly of polys) for (const ring of poly) ring.forEach((p, k) => { const [x, y] = P(p); k ? g.lineTo(x, y) : g.moveTo(x, y); });
+        g.fill("evenodd"); g.stroke();
+      }
+      if (c.wat) g.drawImage(c.wat, 0, 0, CN, CN);
+      const d = g.getImageData(0, 0, CN, CN).data, mask = new Uint8Array(CN * CN);
+      for (let i = 0; i < mask.length; i++) mask[i] = d[i * 4] > 100 ? 1 : 0;
+      c.trees = findTrees(c, rc.value.h, CN, mask); c.lidar = rc.value.lidar;
+    }
     if (on) { popAt = null; E.kick(); }
   }
   function pump() {
@@ -327,6 +415,58 @@ export function makeProche(E) {
     const month = new Date(E.time()).getMonth(), winter = month >= 10 || month <= 2, autumn = month === 9;
     let nT = 0, nL = 0, nC = 0, nB = 0;
     const r2 = R * R;
+    // un arbre : classe (zone de végétation IGN, 9 = isolé), hauteur H et rayon de couronne cr (m, ou 0 : d'après H)
+    const plant = (x, z, c, k, cls, H, cr, hA, hB) => {
+      if (nT >= MAXT - 1) return;
+      let r = 0.3, g = 0.4, b = 0.25;
+      if (c.px) { r = c.px[k] / 255; g = c.px[k + 1] / 255; b = c.px[k + 2] / 255; }
+      const lum = (r + g + b) / 3;
+      const conifer = cls === 2 || (cls === 3 && hA < 0.45) || (cls === 9 && g > r * 1.25 && lum < 0.18 && hA < 0.3);
+      const y = E.hy(E.elevXZ(x, z)) - 0.0015, Hs = H * VS, Hm = H / 1000, rot = hA * 6.28;
+      if (conifer) {
+        const cw = cr ? Math.min(cr * 2, H * 0.7) / 1000 : Hm * 0.62;
+        _o.position.set(x, y, z); _o.rotation.set(0, rot, 0); _o.scale.set(0.035 / 100, Hs * 0.35, 0.035 / 100); _o.updateMatrix(); trunks.setMatrixAt(nT++, _o.matrix);
+        _o.scale.set(cw, Hs, cw); _o.updateMatrix(); cones.setMatrixAt(nC, _o.matrix);
+        cones.setColorAt(nC++, tc.copy(dark).offsetHSL((hB - 0.5) * 0.03, 0, (hA - 0.5) * 0.08)); return;
+      }
+      const narrow = cls === 4;
+      const wR = cr ? cr / 1000 * (0.9 + hB * 0.2) : Hm * (narrow ? 0.17 : cls === 5 || cls === 7 ? 0.4 : 0.32) * (0.85 + hB * 0.3);
+      // couronne : du sommet jusqu'à mi-hauteur environ, moins pour un arbre bas et large
+      const crownH = Math.min(Hs * (narrow ? 0.48 : 0.42), Math.max(wR * 1000 * VS * 1.1, Hs * 0.3));
+      if (winter) {
+        _o.position.set(x, y, z); _o.rotation.set(0, rot, 0); _o.scale.set(wR * 2.3, Hs, wR * 2.3); _o.updateMatrix(); bare.setMatrixAt(nB, _o.matrix);
+        bare.setColorAt(nB++, tc.copy(barec).offsetHSL(0, 0, (hA - 0.5) * 0.12));
+      } else {
+        _o.position.set(x, y, z); _o.rotation.set(0, rot, 0); _o.scale.set(0.0005, Hs - crownH, 0.0005); _o.updateMatrix(); trunks.setMatrixAt(nT++, _o.matrix);
+        _o.position.set(x, y + Hs - crownH * 0.95, z); _o.scale.set(wR, crownH, wR); _o.updateMatrix(); leaves.setMatrixAt(nL, _o.matrix);
+        tc.setRGB(r, g, b, SRGBColorSpace).lerp(green, 0.45).offsetHSL((hA - 0.5) * 0.04, 0, (hB - 0.5) * 0.08);
+        if (autumn) tc.lerp(_w.set(hA < 0.5 ? 0xb0742c : 0xc29a3a), 0.45);
+        leaves.setColorAt(nL++, tc);
+      }
+    };
+    const vegClass = (c, k) => c.veg && c.veg[k + 3] > 120 ? Math.round(c.veg[k] / 30) : 0;
+
+    // 1) cases dont on a la hauteur du sursol : chaque arbre à sa place, à sa hauteur (les plus proches d'abord)
+    const near = [];
+    for (const c of cells.values()) {
+      if (!c.trees) continue;
+      const T = c.trees;
+      for (let q = 0; q < T.length; q += 4) {
+        const x = E.toX(T[q]), z = E.toZ(T[q + 1]), d2 = (x - x0) ** 2 + (z - z0) ** 2;
+        if (d2 < r2) near.push(d2, x, z, T[q], T[q + 1], T[q + 2], T[q + 3]);
+      }
+    }
+    const nn = near.length / 7, ord = Array.from({ length: nn }, (_, q) => q);
+    if (nn > MAXT * 0.9) ord.sort((a, b) => near[a * 7] - near[b * 7]);
+    for (const q of ord) {
+      if (nT >= MAXT - 1) break;
+      const o = q * 7, x = near[o + 1], z = near[o + 2], lon = near[o + 3], lat = near[o + 4], s = sampleCell(lon, lat); if (!s) continue;
+      const hA = hash(lon * 5e3, lat * 7e3), hB = hash(lat * 3e3 + 0.5, lon * 4e3);
+      const cls = vegClass(s.c, s.k) || 9;
+      plant(x, z, s.c, s.k, cls, near[o + 5], near[o + 6], hA, hB);
+    }
+
+    // 2) ailleurs (hauteur du sursol pas encore chargée) : arbres répartis dans les zones de végétation
     for (let gzI = Math.floor((z0 - R) / SP); gzI <= Math.ceil((z0 + R) / SP); gzI++) for (let gxI = Math.floor((x0 - R) / SP); gxI <= Math.ceil((x0 + R) / SP); gxI++) {
       if (nT >= MAXT - 1) break;
       const hA = hash(gxI, gzI), hB = hash(gzI + 0.5, gxI - 0.3);
@@ -334,9 +474,9 @@ export function makeProche(E) {
       const d2 = (x - x0) ** 2 + (z - z0) ** 2; if (d2 > r2) continue;
       // plus loin, moins dense : un arbre sur deux au-delà des deux tiers du rayon
       if (d2 > r2 * 0.45 && hA > 0.6) continue;
-      const lon = E.toLon(x), lat = E.toLat(z), s = sampleCell(lon, lat); if (!s) continue;
+      const lon = E.toLon(x), lat = E.toLat(z), s = sampleCell(lon, lat); if (!s || s.c.trees) continue;
       const { c, k } = s;
-      let cls = c.veg && c.veg[k + 3] > 120 ? Math.round(c.veg[k] / 30) : 0;
+      let cls = vegClass(c, k);
       if (c.watPx && c.watPx[(Math.min(WS - 1, Math.floor((lon - c.lo0) / CLO * WS)) + Math.min(WS - 1, Math.floor((c.la1 - lat) / CLA * WS)) * WS) * 4] > 128) continue;
       let r = 0.3, g = 0.4, b = 0.25;
       if (c.px) { r = c.px[k] / 255; g = c.px[k + 1] / 255; b = c.px[k + 2] / 255; }
@@ -349,26 +489,8 @@ export function makeProche(E) {
       if (cls === 5 && hB > 0.75) continue;
       if (cls === 7 && hB > 0.5) continue;
       if (cls === 6 && hB > 0.6) continue;
-      let H = cls === 5 ? 5 + hA * 4 : cls === 7 ? 2 + hA * 2 : cls === 6 ? 4 + hA * 2 : cls === 4 ? 22 + hA * 8 : MathUtils.clamp(sur > 4 ? sur : 14, 8, 30) * (0.8 + hA * 0.4);
-      const conifer = cls === 2 || (cls === 3 && hA < 0.45) || (cls === 9 && g > r * 1.25 && lum < 0.18 && hA < 0.3);
-      const y = E.hy(E.elevXZ(x, z)) - 0.0015, Hs = H * VS, Hm = H / 1000, rot = hA * 6.28;
-      if (conifer) {
-        _o.position.set(x, y, z); _o.rotation.set(0, rot, 0); _o.scale.set(0.035 / 100, Hs * 0.35, 0.035 / 100); _o.updateMatrix(); trunks.setMatrixAt(nT++, _o.matrix);
-        _o.scale.set(Hm * 0.62, Hs, Hm * 0.62); _o.updateMatrix(); cones.setMatrixAt(nC, _o.matrix);
-        cones.setColorAt(nC++, tc.copy(dark).offsetHSL((hB - 0.5) * 0.03, 0, (hA - 0.5) * 0.08)); continue;
-      }
-      const narrow = cls === 4;
-      const wR = Hm * (narrow ? 0.17 : cls === 5 || cls === 7 ? 0.4 : 0.32) * (0.85 + hB * 0.3);
-      if (winter) {
-        _o.position.set(x, y, z); _o.rotation.set(0, rot, 0); _o.scale.set(wR * 2.3, Hs, wR * 2.3); _o.updateMatrix(); bare.setMatrixAt(nB, _o.matrix);
-        bare.setColorAt(nB++, tc.copy(barec).offsetHSL(0, 0, (hA - 0.5) * 0.12));
-      } else {
-        _o.position.set(x, y, z); _o.rotation.set(0, rot, 0); _o.scale.set(0.0005, Hs * 0.5, 0.0005); _o.updateMatrix(); trunks.setMatrixAt(nT++, _o.matrix);
-        _o.position.set(x, y + Hs * (narrow ? 0.55 : 0.6), z); _o.scale.set(wR, Hs * (narrow ? 0.48 : 0.42), wR); _o.updateMatrix(); leaves.setMatrixAt(nL, _o.matrix);
-        tc.setRGB(r, g, b, SRGBColorSpace).lerp(green, 0.45).offsetHSL((hA - 0.5) * 0.04, 0, (hB - 0.5) * 0.08);
-        if (autumn) tc.lerp(_w.set(hA < 0.5 ? 0xb0742c : 0xc29a3a), 0.45);
-        leaves.setColorAt(nL++, tc);
-      }
+      const H = cls === 5 ? 5 + hA * 4 : cls === 7 ? 2 + hA * 2 : cls === 6 ? 4 + hA * 2 : cls === 4 ? 22 + hA * 8 : MathUtils.clamp(sur > 4 ? sur : 14, 8, 30) * (0.8 + hA * 0.4);
+      plant(x, z, c, k, cls, H, 0, hA, hB);
     }
     trunks.count = nT; leaves.count = nL; cones.count = nC; bare.count = nB;
     for (const m of all) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
@@ -423,6 +545,7 @@ export function makeProche(E) {
     const ci = Math.floor(E.toLon(p.x) / CLO), cj = Math.floor(E.toLat(p.z) / CLA);
     if (!centre || centre.ci !== ci || centre.cj !== cj) { centre = { ci, cj }; want(lon, lat, 1.8); forget(lon, lat); drawPatch(); }
     if (!popAt || Math.hypot(ax - popAt.x, az - popAt.z) > (light ? 0.22 : 0.3)) populate(ax, az);
+    detail(E.toLon(p.x + dir.x * 0.12), E.toLat(p.z + dir.z * 0.12));
   }
   function setOn(v) {
     on = !!v;
@@ -430,9 +553,9 @@ export function makeProche(E) {
     for (const m of all) m.visible = on;
     bike.visible = on; lastP = null;
     for (const c of cells.values()) if (c.mesh) c.mesh.visible = on;
-    if (!on) { centre = null; popAt = null; queue.length = 0; }
+    if (!on) { centre = null; popAt = null; queue.length = 0; detAt = null; E.hiU.uDetK.value = 0; }
     E.kick();
   }
   function setNight(k) { night.value = k; }
-  return { setOn, update, setNight, isOn: () => on, routeChanged: () => { if (on) drawPatch(); } };
+  return { setOn, update, setNight, isOn: () => on, routeChanged: () => { if (on) { drawPatch(); detAt = null; } } };
 }
