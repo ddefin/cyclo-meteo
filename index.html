@@ -21,7 +21,7 @@
 <meta name="apple-mobile-web-app-title" content="Météo cyclo">
 <meta name="theme-color" content="#0b0d0c">
 <script>try{var t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t}catch(e){}document.documentElement.classList.remove("no-js");if(matchMedia("(display-mode: standalone)").matches||navigator.standalone)document.documentElement.classList.add("app")</script>
-<script src="js/i18n.js?v=827160ad21"></script>
+<script src="js/i18n.js?v=d9337a7e48"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://api.open-meteo.com" crossorigin>
@@ -183,6 +183,12 @@ html:lang(es) .h.inbest.first::before{content:"Franja"}
 .wx div{background:rgba(8,10,9,.72);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:8px 12px;font:500 .66rem/1.2 var(--f-mono);letter-spacing:.1em;text-transform:uppercase;color:#a6b0a6}
 .wx b{display:block;font:800 1.5rem/1.05 var(--f-display);letter-spacing:0;color:#f1f3ee;text-transform:none;margin-top:2px}
 .wx .compass{display:inline-block;width:15px;height:15px;vertical-align:-1px;margin-left:5px;transition:transform .6s;color:var(--fluo)}
+.wscale{position:absolute;right:14px;bottom:14px;width:min(300px,calc(100% - 28px));background:rgba(8,10,9,.72);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:8px 12px;pointer-events:none;font:500 .6rem/1.2 var(--f-mono);letter-spacing:.08em;text-transform:uppercase;color:#a6b0a6}
+.wscale i{display:block;height:6px;border-radius:3px;margin:6px 0 4px;background:linear-gradient(90deg,#bfe6ff 0%,#5fd3ff 15.4%,#7cf08a 30.8%,#ffe14a 46.2%,#ff9a2e 61.5%,#ff4d6d 76.9%,#c77dff 100%)}
+.wscale em{display:flex;justify-content:space-between;font-style:normal;letter-spacing:0;text-transform:none}
+.wscale em b{font-weight:500;color:#d7ddd5}
+.stage.fallback .wscale{display:none}
+@media (max-width:720px){.wscale{left:10px;right:auto;bottom:10px;width:calc(100% - 20px)}}
 .stage-foot{display:flex;justify-content:space-between;gap:8px 16px;flex-wrap:wrap;margin-top:14px;font-size:.8rem;color:var(--muted)}
 .club-cmp{margin:18px 0 0}
 .club-cmp .btn{white-space:normal;text-align:center}
@@ -402,7 +408,7 @@ details p{color:var(--muted);margin-top:10px;max-width:46rem}
   <div class="sh reveal"><span class="borne" aria-hidden="true"><b>3</b></span><div>
     <div class="eyebrow" id="reliefEyebrow">Sortie du VCVE · secteur de Serris</div>
     <h2 id="relief-titre">Le vent prévu sur la sortie du dimanche</h2>
-    <p id="reliefLead">La prochaine sortie du calendrier du Vélo Club Val d'Europe, sur le relief et la photo aérienne de l'IGN. Le tracé, les flèches, les nuages et la pluie suivent la prévision à l'heure du départ : les tronçons rouges sont face au vent.</p>
+    <p id="reliefLead">La prochaine sortie du calendrier du Vélo Club Val d'Europe, sur le relief et la photo aérienne de l'IGN. Le tracé, les flèches, les nuages et la pluie suivent la prévision à l'heure du départ : les tronçons rouges sont face au vent, et la couleur des flèches donne la force du vent, rafales comprises.</p>
   </div></div>
   <div class="groups" id="groups" role="group" aria-label="Groupe" hidden></div>
   <div class="stage" id="stage">
@@ -413,6 +419,7 @@ details p{color:var(--muted);margin-top:10px;max-width:46rem}
       <div>Temp.<b id="wxTemp">…</b></div>
       <div>Ciel<b id="wxSky">…</b></div>
     </div>
+    <div class="wscale"><span>Force du vent sur les flèches</span><i></i><em><b>0</b><b>10</b><b>20</b><b>30</b><b>40</b><b>50</b><b>65 km/h</b></em></div>
   </div>
   <div class="stage-foot">
     <div class="legend"><span><i style="background:var(--tail)"></i>Vent de dos</span><span><i style="background:var(--cross)"></i>Travers</span><span><i style="background:var(--head)"></i>Vent de face</span><span id="wxWhen"></span></div>
@@ -930,7 +937,9 @@ function brg(p,q){const a=rad(p[0]),b=rad(q[0]),dl=rad(q[1]-p[1]);return(Math.at
   let view=null,wx=null,sortie=null,group=null;
 
   const sortieP=fetch("js/sortie-vcve.json",{cache:"no-cache"}).then(r=>r.ok?r.json():null).then(s=>{
-    if(!s||!s.groupes||new Date(s.depart).getTime()+4*3600e3<Date.now())return null;return s;
+    // la sortie reste affichée 4 h après le départ, puis on passe à la suivante (préparée par la tâche quotidienne)
+    const ok=x=>x&&x.groupes&&new Date(x.depart).getTime()+4*3600e3>=Date.now();
+    return s?(ok(s)?s:ok(s.suivante)?s.suivante:null):null;
   }).catch(()=>null);
 
   async function meteo(lat,lon,depart){
@@ -947,7 +956,7 @@ function brg(p,q){const a=rad(p[0]),b=rad(q[0]),dl=rad(q[1]-p[1]);return(Math.at
       const hh=+new Intl.DateTimeFormat("en-GB",{hour:"numeric",hourCycle:"h23",timeZone:"Europe/Paris"}).format(new Date(depart));
       const k=Object.fromEntries(Object.keys(h).map(n=>[n,h[n][hh]]));
       if(k.wind_direction_10m==null)throw 0;
-      return {...k,quand:"Prévision pour "+jour(new Date(depart))+" à "+fmtH(h.time[hh])+(ahead<=3.5?", modèle Météo-France":"")};
+      return {...k,time:h.time[hh],quand:"Prévision pour "+jour(new Date(depart))+" à "+fmtH(h.time[hh])+(ahead<=3.5?", modèle Météo-France":"")};
     }
     u.searchParams.set("current",vars);u.searchParams.set("models","meteofrance_seamless");
     const r=await fetch(u);if(!r.ok)throw 0;const c=(await r.json()).current;
@@ -955,7 +964,7 @@ function brg(p,q){const a=rad(p[0]),b=rad(q[0]),dl=rad(q[1]-p[1]);return(Math.at
     return {...c,quand:"Relevé de "+fmtH(c.time)+", modèle Météo-France"};
   }
   function showWx(c){
-    wx={from:c.wind_direction_10m,speed:c.wind_speed_10m,gust:c.wind_gusts_10m??c.wind_speed_10m,cloud:c.cloud_cover??0,rain:c.precipitation??0,day:c.is_day??1};
+    wx={time:c.time?c.time+(c.time.length<=16?":00":""):null,from:c.wind_direction_10m,speed:c.wind_speed_10m,gust:c.wind_gusts_10m??c.wind_speed_10m,cloud:c.cloud_cover??0,rain:c.precipitation??0,day:c.is_day??1};
     $("wxWind").innerHTML=`${dirTxt(wx.from)} ${Math.round(wx.speed)} km/h<svg class="compass" viewBox="0 0 16 16" style="transform:rotate(${wx.from+180}deg)" aria-hidden="true"><path d="M8 1l4 10-4-2-4 2z" fill="currentColor"/></svg>`;
     $("wxGust").textContent=Math.round(wx.gust)+" km/h";
     $("wxTemp").textContent=Math.round(c.temperature_2m)+" °C";
@@ -971,12 +980,12 @@ function brg(p,q){const a=rad(p[0]),b=rad(q[0]),dl=rad(q[1]-p[1]);return(Math.at
       const dep=new Date(s.depart);
       $("reliefEyebrow").textContent="Sortie du VCVE · "+jour(dep)+" à "+fmtH(s.depart.slice(0,16).replace("T"," "));
       $("relief-titre").translate=false;$("relief-titre").textContent=s.titre.replace(/\s*\.\s*RDV.*$/i,"");
-      $("reliefLead").innerHTML="La prochaine sortie du calendrier du Vélo Club Val d'Europe, sur le relief et la photo aérienne de l'IGN. Le tracé, les flèches, les nuages et la pluie suivent la prévision à l'heure du départ : les tronçons rouges sont face au vent."+(s.url?` <a href="${encodeURI(s.url)}">Voir le rendez-vous sur vcve.fr</a>`:"");
+      $("reliefLead").innerHTML="La prochaine sortie du calendrier du Vélo Club Val d'Europe, sur le relief et la photo aérienne de l'IGN. Le tracé, les flèches, les nuages et la pluie suivent la prévision à l'heure du départ : les tronçons rouges sont face au vent, et la couleur des flèches donne la force du vent, rafales comprises."+(s.url?` <a href="${encodeURI(s.url)}">Voir le rendez-vous sur vcve.fr</a>`:"");
       try{showWx(await meteo(g0.pts[0][0],g0.pts[0][1],dep.getTime()))}catch(e){try{showWx(await meteo(48.8535,2.788))}catch(e2){noWx()}}
     }else{
       $("reliefEyebrow").textContent="En direct · secteur de Serris";
       $("relief-titre").textContent="Le vent du moment sur la boucle du dimanche";
-      $("reliefLead").textContent="Le relief entre la Marne et le Grand Morin, vu d'avion, avec la boucle de 92 km de l'exemple. Le tracé, les flèches, les nuages et la pluie suivent la météo actuelle relevée à Serris : les tronçons rouges sont face au vent.";
+      $("reliefLead").textContent="Le relief entre la Marne et le Grand Morin, vu d'avion, avec la boucle de 92 km de l'exemple. Le tracé, les flèches, les nuages et la pluie suivent la météo actuelle relevée à Serris : les tronçons rouges sont face au vent, et la couleur des flèches donne la force du vent, rafales comprises.";
       try{showWx(await meteo(48.8535,2.788))}catch(e){noWx()}
     }
   });
@@ -998,7 +1007,7 @@ function brg(p,q){const a=rad(p[0]),b=rad(q[0]),dl=rad(q[1]-p[1]);return(Math.at
     if(view){view.destroy();view=null}
     if(!msg){msg=document.createElement("div");msg.className="msg";stage.prepend(msg)}
     msg.textContent="Chargement du relief…";
-    mod=mod||await import("./js/relief3d.js?v=a6009e4fa5");
+    mod=mod||await import("./js/relief3d.js?v=5383fd5961");
     const vw=await mod.start(stage,{route,light,startLabel:sortie?(window.I18N?I18N.t("Départ"):"Départ"):"Serris",manifest:"js/relief/tuiles.json?v=c153e75c1a",colors:{head:v("--head"),tail:v("--tail"),cross:v("--cross")}});
     if(group!==g){vw.destroy();return}
     view=vw;msg.remove();msg=null;
