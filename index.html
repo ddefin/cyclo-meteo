@@ -95,6 +95,8 @@
 
 /* ---------- sections ---------- */
 .band{padding-block:clamp(64px,9vw,120px)}
+/* lien vers une section : on saute le grand vide du haut pour coller le titre sous le menu */
+.band[id]{scroll-margin-top:calc(28px - clamp(64px,9vw,120px))}
 .band.alt{background:var(--bg-2)}
 
 /* 1. météo express */
