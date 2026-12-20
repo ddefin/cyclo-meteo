@@ -9,7 +9,14 @@ const h = f => createHash("sha256").update(readFileSync(f)).digest("hex").slice(
 const man = JSON.parse(readFileSync("js/relief/tuiles.json", "utf8"));
 const clean = f => f.split("?")[0];
 for (const a of Object.values(man.alti)) a.fichier = `${clean(a.fichier)}?v=${h("js/relief/" + clean(a.fichier))}`;
-for (const t of man.tuiles) for (const v of ["bureau", "mobile"]) t[v] = `${t.nom}-${v}.glb?v=${h(`js/relief/${t.nom}-${v}.glb`)}`;
+for (const t of man.tuiles) {
+  delete t.bureau; delete t.mobile;
+  t.fichiers = {};
+  for (const v of ["bureau", "mobile"]) {
+    t.fichiers[v] = {};
+    for (const [k, f] of Object.entries(t.hd)) { const n = f.replace("%s", v); t.fichiers[v][k] = `${n}?v=${h("js/relief/" + n)}`; }
+  }
+}
 writeFileSync("js/relief/tuiles.json", JSON.stringify(man, null, 1) + "\n");
 let html = readFileSync("index.html", "utf8");
 for (const f of ["js/relief3d.js", "js/relief/tuiles.json"]) {

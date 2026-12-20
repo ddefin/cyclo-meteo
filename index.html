@@ -423,7 +423,7 @@ details p{color:var(--muted);margin-top:10px;max-width:46rem}
   </div>
   <div class="stage-foot">
     <div class="legend"><span><i style="background:var(--tail)"></i>Vent de dos</span><span><i style="background:var(--cross)"></i>Travers</span><span><i style="background:var(--head)"></i>Vent de face</span><span id="wxWhen"></span></div>
-    <span id="stageHint">Glissez pour faire tourner le relief · Photo aérienne et relief IGN, relief exagéré ×7</span>
+    <span id="stageHint">Glissez pour faire tourner le relief · Photo aérienne et relief IGN, relief exagéré ×4</span>
   </div>
   <p class="club-cmp"><a class="btn ghost" href="comparer.html#club">Quel parcours du club rouler demain&nbsp;? Les comparer <span class="arr" aria-hidden="true">→</span></a></p>
 </div></section>
@@ -1007,8 +1007,8 @@ function brg(p,q){const a=rad(p[0]),b=rad(q[0]),dl=rad(q[1]-p[1]);return(Math.at
     if(view){view.destroy();view=null}
     if(!msg){msg=document.createElement("div");msg.className="msg";stage.prepend(msg)}
     msg.textContent="Chargement du relief…";
-    mod=mod||await import("./js/relief3d.js?v=5383fd5961");
-    const vw=await mod.start(stage,{route,light,startLabel:sortie?(window.I18N?I18N.t("Départ"):"Départ"):"Serris",manifest:"js/relief/tuiles.json?v=c153e75c1a",colors:{head:v("--head"),tail:v("--tail"),cross:v("--cross")}});
+    mod=mod||await import("./js/relief3d.js?v=1a8c37d452");
+    const vw=await mod.start(stage,{route,light,startLabel:sortie?(window.I18N?I18N.t("Départ"):"Départ"):"Serris",manifest:"js/relief/tuiles.json?v=9be3edc3da",colors:{head:v("--head"),tail:v("--tail"),cross:v("--cross")}});
     if(group!==g){vw.destroy();return}
     view=vw;msg.remove();msg=null;
     if(wx)view.setWeather(wx);

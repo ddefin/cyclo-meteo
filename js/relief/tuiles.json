@@ -1,5 +1,5 @@
 {
- "exag": 7,
+ "exag": 4,
  "lonc": 2.9,
  "latc": 48.870000000000005,
  "min": 34.8,
@@ -31,8 +31,23 @@
    "lo1": 2.9,
    "la0": 48.980000000000004,
    "la1": 49.2,
-   "bureau": "t-00-bureau.glb?v=cfcfc744ae",
-   "mobile": "t-00-mobile.glb?v=85621124fd"
+   "hd": {
+    "photo": "t-00-photo-%s.jpg",
+    "normales": "t-00-normales-%s.jpg",
+    "sursol": "t-00-sursol-%s.jpg"
+   },
+   "fichiers": {
+    "bureau": {
+     "photo": "t-00-photo-bureau.jpg?v=2b107392fd",
+     "normales": "t-00-normales-bureau.jpg?v=af63460ce2",
+     "sursol": "t-00-sursol-bureau.jpg?v=b1c1744434"
+    },
+    "mobile": {
+     "photo": "t-00-photo-mobile.jpg?v=966add502f",
+     "normales": "t-00-normales-mobile.jpg?v=f315ea3334",
+     "sursol": "t-00-sursol-mobile.jpg?v=f80af9bc44"
+    }
+   }
   },
   {
    "nom": "t-01",
@@ -40,8 +55,23 @@
    "lo1": 2.9,
    "la0": 48.760000000000005,
    "la1": 48.980000000000004,
-   "bureau": "t-01-bureau.glb?v=09594aeaeb",
-   "mobile": "t-01-mobile.glb?v=7abead5fae"
+   "hd": {
+    "photo": "t-01-photo-%s.jpg",
+    "normales": "t-01-normales-%s.jpg",
+    "sursol": "t-01-sursol-%s.jpg"
+   },
+   "fichiers": {
+    "bureau": {
+     "photo": "t-01-photo-bureau.jpg?v=6c36354585",
+     "normales": "t-01-normales-bureau.jpg?v=9543f694bd",
+     "sursol": "t-01-sursol-bureau.jpg?v=7e6569903d"
+    },
+    "mobile": {
+     "photo": "t-01-photo-mobile.jpg?v=6175d676b5",
+     "normales": "t-01-normales-mobile.jpg?v=41fda9e210",
+     "sursol": "t-01-sursol-mobile.jpg?v=2a69a05645"
+    }
+   }
   },
   {
    "nom": "t-02",
@@ -49,8 +79,23 @@
    "lo1": 2.9,
    "la0": 48.540000000000006,
    "la1": 48.760000000000005,
-   "bureau": "t-02-bureau.glb?v=08246aa444",
-   "mobile": "t-02-mobile.glb?v=c87b31701a"
+   "hd": {
+    "photo": "t-02-photo-%s.jpg",
+    "normales": "t-02-normales-%s.jpg",
+    "sursol": "t-02-sursol-%s.jpg"
+   },
+   "fichiers": {
+    "bureau": {
+     "photo": "t-02-photo-bureau.jpg?v=0ec4e33509",
+     "normales": "t-02-normales-bureau.jpg?v=1621995786",
+     "sursol": "t-02-sursol-bureau.jpg?v=e1073b6a1f"
+    },
+    "mobile": {
+     "photo": "t-02-photo-mobile.jpg?v=7bd6653ca1",
+     "normales": "t-02-normales-mobile.jpg?v=cf26d38d64",
+     "sursol": "t-02-sursol-mobile.jpg?v=74216aefb6"
+    }
+   }
   },
   {
    "nom": "t-10",
@@ -58,8 +103,23 @@
    "lo1": 3.25,
    "la0": 48.980000000000004,
    "la1": 49.2,
-   "bureau": "t-10-bureau.glb?v=4eaf1404c3",
-   "mobile": "t-10-mobile.glb?v=37e8e557e5"
+   "hd": {
+    "photo": "t-10-photo-%s.jpg",
+    "normales": "t-10-normales-%s.jpg",
+    "sursol": "t-10-sursol-%s.jpg"
+   },
+   "fichiers": {
+    "bureau": {
+     "photo": "t-10-photo-bureau.jpg?v=e48c086956",
+     "normales": "t-10-normales-bureau.jpg?v=c91dc664d9",
+     "sursol": "t-10-sursol-bureau.jpg?v=a9ad4d7d01"
+    },
+    "mobile": {
+     "photo": "t-10-photo-mobile.jpg?v=ae9063e4fd",
+     "normales": "t-10-normales-mobile.jpg?v=2b2ef0acef",
+     "sursol": "t-10-sursol-mobile.jpg?v=f2e7dc9fba"
+    }
+   }
   },
   {
    "nom": "t-11",
@@ -67,8 +127,23 @@
    "lo1": 3.25,
    "la0": 48.760000000000005,
    "la1": 48.980000000000004,
-   "bureau": "t-11-bureau.glb?v=d6c480a7ab",
-   "mobile": "t-11-mobile.glb?v=b8a3e30d9c"
+   "hd": {
+    "photo": "t-11-photo-%s.jpg",
+    "normales": "t-11-normales-%s.jpg",
+    "sursol": "t-11-sursol-%s.jpg"
+   },
+   "fichiers": {
+    "bureau": {
+     "photo": "t-11-photo-bureau.jpg?v=869f5fc60b",
+     "normales": "t-11-normales-bureau.jpg?v=3a2fdfb085",
+     "sursol": "t-11-sursol-bureau.jpg?v=7262ce837d"
+    },
+    "mobile": {
+     "photo": "t-11-photo-mobile.jpg?v=76d2ea26f4",
+     "normales": "t-11-normales-mobile.jpg?v=5c3df2e209",
+     "sursol": "t-11-sursol-mobile.jpg?v=737ccece44"
+    }
+   }
   },
   {
    "nom": "t-12",
@@ -76,8 +151,24 @@
    "lo1": 3.25,
    "la0": 48.540000000000006,
    "la1": 48.760000000000005,
-   "bureau": "t-12-bureau.glb?v=ac7cb1f2f3",
-   "mobile": "t-12-mobile.glb?v=97b03509d0"
+   "hd": {
+    "photo": "t-12-photo-%s.jpg",
+    "normales": "t-12-normales-%s.jpg",
+    "sursol": "t-12-sursol-%s.jpg"
+   },
+   "fichiers": {
+    "bureau": {
+     "photo": "t-12-photo-bureau.jpg?v=b9eeacc1c2",
+     "normales": "t-12-normales-bureau.jpg?v=6575de8375",
+     "sursol": "t-12-sursol-bureau.jpg?v=b20a983fb5"
+    },
+    "mobile": {
+     "photo": "t-12-photo-mobile.jpg?v=2cb7bc3cc9",
+     "normales": "t-12-normales-mobile.jpg?v=0d8384bdd9",
+     "sursol": "t-12-sursol-mobile.jpg?v=120f0d18c9"
+    }
+   }
   }
- ]
+ ],
+ "canopee": 3
 }

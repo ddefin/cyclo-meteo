@@ -1,16 +1,20 @@
-// Rendu 3D de la page d'accueil : relief du secteur VCVE modélisé dans Blender en tuiles
-// (tools/relief/tuiles.py + blender/relief.py) à partir du RGE ALTI et de la photo aérienne IGN,
-// éclairage cuit dans la texture, exporté en glTF. Ici : on charge les tuiles sous le parcours de la
-// sortie, ciel et brume, tracé coloré selon le vent prévu, nuages, pluie et flèches de vent animés.
+// Rendu 3D de la page d'accueil : relief du secteur VCVE en tuiles, construit ici à partir de la grille
+// d'altitude IGN (RGE ALTI), habillé de la photo aérienne IGN, d'une carte des normales tirée du modèle
+// de surface LiDAR/MNS (arbres et bâtiments, ~12 m) et de la hauteur du sursol (tools/relief/hd.py).
+// La lumière est calculée en temps réel : soleil à sa vraie position à l'heure de la sortie, ombres du
+// relief (shadow map), ombres portées des forêts et des bâtiments (lancer de rayons dans la hauteur du
+// sursol), ombres des nuages, ciel physique (Preetham) et brume. Tracé coloré selon le vent prévu,
+// nuages, pluie et flèches de vent animés.
 // Construit avec `npm run build` vers js/relief3d.js.
 import {
   WebGLRenderer, Scene, PerspectiveCamera, Color, Fog, Mesh, MeshBasicMaterial, ShaderMaterial,
   CatmullRomCurve3, TubeGeometry, Vector3, SphereGeometry, Group, Shape, ShapeGeometry, BufferAttribute,
   InstancedMesh, Object3D, BufferGeometry, LineSegments, LineBasicMaterial, Sprite, SpriteMaterial,
-  CanvasTexture, SRGBColorSpace, CylinderGeometry, DoubleSide, MathUtils, BackSide, ACESFilmicToneMapping
+  CanvasTexture, SRGBColorSpace, CylinderGeometry, DoubleSide, MathUtils, BackSide, ACESFilmicToneMapping,
+  MeshStandardMaterial, TextureLoader, ObjectSpaceNormalMap, DirectionalLight, HemisphereLight, PCFSoftShadowMap,
+  FogExp2, Vector2, NoColorSpace
 } from "three";
-import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
+import { Sky } from "three/examples/jsm/objects/Sky.js";
 
 const KM_LAT = 111.2;
 const rad = d => d * Math.PI / 180;
@@ -78,36 +82,82 @@ export async function start(host, opts) {
   }
   const elevXZ = (x, zz) => elevAt((x + cx) / kx + M.lonc, M.latc - (zz + cz) / KM_LAT);
 
-  // --- relief Blender ---
-  const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
-  const gltfs = await Promise.all(tiles.map(t => loader.loadAsync(base + t[light ? "mobile" : "bureau"])));
-  const world = new Group(); world.position.set(-cx, 0, -cz);
-  const groundMats = [];
-  gltfs.forEach(gltf => world.add(gltf.scene));
-  world.traverse(o => {
-    if (!o.isMesh) return;
-    const old = o.material, map = old.emissiveMap || old.map;
-    if (map) map.anisotropy = 4;
-    const m = new MeshBasicMaterial(map ? { map } : { color: old.emissive && old.emissive.getHex() ? old.emissive : new Color(0x2a1f17) });
-    m.userData.base = m.color.clone();
-    m.onBeforeCompile = shadowShader;
-    o.material = m; groundMats.push(m);
+  // --- relief : maillage tiré de la grille d'altitude, textures haute définition par tuile ---
+  const tl = new TextureLoader();
+  const V = light ? "mobile" : "bureau";
+  const loadTex = (f, srgb) => tl.loadAsync(base + f).then(t => {
+    t.colorSpace = srgb ? SRGBColorSpace : NoColorSpace; t.anisotropy = 8; return t;
   });
+  const world = new Group();
+  const groundMats = [];
+  const BASE = 0.35;
+  const sideMat = new MeshBasicMaterial({ color: 0x1a1410 });
+  const sunU = { uSunH: { value: new Vector2(0, 1) }, uSunTan: { value: 0.3 } };
+  await Promise.all(tiles.map(async t => {
+    const nx = Math.round((t.lo1 - t.lo0) / A.dx) + 1, ny = Math.round((t.la1 - t.la0) / A.dy) + 1;
+    const pos = new Float32Array(nx * ny * 3), uv = new Float32Array(nx * ny * 2), idx = [];
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+      const lon = t.lo0 + (t.lo1 - t.lo0) * i / (nx - 1), lat = t.la1 - (t.la1 - t.la0) * j / (ny - 1), k = j * nx + i;
+      pos.set([toX(lon), hy(elevAt(lon, lat)), toZ(lat)], k * 3); uv.set([i / (nx - 1), 1 - j / (ny - 1)], k * 2);
+      if (i < nx - 1 && j < ny - 1) idx.push(k, k + nx, k + 1, k + 1, k + nx, k + nx + 1);
+    }
+    const geo = new BufferGeometry();
+    geo.setAttribute("position", new BufferAttribute(pos, 3)); geo.setAttribute("uv", new BufferAttribute(uv, 2)); geo.setIndex(idx);
+    geo.computeVertexNormals();
+    const [map, nmap, sur] = await Promise.all([loadTex(t.fichiers[V].photo, true), loadTex(t.fichiers[V].normales, false), loadTex(t.fichiers[V].sursol, false)]);
+    const Wm = (t.lo1 - t.lo0) * kx * 1000, Dm = (t.la1 - t.la0) * KM_LAT * 1000;
+    const m = new MeshStandardMaterial({ map, normalMap: nmap, normalMapType: ObjectSpaceNormalMap, roughness: 1, metalness: 0 });
+    m.userData.tile = { sur, size: new Vector2(Wm, Dm) };
+    m.onBeforeCompile = sh => groundShader(sh, m.userData.tile);
+    m.customProgramCacheKey = () => "sol";
+    const mesh = new Mesh(geo, m); mesh.receiveShadow = true; mesh.castShadow = !light;
+    world.add(mesh); groundMats.push(m);
+    // socle : un flanc sous chaque bord de la tuile
+    const edge = (pts) => {
+      const g = new BufferGeometry(), a = [];
+      for (let k = 0; k < pts.length - 1; k++) {
+        const [x0, y0, z0] = pts[k], [x1, y1, z1] = pts[k + 1];
+        a.push(x0, y0, z0, x0, -BASE, z0, x1, y1, z1, x1, y1, z1, x0, -BASE, z0, x1, -BASE, z1);
+      }
+      g.setAttribute("position", new BufferAttribute(new Float32Array(a), 3));
+      world.add(new Mesh(g, sideMat));
+    };
+    const P = (i, j) => [pos[(j * nx + i) * 3], pos[(j * nx + i) * 3 + 1], pos[(j * nx + i) * 3 + 2]];
+    const row = j => Array.from({ length: nx }, (_, i) => P(i, j)), col = i => Array.from({ length: ny }, (_, j) => P(i, j));
+    sideMat.side = DoubleSide;
+    edge(row(0)); edge(row(ny - 1)); edge(col(0)); edge(col(nx - 1));
+  }));
 
-  // ombres des nuages : chaque nuage visible projette une tache douce sur le sol, décalée à l'opposé du soleil
+  // ombres sur le sol : forêts et bâtiments (rayon vers le soleil dans la hauteur du sursol) et nuages,
+  // appliquées à la seule lumière directe du soleil
   const MAXC = 18;
   const shadowU = { uClouds: { value: Array.from({ length: MAXC }, () => new Vector3(0, -99, 0)) }, uShadow: { value: 0 }, uSun: { value: new Vector3(0.3, 0, 0.5) } };
-  function shadowShader(sh) {
-    Object.assign(sh.uniforms, shadowU);
-    sh.vertexShader = "varying vec3 vWp;\n" + sh.vertexShader.replace("#include <project_vertex>", "#include <project_vertex>\nvWp = (modelMatrix * vec4(transformed, 1.)).xyz;");
-    sh.fragmentShader = `varying vec3 vWp; uniform vec3 uClouds[${MAXC}]; uniform float uShadow; uniform vec3 uSun;\n` + sh.fragmentShader.replace("#include <map_fragment>", `#include <map_fragment>
-      float occ = 0.;
-      for (int i = 0; i < ${MAXC}; i++) {
-        vec3 c = uClouds[i]; if (c.y < -50.) continue;
-        vec2 d = vWp.xz - (c.xz + uSun.xz * (c.y - vWp.y));
-        occ = max(occ, exp(-dot(d * vec2(.55, .85), d * vec2(.55, .85))));
-      }
-      diffuseColor.rgb *= 1. - uShadow * occ;`);
+  function groundShader(sh, tile) {
+    Object.assign(sh.uniforms, shadowU, sunU, { uSur: { value: tile.sur }, uSize: { value: tile.size }, uCan: { value: M.canopee || 3 } });
+    sh.vertexShader = "varying vec3 vWp; varying vec2 vUv2;\n" + sh.vertexShader.replace("#include <project_vertex>", "#include <project_vertex>\nvWp = (modelMatrix * vec4(transformed, 1.)).xyz; vUv2 = uv;");
+    sh.fragmentShader = `varying vec3 vWp; varying vec2 vUv2; uniform vec3 uClouds[${MAXC}]; uniform float uShadow; uniform vec3 uSun;
+      uniform sampler2D uSur; uniform vec2 uSize, uSunH; uniform float uSunTan, uCan;
+      float sunVis() {
+        // forêts et bâtiments : on remonte vers le soleil ; un sursol plus haut que le rayon fait de l'ombre
+        float h0 = texture2D(uSur, vUv2).r * 40.;
+        float vis = 1.;
+        vec2 dir = vec2(uSunH.x / uSize.x, -uSunH.y / uSize.y);
+        float maxd = min(40. / max(uSunTan, .05), 260.);
+        for (int k = 1; k <= ${light ? 8 : 14}; k++) {
+          float d = maxd * float(k) / ${light ? "8." : "14."};
+          float hs = texture2D(uSur, vUv2 + dir * d).r * 40.;
+          vis = min(vis, clamp(1. - (hs - h0 - d * uSunTan) * .25, 0., 1.));
+        }
+        vis = mix(1., vis, .78);
+        // nuages
+        float occ = 0.;
+        for (int i = 0; i < ${MAXC}; i++) {
+          vec3 c = uClouds[i]; if (c.y < -50.) continue;
+          vec2 dd = vWp.xz - (c.xz + uSun.xz * (c.y - vWp.y));
+          occ = max(occ, exp(-dot(dd * vec2(.55, .85), dd * vec2(.55, .85))));
+        }
+        return vis * (1. - uShadow * occ);
+      }\n` + sh.fragmentShader.replace("#include <lights_fragment_end>", "#include <lights_fragment_end>\nreflectedLight.directDiffuse *= sunVis();");
   }
 
   // --- moteur ---
@@ -115,6 +165,7 @@ export async function start(host, opts) {
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, light ? 1.5 : 2));
   renderer.outputColorSpace = SRGBColorSpace;
   renderer.toneMapping = ACESFilmicToneMapping; renderer.toneMappingExposure = 1.3;
+  if (!light) { renderer.shadowMap.enabled = true; renderer.shadowMap.type = PCFSoftShadowMap; }
   host.appendChild(renderer.domElement);
   renderer.domElement.setAttribute("aria-hidden", "true");
 
@@ -135,9 +186,22 @@ export async function start(host, opts) {
         gl_FragColor = vec4(c, 1.); }`
   }));
   scene.add(sky);
-  scene.fog = new Fog(0xffffff, 40, 110);
+  // ciel physique (diffusion de Rayleigh et de Mie, modèle de Preetham) quand il fait jour
+  const phys = new Sky(); phys.scale.setScalar(400); phys.material.fog = false; scene.add(phys);
+  const pu = phys.material.uniforms;
+  pu.skyGain = { value: 0.45 };   // le modèle sort une luminance élevée : on le ramène à l'exposition de la scène
+  phys.material.fragmentShader = "uniform float skyGain;\n" + phys.material.fragmentShader.replace("gl_FragColor = vec4( texColor, 1.0 );", "gl_FragColor = vec4( texColor * skyGain, 1.0 );");
+  // soleil et ciel : lumière directe, lumière diffuse du ciel et du sol
+  const sunL = new DirectionalLight(0xffffff, 2.5), hemi = new HemisphereLight(0xbcd4ee, 0x5a4a36, 0.9);
+  scene.add(sunL, sunL.target, hemi);
+  if (!light) {
+    sunL.castShadow = true; sunL.shadow.mapSize.set(2048, 2048);
+    sunL.shadow.bias = -0.0004; sunL.shadow.normalBias = 0.04;
+  }
+  // brume : perspective aérienne, plus dense par temps couvert
+  scene.fog = new FogExp2(0xffffff, 0.012);
   let fogK = 1, fogBase = 30;
-  const applyFog = () => { scene.fog.near = fogBase * 1.05 * fogK; scene.fog.far = fogBase * 3.2 * fogK; };
+  const applyFog = () => { scene.fog.density = 1.15 / (fogBase * 3.4 * fogK); };
 
   // --- tracé ---
   const pts = [];
@@ -263,22 +327,40 @@ export async function start(host, opts) {
     activeClouds = Math.round(MathUtils.clamp(wx.cloud, 0, 100) / 100 * maxClouds);
     clouds.forEach((c, i) => { c.visible = i < activeClouds; });
     const night = !wx.day, grey = MathUtils.clamp((wx.cloud - 50) / 50, 0, 1) * 0.6 + (wx.rain > 0 ? 0.4 : 0);
-    // ciel : bleu dégagé, gris couvert, bleu nuit
+    const sun = sunPos(wx.time ? new Date(wx.time) : new Date(), M.latc, M.lonc);
+    const sd = new Vector3(Math.sin(sun.az) * Math.cos(sun.el), Math.sin(sun.el), -Math.cos(sun.az) * Math.cos(sun.el));
+    const low = MathUtils.clamp(sun.el / rad(25), 0, 1);                      // 0 au ras de l'horizon, 1 soleil haut
+    const veil = MathUtils.clamp((wx.cloud - 25) / 70, 0, 1) * 0.85 + (wx.rain > 0 ? 0.15 : 0);   // part du soleil cachée
+    // ciel : physique le jour par temps clair ou mi-nuageux, dégradé gris ou nuit sinon
+    const usePhys = !night && grey < 0.55;
+    phys.visible = usePhys; sky.visible = !usePhys;
+    pu.sunPosition.value.copy(sd).multiplyScalar(100);
+    pu.turbidity.value = 3 + wx.cloud / 25; pu.rayleigh.value = 1.2 + (1 - low) * 1.3;
+    pu.mieCoefficient.value = 0.004; pu.mieDirectionalG.value = 0.82;
+    pu.cloudCoverage.value = MathUtils.clamp(wx.cloud / 100, 0, 1); pu.cloudDensity.value = 0.35 + grey * 0.5;
+    pu.showSunDisc.value = veil < 0.6 ? 1 : 0;
     const top = night ? new Color(0x05101c) : new Color(0x3d78c2).lerp(new Color(0x7d8a98), grey);
     const hor = night ? new Color(0x1c2c40) : new Color(0xcfe2f2).lerp(new Color(0xb4bcc4), grey);
+    if (!night) hor.lerp(new Color(0xf2d2b0), (1 - low) * (1 - veil) * 0.5);   // horizon doré quand le soleil est bas
     skyU.top.value.copy(top); skyU.horizon.value.copy(hor); skyU.bottom.value.copy(hor.clone().multiplyScalar(0.55));
-    scene.fog.color.copy(hor); fogK = 1 - grey * 0.3; applyFog();
-    // sol : la texture porte la lumière du jour, on l'assombrit la nuit ou sous la pluie
-    const tint = night ? new Color(0.30, 0.36, 0.52) : new Color(1, 1, 1).lerp(new Color(0.78, 0.80, 0.84), grey);
-    groundMats.forEach(m => m.color.copy(m.userData.base).multiply(tint));
+    scene.fog.color.copy(hor).multiplyScalar(night ? 1 : 0.92); fogK = 1 - grey * 0.35; applyFog();
+    // lumière : soleil chaud quand il est bas, voilé par les nuages ; ciel bleuté ou gris ; nuit bleue et faible
+    const sunCol = new Color(1, 0.62, 0.36).lerp(new Color(1, 0.96, 0.9), low);
+    sunL.color.copy(sunCol); sunL.intensity = night || sun.el < 0 ? 0 : 4.6 * (1 - veil) * MathUtils.clamp(sun.el / rad(4), 0, 1);
+    hemi.color.copy(night ? new Color(0x34466a) : new Color(0xaecbec).lerp(new Color(0xc8ccd0), grey));
+    hemi.groundColor.copy(night ? new Color(0x10141c) : new Color(0x6b5a44));
+    hemi.intensity = night ? 0.6 : 2.4 + veil * 1.1;
+    renderer.toneMappingExposure = night ? 1.2 : 1.1 + veil * 0.2;
+    sunL.position.copy(target).addScaledVector(sd, 80); sunL.target.position.copy(target);
+    const sc = sunL.shadow.camera, half = Math.max(W, D) * 0.62;
+    sc.left = -half; sc.right = half; sc.top = half; sc.bottom = -half; sc.near = 1; sc.far = 200; sc.updateProjectionMatrix();
+    const hl = Math.hypot(sd.x, sd.z) || 1; sunU.uSunH.value.set(sd.x / hl, sd.z / hl); sunU.uSunTan.value = Math.tan(Math.max(sun.el, rad(3)));
     const cc = night ? 0.22 : 1 - grey * 0.35;
     cloudMats.forEach(m => { m.color.setScalar(cc); m.opacity = wx.rain > 0 ? 0.75 : 0.6; });
     rain.visible = wx.rain > 0;
     rain.material.opacity = MathUtils.clamp(0.25 + wx.rain * 0.25, 0.25, 0.75);
     rider.material.color.set(night ? 0xffe9a8 : 0xffffff);
     // soleil à l'heure de la prévision : halo dans le ciel, sens des ombres de nuages
-    const sun = sunPos(wx.time ? new Date(wx.time) : new Date(), M.latc, M.lonc);
-    const sd = new Vector3(Math.sin(sun.az) * Math.cos(sun.el), Math.sin(sun.el), -Math.cos(sun.az) * Math.cos(sun.el));
     skyU.sunDir.value.copy(sd);
     skyU.sunK.value = night ? 0 : MathUtils.clamp(1 - (wx.cloud - 30) / 60, 0.05, 1) * (wx.rain > 0 ? 0.3 : 1) * MathUtils.clamp(sun.el / rad(3) + 0.3, 0, 1);
     // décalage horizontal de l'ombre par unité de hauteur (hauteurs exagérées ×EXAG, soleil bas limité à 10°)
@@ -286,7 +368,6 @@ export async function start(host, opts) {
     shadowU.uSun.value.set(-Math.sin(sun.az) * k, 0, Math.cos(sun.az) * k);
     shadowU.uShadow.value = night ? 0 : MathUtils.clamp(0.42 - Math.max(0, wx.cloud - 75) / 60, 0.1, 0.42) * (wx.cloud > 5 ? 1 : 0);
   }
-  setWeather({});
 
   // --- caméra et interaction ---
   let az = rad(-18), el = rad(34), dist = 30, fit = 30, dragging = false, lastX = 0, lastY = 0, idle = 0;
@@ -306,7 +387,7 @@ export async function start(host, opts) {
   cv.addEventListener("pointerup", end); cv.addEventListener("pointercancel", end);
   cv.addEventListener("wheel", e => {
     if (!e.ctrlKey && !e.metaKey) return;
-    e.preventDefault(); dist = MathUtils.clamp(dist + e.deltaY * 0.02, fit * 0.55, fit * 1.6);
+    e.preventDefault(); dist = MathUtils.clamp(dist + e.deltaY * 0.02, fit * 0.3, fit * 1.6);
   }, { passive: false });
 
   function resize() {
@@ -321,6 +402,7 @@ export async function start(host, opts) {
     el = camera.aspect < 1 ? rad(56) : rad(34);
   }
   const ro = new ResizeObserver(resize); ro.observe(host); resize();
+  setWeather({});
 
   // --- animation ---
   let visible = true, last = performance.now(), t = 0, raf = 0, dead = false;
@@ -332,7 +414,7 @@ export async function start(host, opts) {
     if (!dragging && idle > 2.5 && !reduced) az += dt * 0.05;
     camera.position.set(target.x + dist * Math.cos(el) * Math.sin(az), target.y + dist * Math.sin(el), target.z + dist * Math.cos(el) * Math.cos(az));
     camera.lookAt(target);
-    sky.position.copy(camera.position);
+    sky.position.copy(camera.position); phys.position.copy(camera.position);
 
     const u = MathUtils.clamp((t / 40) % 1, 0, 0.9999), p = curve.getPointAt(u);
     rider.position.copy(p); rider.position.y += 0.1;
