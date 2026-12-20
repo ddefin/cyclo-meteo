@@ -21,7 +21,7 @@
 <meta name="apple-mobile-web-app-title" content="Météo cyclo">
 <meta name="theme-color" content="#0b0d0c">
 <script>try{var t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t}catch(e){}document.documentElement.classList.remove("no-js");if(matchMedia("(display-mode: standalone)").matches||navigator.standalone)document.documentElement.classList.add("app")</script>
-<script src="js/i18n.js?v=12bd1fa4d3"></script>
+<script src="js/i18n.js?v=e3fb00d2e0"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://api.open-meteo.com" crossorigin>
@@ -206,6 +206,12 @@ html:lang(es) .h.inbest.first::before{content:"Franja"}
 .radar3d[aria-pressed="true"]{background:#2f7fe0;border-color:#2f7fe0}
 .radar3d:disabled{opacity:.6;cursor:wait}
 .stage.flying .radar3d{display:none}
+/* vue rapprochée : à côté du bouton pause, seulement pendant le survol */
+.near3d{display:none;position:absolute;right:66px;top:14px;z-index:2;font:700 .8rem/1 var(--f-body);padding:0 14px;height:44px;border-radius:99px;border:1px solid rgba(255,255,255,.25);background:rgba(8,10,9,.72);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);color:#f1f3ee;cursor:pointer}
+.near3d[aria-pressed="true"]{background:var(--fluo);border-color:var(--fluo);color:var(--fluo-ink)}
+.stage.flying .near3d{display:block}
+@media (max-width:900px),(pointer:coarse){.near3d{height:40px;right:60px;font-size:.72rem;padding:0 11px}}
+@media (max-width:720px){.near3d{top:auto;bottom:12px;right:58px}}
 @media (max-width:720px){.radar3d{top:auto;bottom:118px;right:10px}}
 .flyhud{position:absolute;left:0;right:0;bottom:0;height:4px;background:rgba(255,255,255,.12);pointer-events:none}
 .flyhud i{display:block;height:100%;width:0;background:var(--fluo)}
@@ -457,6 +463,7 @@ details p{color:var(--muted);margin-top:10px;max-width:46rem}
     </div>
     <button type="button" class="fly" id="flyBtn" aria-pressed="false" hidden>Survoler le parcours</button>
     <button type="button" class="radar3d" id="radarBtn" aria-pressed="false" hidden>Radar en direct</button>
+    <button type="button" class="near3d" id="nearBtn" aria-pressed="false" title="Maisons, immeubles et forêts en volume, photo aérienne en haute définition">Vue rapprochée</button>
     <div class="flyhud" id="flyHud" hidden><i id="flyBar"></i></div>
     <div class="wscale"><span>Force du vent sur les flèches</span><i></i><em><b>0</b><b>10</b><b>20</b><b>30</b><b>40</b><b>50</b><b>65 km/h</b></em></div>
   </div>
@@ -1081,7 +1088,7 @@ function brg(p,q){const a=rad(p[0]),b=rad(q[0]),dl=rad(q[1]-p[1]);return(Math.at
     view.flyover({seconds:matchMedia("(max-width:720px)").matches?45:60,
       wxAt:u=>{const c=at(u);if(!c)return null;paintWx(c,toWx(c));return toWx(c)},
       onStep:u=>{bar.style.width=(u*100).toFixed(1)+"%"},
-      onEnd:()=>{$("flyHud").hidden=true;btn.textContent="Survoler le parcours";btn.setAttribute("aria-pressed","false");btn.removeAttribute("title");stage.classList.remove("flying");if(lastC)showWx(lastC)}});
+      onEnd:()=>{$("nearBtn").setAttribute("aria-pressed","false");$("nearBtn").textContent="Vue rapprochée";$("flyHud").hidden=true;btn.textContent="Survoler le parcours";btn.setAttribute("aria-pressed","false");btn.removeAttribute("title");stage.classList.remove("flying");if(lastC)showWx(lastC)}});
   }
   const weather=sortieP.then(async s=>{
     sortie=s;
@@ -1180,7 +1187,7 @@ function brg(p,q){const a=rad(p[0]),b=rad(q[0]),dl=rad(q[1]-p[1]);return(Math.at
     if(view){if(view.flying())view.stopFly(false);view.destroy();view=null}
     if(!msg){msg=document.createElement("div");msg.className="msg";stage.prepend(msg)}
     msg.textContent="Chargement du relief…";
-    mod=mod||await import("./js/relief3d.js?v=f99e84a857");
+    mod=mod||await import("./js/relief3d.js?v=69a21ce429");
     const vw=await mod.start(stage,{route,extra,nom:main,light,startLabel:sortie?(window.I18N?I18N.t("Départ"):"Départ"):"Serris",manifest:"js/relief/tuiles.json?v=9be3edc3da",colors:{head:v("--head"),tail:v("--tail"),cross:v("--cross")}});
     if(group!==g){vw.destroy();return}
     view=vw;msg.remove();msg=null;$("flyBtn").hidden=false;$("radarBtn").hidden=false;
@@ -1193,6 +1200,11 @@ function brg(p,q){const a=rad(p[0]),b=rad(q[0]),dl=rad(q[1]-p[1]);return(Math.at
     }
   }
   $("flyBtn").addEventListener("click",()=>startFly().catch(console.error));
+  $("nearBtn").addEventListener("click",()=>{
+    if(!view||!view.flying())return;
+    const on=view.setNear(!view.near());
+    $("nearBtn").setAttribute("aria-pressed",String(on));$("nearBtn").textContent=on?"Vue d'ensemble":"Vue rapprochée";
+  });
 
   /* Radar de pluie en direct (RainViewer, 2 dernières heures) posé sur le relief : les tuiles au zoom 7
      sont recomposées sur l'emprise de la 3D (projection Mercator → latitude), puis jouées en boucle. */

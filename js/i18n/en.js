@@ -559,6 +559,7 @@ I18N.add({
 "Ma position":"My location",
 "ma sortie":"my ride",
 "Maint.":"Now",
+"Maisons, immeubles et forêts en volume, photo aérienne en haute définition":"Houses, buildings and forests in 3D, high-definition aerial photo",
 "mar.":"Tue",
 "Match nul :":"Dead heat:",
 "Meilleur créneau":"Best window",
@@ -1192,6 +1193,8 @@ I18N.add({
 "Votre rythme":"Your pace",
 "Votre sortie":"Your ride",
 "Votre tracé, kilomètre par kilomètre":"Your track, kilometre by kilometre",
+"Vue d'ensemble":"Overview",
+"Vue rapprochée":"Close-up view",
 "Zoom in":"Zoom in",
 "Zoom out":"Zoom out"
 },

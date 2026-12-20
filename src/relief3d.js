@@ -15,6 +15,7 @@ import {
   FogExp2, Vector2, NoColorSpace, RepeatWrapping, PlaneGeometry, Points, PointsMaterial, IcosahedronGeometry, BoxGeometry, Vector4
 } from "three";
 import { Sky } from "three/examples/jsm/objects/Sky.js";
+import { makeProche } from "./proche.js";
 
 const KM_LAT = 111.2;
 const rad = d => d * Math.PI / 180;
@@ -112,6 +113,7 @@ export async function start(host, opts) {
   const sunU = { uSunH: { value: new Vector2(0, 1) }, uSunTan: { value: 0.3 } };
   const radarU = { uRadar: { value: null }, uRadarK: { value: 0 }, uRadBox: { value: new Vector4() } };
   const roadU = { uWet: { value: 0 }, uFrost: { value: 0 }, uSkyCol: { value: new Color(0xcfe2f2) } };
+  const hiU = { uHi: { value: null }, uHiK: { value: 0 }, uHiBox: { value: new Vector4() } };   // photo HD de la vue rapprochée
   await Promise.all(tiles.map(async t => {
     const nx = Math.round((t.lo1 - t.lo0) / A.dx) + 1, ny = Math.round((t.la1 - t.la0) / A.dy) + 1;
     const pos = new Float32Array(nx * ny * 3), uv = new Float32Array(nx * ny * 2), idx = [];
@@ -153,10 +155,10 @@ export async function start(host, opts) {
   const MAXC = 18;
   const shadowU = { uClouds: { value: Array.from({ length: MAXC }, () => new Vector3(0, -99, 0)) }, uShadow: { value: 0 }, uSun: { value: new Vector3(0.3, 0, 0.5) } };
   function groundShader(sh, tile) {
-    Object.assign(sh.uniforms, shadowU, sunU, roadU, radarU, { uSur: { value: tile.sur }, uSize: { value: tile.size }, uCan: { value: M.canopee || 3 } });
+    Object.assign(sh.uniforms, shadowU, sunU, roadU, radarU, hiU, { uSur: { value: tile.sur }, uSize: { value: tile.size }, uCan: { value: M.canopee || 3 } });
     sh.vertexShader = "varying vec3 vWp; varying vec2 vUv2;\n" + sh.vertexShader.replace("#include <project_vertex>", "#include <project_vertex>\nvWp = (modelMatrix * vec4(transformed, 1.)).xyz; vUv2 = uv;");
     sh.fragmentShader = `varying vec3 vWp; varying vec2 vUv2; uniform vec3 uClouds[${MAXC}]; uniform float uShadow; uniform vec3 uSun;
-      uniform sampler2D uSur, uRadar; uniform vec2 uSize, uSunH; uniform float uSunTan, uCan, uWet, uFrost, uRadarK; uniform vec3 uSkyCol; uniform vec4 uRadBox;
+      uniform sampler2D uSur, uRadar, uHi; uniform vec2 uSize, uSunH; uniform float uSunTan, uCan, uWet, uFrost, uRadarK, uHiK; uniform vec3 uSkyCol; uniform vec4 uRadBox, uHiBox;
       float sunVis() {
         // forêts et bâtiments : on remonte vers le soleil ; un sursol plus haut que le rayon fait de l'ombre
         float h0 = texture2D(uSur, vUv2).r * 40.;
@@ -180,6 +182,14 @@ export async function start(host, opts) {
       }\n` + sh.fragmentShader
       // givre ou neige : les champs blanchissent, les forêts un peu ; sol mouillé : plus sombre
       .replace("#include <map_fragment>", `#include <map_fragment>
+        if (uHiK > 0.) {
+          vec2 huv = vec2((vWp.x - uHiBox.x) / (uHiBox.z - uHiBox.x), 1. - (vWp.z - uHiBox.y) / (uHiBox.w - uHiBox.y));
+          if (huv.x > 0. && huv.x < 1. && huv.y > 0. && huv.y < 1.) {
+            vec4 hc = texture2D(uHi, huv); hc.rgb = pow(hc.rgb, vec3(1.12)) * .93;   // même rendu que la photo des tuiles (occlusion cuite)
+            float e = smoothstep(0., .05, min(min(huv.x, 1. - huv.x), min(huv.y, 1. - huv.y)));
+            diffuseColor.rgb = mix(diffuseColor.rgb, hc.rgb, hc.a * e * uHiK);
+          }
+        }
         float open = 1. - smoothstep(1.5, 6., texture2D(uSur, vUv2).r * 40.);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.88, .91, .95), uFrost * mix(.3, .8, open));
         diffuseColor.rgb *= 1. - .28 * uWet;`)
@@ -239,7 +249,8 @@ export async function start(host, opts) {
   scene.fog = new FogExp2(0xffffff, 0.012);
   let fogK = 1, fogBase = 30, snow = false;
   const applyFog = () => { scene.fog.density = 1.15 / (fogBase * 3.4 * fogK) + fogAmt * (fly ? 0.09 : 0.012); };
-  let fly = null;
+  let fly = null, near = false, proche = null;
+  const sunDir = new Vector3(0, 1, 0);
 
   // --- tracés : celui du groupe choisi, et les autres groupes en plus fin pour comparer ---
   const tubSeg = light ? 500 : 1100, radSeg = light ? 5 : 8;
@@ -349,11 +360,11 @@ export async function start(host, opts) {
 
   // départ, puis les villes les plus proches du tracé (à moins de 2,5 km), en évitant les doublons
   label(opts.startLabel || "Départ", route[0][1], route[0][0], true);
-  const near = VILLES.map(([n, lo, la]) => {
+  const nearV = VILLES.map(([n, lo, la]) => {
     let d = 1e9; for (let i = 0; i < route.length; i += 3) d = Math.min(d, Math.hypot((route[i][1] - lo) * kx, (route[i][0] - la) * KM_LAT));
     return { n, lo, la, d, d0: Math.hypot((route[0][1] - lo) * kx, (route[0][0] - la) * KM_LAT) };
   }).filter(v => v.d < 2.5 && v.d0 > 4).sort((a, b) => a.d - b.d).slice(0, light ? 3 : 5);
-  near.forEach(v => label(v.n, v.lo, v.la));
+  nearV.forEach(v => label(v.n, v.lo, v.la));
 
   // --- flèches de vent : couleur et longueur selon la force du vent qu'elles portent (vent moyen + rafales) ---
   const sh = new Shape();
@@ -435,6 +446,7 @@ export async function start(host, opts) {
     const night = !wx.day, grey = MathUtils.clamp((wx.cloud - 50) / 50, 0, 1) * 0.6 + (wx.rain > 0 ? 0.4 : 0);
     const sun = sunPos(wx.time ? new Date(wx.time) : new Date(), M.latc, M.lonc);
     const sd = new Vector3(Math.sin(sun.az) * Math.cos(sun.el), Math.sin(sun.el), -Math.cos(sun.az) * Math.cos(sun.el));
+    sunDir.copy(sd); if (proche) proche.setNight(night || sun.el < rad(-2) ? 1 : MathUtils.clamp(1 - sun.el / rad(6), 0, 1) * 0.6);
     const low = MathUtils.clamp(sun.el / rad(25), 0, 1);                      // 0 au ras de l'horizon, 1 soleil haut
     const veil = MathUtils.clamp((wx.cloud - 25) / 70, 0, 1) * 0.85 + (wx.rain > 0 ? 0.15 : 0);   // part du soleil cachée
     // ciel : physique le jour par temps clair ou mi-nuageux, dégradé gris ou nuit sinon
@@ -538,15 +550,18 @@ export async function start(host, opts) {
     let u, p;
     if (fly) {
       // survol : la caméra suit le cycliste, un peu en arrière et au-dessus, et regarde la route devant lui
-      fly.u = Math.min(0.9999, fly.u + dt / fly.seconds);
+      // vue rapprochée : on avance à ~300 m/s (soit ~1 000 km/h) pour laisser charger photo, bâtiments et arbres
+      fly.u = Math.min(0.9999, fly.u + (near ? dt * (light ? 0.24 : 0.3) / routeLen : dt / fly.seconds));
       u = fly.u; p = curve.getPointAt(u);
       const ahead = curve.getPointAt(Math.min(0.9999, u + 0.012)), tg = ahead.clone().sub(p); tg.y = 0; tg.normalize();
       fly.dir.lerp(tg, 1 - Math.exp(-dt * 1.5)).normalize();
-      const want = p.clone().addScaledVector(fly.dir, -3.2); want.y = Math.max(p.y, hy(elevXZ(want.x, want.z))) + 1.5;
+      const back = near ? 0.26 : 3.2, up = near ? 0.075 : 1.5, look = near ? 0.32 : 2.2;
+      const want = p.clone().addScaledVector(fly.dir, -back); want.y = Math.max(p.y, hy(elevXZ(want.x, want.z))) + up;
       const k = fly.first ? 1 : 1 - Math.exp(-dt * 2.5); fly.first = false;
-      fly.cam.lerp(want, k); fly.look.lerp(p.clone().addScaledVector(fly.dir, 2.2), k);
+      fly.cam.lerp(want, k); fly.look.lerp(p.clone().addScaledVector(fly.dir, look), k);
       camera.position.copy(fly.cam); camera.lookAt(fly.look);
-      if (!vegC || Math.hypot(p.x - vegC.x, p.z - vegC.z) > (light ? 0.5 : 0.8)) populate(p.x + fly.dir.x * 0.8, p.z + fly.dir.z * 0.8);
+      if (near) { proche.update(p, fly.dir); fitShadow(p); }
+      else if (!vegC || Math.hypot(p.x - vegC.x, p.z - vegC.z) > (light ? 0.5 : 0.8)) populate(p.x + fly.dir.x * 0.8, p.z + fly.dir.z * 0.8);
       fly.tick -= dt;
       if (fly.tick <= 0) { fly.tick = 0.35; const w = fly.wxAt(u); if (w) setWeather(w); fly.onStep && fly.onStep(u); }
       if (fly.u >= 0.9999) stopFly(true);
@@ -557,7 +572,7 @@ export async function start(host, opts) {
       u = MathUtils.clamp((t / 40) % 1, 0, 0.9999); p = curve.getPointAt(u);
     }
     sky.position.copy(camera.position); phys.position.copy(camera.position);
-    rider.position.copy(p); rider.position.y += 0.1;
+    rider.position.copy(p); rider.position.y += near ? 0.006 : 0.1;
     mists.forEach(({ tex, k }) => { if (tex.offset) { tex.offset.x += wind.x * anim * 0.004 * (k + 1); tex.offset.y -= wind.z * anim * 0.004 * (k + 1); } });
     halo.scale.setScalar(1 + 0.25 * Math.sin(t * 4));
 
@@ -710,6 +725,42 @@ export async function start(host, opts) {
     radarU.uRadarK.value = k; kick();
   }
 
+  // --- vue rapprochée (src/proche.js) ---
+  const routeLen = curve.getLength();
+  const surAt = (lon, lat) => {
+    if (!sampler) buildSampler();
+    for (const T of sampler) {
+      const { t, w, h, S } = T;
+      if (lon < t.lo0 || lon >= t.lo1 || lat < t.la0 || lat >= t.la1) continue;
+      const i = Math.min(w - 1, Math.floor((lon - t.lo0) / (t.lo1 - t.lo0) * w)), j = Math.min(h - 1, Math.floor((t.la1 - lat) / (t.la1 - t.la0) * h));
+      return S[(j * w + i) * 4] / 255 * 40;
+    }
+    return 0;
+  };
+  proche = makeProche({ scene, light, hiU, kx, toX, toZ, hy, elevXZ, surAt, kick: () => kick(),
+    toLon: x => (x + cx) / kx + M.lonc, toLat: z => M.latc - (z + cz) / KM_LAT, time: () => wx.time || Date.now() });
+  const nearGeo = new TubeGeometry(curve, tubSeg, 0.0016, radSeg, mainR.loop); nearGeo.setAttribute("color", mainR.tube.attributes.color);
+  const nearTube = new Mesh(nearGeo, tubeMat); nearTube.visible = false; nearTube.position.y = 0.006; scene.add(nearTube);
+  function fitShadow(p) {
+    if (light) return;
+    sunL.position.copy(p).addScaledVector(sunDir, 20); sunL.target.position.copy(p);
+    const sc = sunL.shadow.camera, half = 1.3;
+    sc.left = -half; sc.right = half; sc.top = half; sc.bottom = -half; sc.near = 1; sc.far = 40; sc.updateProjectionMatrix();
+  }
+  function setNear(v) {
+    v = !!v && !!fly;
+    if (v === near) return near;
+    near = v; proche.setOn(v);
+    trees.visible = houses.visible = !v; arrows.visible = !v;
+    thinMesh.visible = !v; nearTube.visible = v;
+    rider.scale.setScalar(v ? 0.03 : 0.35);
+    camera.near = v ? 0.004 : 0.1; camera.far = v ? 60 : 500; camera.updateProjectionMatrix();
+    fogBase = v ? 1 : 9; applyFog();
+    fly.first = true;
+    if (!v) setWeather(wx);
+    kick(); return near;
+  }
+
   // survol du parcours : opts = { seconds, wxAt(u) → météo au passage, onStep(u), onEnd() }
   function flyover(opts) {
     fly = { u: 0, seconds: opts.seconds || 50, wxAt: opts.wxAt || (() => null), onStep: opts.onStep, onEnd: opts.onEnd,
@@ -719,11 +770,12 @@ export async function start(host, opts) {
   }
   function stopFly(done) {
     if (!fly) return;
+    if (near) setNear(false);
     const f = fly; fly = null; idle = 0; resize();
     tubeMesh.visible = true; thinMesh.visible = false; rider.scale.setScalar(1); trees.visible = houses.visible = false;
     // les gouttes regagnent les nuages
     for (const d of drops) d[1] = -99;
     f.onEnd && f.onEnd(!!done);
   }
-  return { setWeather, destroy, flyover, stopFly, flying: () => !!fly, addMarkers, setRadar, extent: () => ({ ...ext }) };
+  return { setWeather, destroy, flyover, stopFly, flying: () => !!fly, setNear, near: () => near, addMarkers, setRadar, extent: () => ({ ...ext }) };
 }
