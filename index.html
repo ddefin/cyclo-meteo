@@ -21,7 +21,7 @@
 <meta name="apple-mobile-web-app-title" content="Météo cyclo">
 <meta name="theme-color" content="#0b0d0c">
 <script>try{var t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t}catch(e){}document.documentElement.classList.remove("no-js");if(matchMedia("(display-mode: standalone)").matches||navigator.standalone)document.documentElement.classList.add("app")</script>
-<script src="js/i18n.js?v=d9337a7e48"></script>
+<script src="js/i18n.js?v=1ff9ace57d"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://api.open-meteo.com" crossorigin>
@@ -183,6 +183,13 @@ html:lang(es) .h.inbest.first::before{content:"Franja"}
 .wx div{background:rgba(8,10,9,.72);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:8px 12px;font:500 .66rem/1.2 var(--f-mono);letter-spacing:.1em;text-transform:uppercase;color:#a6b0a6}
 .wx b{display:block;font:800 1.5rem/1.05 var(--f-display);letter-spacing:0;color:#f1f3ee;text-transform:none;margin-top:2px}
 .wx .compass{display:inline-block;width:15px;height:15px;vertical-align:-1px;margin-left:5px;transition:transform .6s;color:var(--fluo)}
+.fly{position:absolute;right:14px;top:14px;z-index:2;font:700 .9rem/1 var(--f-body);padding:12px 18px 12px 38px;min-height:44px;border-radius:99px;border:0;background:var(--fluo);color:var(--fluo-ink);cursor:pointer;box-shadow:0 8px 24px -8px rgba(0,0,0,.7)}
+.fly::before{content:"";position:absolute;left:16px;top:50%;margin-top:-6px;border:6px solid transparent;border-left:10px solid currentColor;border-right:0}
+.fly[aria-pressed="true"]::before{border:0;width:10px;height:12px;margin-top:-6px;background:linear-gradient(90deg,currentColor 35%,transparent 35% 65%,currentColor 65%)}
+.fly:disabled{opacity:.7;cursor:wait}
+.flyhud{position:absolute;left:0;right:0;bottom:0;height:4px;background:rgba(255,255,255,.12);pointer-events:none}
+.flyhud i{display:block;height:100%;width:0;background:var(--fluo)}
+@media (max-width:720px){.fly{top:auto;bottom:72px;right:10px}}
 .wscale{position:absolute;right:14px;bottom:14px;width:min(300px,calc(100% - 28px));background:rgba(8,10,9,.72);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:8px 12px;pointer-events:none;font:500 .6rem/1.2 var(--f-mono);letter-spacing:.08em;text-transform:uppercase;color:#a6b0a6}
 .wscale i{display:block;height:6px;border-radius:3px;margin:6px 0 4px;background:linear-gradient(90deg,#bfe6ff 0%,#5fd3ff 15.4%,#7cf08a 30.8%,#ffe14a 46.2%,#ff9a2e 61.5%,#ff4d6d 76.9%,#c77dff 100%)}
 .wscale em{display:flex;justify-content:space-between;font-style:normal;letter-spacing:0;text-transform:none}
@@ -419,6 +426,8 @@ details p{color:var(--muted);margin-top:10px;max-width:46rem}
       <div>Temp.<b id="wxTemp">…</b></div>
       <div>Ciel<b id="wxSky">…</b></div>
     </div>
+    <button type="button" class="fly" id="flyBtn" aria-pressed="false" hidden>Survoler le parcours</button>
+    <div class="flyhud" id="flyHud" hidden><i id="flyBar"></i></div>
     <div class="wscale"><span>Force du vent sur les flèches</span><i></i><em><b>0</b><b>10</b><b>20</b><b>30</b><b>40</b><b>50</b><b>65 km/h</b></em></div>
   </div>
   <div class="stage-foot">
@@ -931,7 +940,7 @@ function brg(p,q){const a=rad(p[0]),b=rad(q[0]),dl=rad(q[1]-p[1]);return(Math.at
   const stage=document.getElementById("stage"),$=id=>document.getElementById(id);
   let msg=$("stageMsg");
   const card=["N","NE","E","SE","S","SO","O","NO"],dirTxt=d=>card[Math.round(d/45)%8];
-  const sky=(c,r,code)=>code>=95?"Orage":r>=2?"Pluie":r>0?"Pluie faible":code>=71&&code<=77?"Neige":code===45||code===48?"Brouillard":c<20?"Dégagé":c<60?"Nuageux":c<90?"Très nuageux":"Couvert";
+  const sky=(c,r,code)=>code>=95?"Orage":(code>=71&&code<=77)||code===85||code===86?"Neige":r>=2?"Pluie":r>0?"Pluie faible":code>=71&&code<=77?"Neige":code===45||code===48?"Brouillard":c<20?"Dégagé":c<60?"Nuageux":c<90?"Très nuageux":"Couvert";
   const fmtH=t=>t.slice(11,16).replace(/^0/,"").replace(":00"," h").replace(":"," h ");
   const jour=d=>d.toLocaleDateString((window.I18N?I18N.loc:"fr-FR"),{weekday:"long",day:"numeric",month:"long",timeZone:"Europe/Paris"});
   let view=null,wx=null,sortie=null,group=null;
@@ -945,7 +954,7 @@ function brg(p,q){const a=rad(p[0]),b=rad(q[0]),dl=rad(q[1]-p[1]);return(Math.at
   async function meteo(lat,lon,depart){
     const u=new URL("https://api.open-meteo.com/v1/forecast");
     u.searchParams.set("latitude",lat.toFixed(4));u.searchParams.set("longitude",lon.toFixed(4));u.searchParams.set("timezone","Europe/Paris");
-    const vars="temperature_2m,apparent_temperature,precipitation,cloud_cover,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,is_day";
+    const vars="temperature_2m,apparent_temperature,precipitation,cloud_cover,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,is_day,visibility";
     const ahead=depart?(depart-Date.now())/864e5:0;
     if(depart&&ahead>0.04&&ahead<15){
       u.searchParams.set("hourly",vars);
@@ -963,15 +972,72 @@ function brg(p,q){const a=rad(p[0]),b=rad(q[0]),dl=rad(q[1]-p[1]);return(Math.at
     if(c.wind_direction_10m==null)throw 0;
     return {...c,quand:"Relevé de "+fmtH(c.time)+", modèle Météo-France"};
   }
-  function showWx(c){
-    wx={time:c.time?c.time+(c.time.length<=16?":00":""):null,from:c.wind_direction_10m,speed:c.wind_speed_10m,gust:c.wind_gusts_10m??c.wind_speed_10m,cloud:c.cloud_cover??0,rain:c.precipitation??0,day:c.is_day??1};
+  const toWx=c=>({time:c.time?c.time+(c.time.length<=16?":00":""):null,from:c.wind_direction_10m,speed:c.wind_speed_10m,gust:c.wind_gusts_10m??c.wind_speed_10m,cloud:c.cloud_cover??0,rain:c.precipitation??0,day:c.is_day??1,vis:c.visibility!=null?c.visibility/1000:null,code:c.weather_code});
+  let lastC=null;
+  function showWx(c){lastC=c;wx=toWx(c);paintWx(c,wx);if(view)view.setWeather(wx);}
+  function paintWx(c,wx){
     $("wxWind").innerHTML=`${dirTxt(wx.from)} ${Math.round(wx.speed)} km/h<svg class="compass" viewBox="0 0 16 16" style="transform:rotate(${wx.from+180}deg)" aria-hidden="true"><path d="M8 1l4 10-4-2-4 2z" fill="currentColor"/></svg>`;
     $("wxGust").textContent=Math.round(wx.gust)+" km/h";
     $("wxTemp").textContent=Math.round(c.temperature_2m)+" °C";
     $("wxTemp").parentNode.title="Ressenti "+Math.round(c.apparent_temperature)+" °C";
     $("wxSky").textContent=sky(wx.cloud,wx.rain,c.weather_code);
     $("wxWhen").textContent=c.quand;
-    if(view)view.setWeather(wx);
+  }
+
+  /* Survol du parcours : météo prévue à chaque endroit à l'heure où le groupe y passera.
+     Vitesses moyennes indicatives des groupes du club ; prévision horaire à 8 points du tracé. */
+  const VITESSE={G1:28,G2:25,G3:22};
+  function cumKm(pts){const R=6371,o=[0];for(let i=1;i<pts.length;i++){const a=pts[i-1],b=pts[i],dl=rad(b[0]-a[0]),dn=rad(b[1]-a[1]),h=Math.sin(dl/2)**2+Math.cos(rad(a[0]))*Math.cos(rad(b[0]))*Math.sin(dn/2)**2;o.push(o[i-1]+2*R*Math.asin(Math.sqrt(h)))}return o}
+  async function meteoParcours(pts,depart){
+    const km=cumKm(pts),tot=km[km.length-1],N=8,samp=[];
+    for(let k=0;k<N;k++){const d=tot*k/(N-1);let i=km.findIndex(v=>v>=d);if(i<0)i=pts.length-1;samp.push({km:d,lat:pts[i][0],lon:pts[i][1]})}
+    const ahead=(depart-Date.now())/864e5;
+    if(!(ahead>-0.2&&ahead<14))return null;
+    const u=new URL("https://api.open-meteo.com/v1/forecast");
+    u.searchParams.set("latitude",samp.map(p=>p.lat.toFixed(4)).join(","));u.searchParams.set("longitude",samp.map(p=>p.lon.toFixed(4)).join(","));
+    u.searchParams.set("timezone","Europe/Paris");
+    u.searchParams.set("hourly","temperature_2m,apparent_temperature,precipitation,cloud_cover,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,is_day,visibility");
+    const d0=new Date(depart).toLocaleDateString("sv-SE",{timeZone:"Europe/Paris"}),d1=new Date(depart+864e5).toLocaleDateString("sv-SE",{timeZone:"Europe/Paris"});
+    u.searchParams.set("start_date",d0);u.searchParams.set("end_date",d1);
+    if(ahead<=3.5)u.searchParams.set("models","meteofrance_seamless");
+    const r=await fetch(u);if(!r.ok)throw 0;let j=await r.json();if(!Array.isArray(j))j=[j];
+    samp.forEach((p,k)=>p.h=j[k].hourly);
+    return {tot,samp};
+  }
+  function wxAtFactory(R,depart,speed){
+    const h0=+new Intl.DateTimeFormat("en-GB",{hour:"numeric",hourCycle:"h23",timeZone:"Europe/Paris"}).format(new Date(depart))+new Date(depart).getMinutes()/60;
+    return u=>{
+      const km=u*R.tot,f=Math.min(R.samp.length-1.0001,km/R.tot*(R.samp.length-1)),i=Math.floor(f),a=f-i,P=R.samp[i],Q=R.samp[i+1];
+      const hr=Math.min(47,h0+km/speed),hi=Math.floor(hr),b=hr-hi;
+      const v=(S,n)=>{const x=S.h[n];if(!x||x[hi]==null)return null;return x[Math.min(47,hi+1)]!=null?x[hi]*(1-b)+x[Math.min(47,hi+1)]*b:x[hi]};
+      const m=n=>{const p=v(P,n),q=v(Q,n);return p==null?q:q==null?p:p*(1-a)+q*a};
+      const near=a<.5?P:Q,hn=Math.round(hr)>47?47:Math.round(hr);
+      const c={time:near.h.time[hn],temperature_2m:m("temperature_2m"),apparent_temperature:m("apparent_temperature"),precipitation:m("precipitation"),cloud_cover:m("cloud_cover"),
+        weather_code:near.h.weather_code[hn],wind_speed_10m:m("wind_speed_10m"),wind_direction_10m:near.h.wind_direction_10m[hn],wind_gusts_10m:m("wind_gusts_10m"),is_day:near.h.is_day[hn],visibility:m("visibility")};
+      if(c.wind_direction_10m==null)return null;
+      const t=new Date(depart+km/speed*3600e3).toLocaleTimeString("fr-FR",{hour:"numeric",minute:"2-digit",timeZone:"Europe/Paris"}).replace(":"," h ");
+      c.quand="Au km "+Math.round(km)+", passage vers "+t+" (moyenne "+speed+" km/h)";
+      return c;
+    };
+  }
+  let flyR=null,flyKey="";
+  async function startFly(){
+    if(!view)return;
+    const btn=$("flyBtn");
+    if(view.flying()){view.stopFly(false);return}
+    const route=sortie&&group?sortie.groupes[group].pts:P,speed=VITESSE[group]||25;
+    const dep=sortie?new Date(sortie.depart).getTime():Date.now();
+    btn.disabled=true;btn.textContent="Préparation du survol…";
+    const key=(sortie?sortie.depart:"")+group;
+    if(flyKey!==key){flyKey=key;try{flyR=await meteoParcours(route,dep)}catch(e){flyR=null}}
+    btn.disabled=false;
+    const at=flyR?wxAtFactory(flyR,dep,speed):(u=>lastC?{...lastC,quand:"Au km "+Math.round(u*cumKm(route).at(-1))+" · météo du départ"}:null);
+    const bar=$("flyBar");$("flyHud").hidden=false;
+    btn.textContent="Arrêter le survol";btn.setAttribute("aria-pressed","true");
+    view.flyover({seconds:matchMedia("(max-width:720px)").matches?45:60,
+      wxAt:u=>{const c=at(u);if(!c)return null;paintWx(c,toWx(c));return toWx(c)},
+      onStep:u=>{bar.style.width=(u*100).toFixed(1)+"%"},
+      onEnd:()=>{$("flyHud").hidden=true;btn.textContent="Survoler le parcours";btn.setAttribute("aria-pressed","false");if(lastC)showWx(lastC)}});
   }
   const weather=sortieP.then(async s=>{
     sortie=s;
@@ -1004,15 +1070,16 @@ function brg(p,q){const a=rad(p[0]),b=rad(q[0]),dl=rad(q[1]-p[1]);return(Math.at
     group=g;
     const route=sortie?sortie.groupes[g].pts:P;
     document.querySelectorAll("#groups button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.g===g)));
-    if(view){view.destroy();view=null}
+    if(view){if(view.flying())view.stopFly(false);view.destroy();view=null}
     if(!msg){msg=document.createElement("div");msg.className="msg";stage.prepend(msg)}
     msg.textContent="Chargement du relief…";
-    mod=mod||await import("./js/relief3d.js?v=1a8c37d452");
+    mod=mod||await import("./js/relief3d.js?v=ae67a209dd");
     const vw=await mod.start(stage,{route,light,startLabel:sortie?(window.I18N?I18N.t("Départ"):"Départ"):"Serris",manifest:"js/relief/tuiles.json?v=9be3edc3da",colors:{head:v("--head"),tail:v("--tail"),cross:v("--cross")}});
     if(group!==g){vw.destroy();return}
-    view=vw;msg.remove();msg=null;
+    view=vw;msg.remove();msg=null;$("flyBtn").hidden=false;
     if(wx)view.setWeather(wx);
   }
+  $("flyBtn").addEventListener("click",()=>startFly().catch(console.error));
   let started=false;
   const go=async()=>{
     if(started)return;started=true;
