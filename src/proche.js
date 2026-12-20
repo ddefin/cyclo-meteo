@@ -4,10 +4,11 @@
 // peupleraies, haies, vergers). Tout est chargé à la volée par cases d'environ 1,5 km depuis la
 // Géoplateforme (WMS et WFS, CORS ouvert), puis oublié quand le cycliste s'éloigne.
 import {
-  BufferGeometry, BufferAttribute, Mesh, MeshStandardMaterial, MeshDepthMaterial, RGBADepthPacking, InstancedMesh,
+  BufferGeometry, BufferAttribute, Mesh, MeshStandardMaterial, MeshStandardNodeMaterial, InstancedMesh,
   IcosahedronGeometry, ConeGeometry, CylinderGeometry, PlaneGeometry, CanvasTexture, SRGBColorSpace, DoubleSide,
   Color, Object3D, ShapeUtils, Vector2, Vector3, MathUtils, Group, SphereGeometry, TorusGeometry, Quaternion
-} from "three";
+} from "three/webgpu";
+import { attribute, uniform, vertexColor, vec2, vec3, vec4, float, floor, fract, step, sin, dot, mix } from "three/tsl";
 import { mergeGeometries, mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 const GEO = "https://data.geopf.fr";
@@ -38,25 +39,24 @@ function branchTexture() {
 export function makeProche(E) {
   const { scene, light } = E;
   const VS = 1.2 / 1000;                           // hauteur des objets : mètres → unités de la scène (légèrement exagérée)
-  const S = light ? 768 : 1024;                    // pixels de photo par case
-  const R = light ? 0.8 : 1.05;                     // rayon des arbres autour du cycliste (km)
-  const SP = light ? 0.013 : 0.009;               // espacement des arbres en forêt (km)
-  const MAXT = light ? 7000 : 22000;
+  const S = E.hiU.S;                               // pixels de photo par case
+  const CS = E.shadows;                            // ombres portées actives (ordinateur, ou WebGPU)
+  // WebGPU tient plus d'objets à l'image : forêt plus dense et plus étendue autour du cycliste
+  const G = !!E.gpu;
+  const R = light ? (G ? 1.0 : 0.8) : (G ? 1.35 : 1.05);   // rayon des arbres autour du cycliste (km)
+  const SP = light ? (G ? 0.0105 : 0.013) : (G ? 0.0075 : 0.009);   // espacement des arbres en forêt (km)
+  const MAXT = light ? (G ? 14000 : 7000) : (G ? 40000 : 22000);
   const cells = new Map();
   let on = false, centre = null, popAt = null, busy = 0;
   const queue = [];
 
   // --- photo HD : un canevas de 3 × 3 cases autour du cycliste, posé sur le sol par le shader du relief ---
-  const patch = document.createElement("canvas"); patch.width = patch.height = 3 * S;
+  const patch = E.hiU.hiCv, hiTex = E.hiU.hiTex;
   const pg = patch.getContext("2d");
-  const hiTex = new CanvasTexture(patch); hiTex.colorSpace = SRGBColorSpace; hiTex.anisotropy = 8;
-  E.hiU.uHi.value = hiTex;
   // masque de l'eau (rivières, étangs, lacs de la BD TOPO), même emprise que la photo
   const WS = S / 2;
-  const wpatch = document.createElement("canvas"); wpatch.width = wpatch.height = 3 * WS;
+  const wpatch = E.hiU.watCv, watTex = E.hiU.watTex;
   const wg = wpatch.getContext("2d");
-  const watTex = new CanvasTexture(wpatch);
-  E.hiU.uWat.value = watTex;
   function drawPatch() {
     if (!centre) return;
     pg.clearRect(0, 0, patch.width, patch.height);
@@ -182,24 +182,17 @@ export function makeProche(E) {
   }
 
   // --- bâtiments ---
-  const night = { value: 0 };
-  const houseMat = new MeshStandardMaterial({ vertexColors: true, roughness: 0.86, metalness: 0, side: DoubleSide });
-  houseMat.onBeforeCompile = sh => {
-    sh.uniforms.uNight = night;
-    sh.vertexShader = "attribute vec2 wuv; attribute float win; varying vec2 vWuv; varying float vWin;\n" +
-      sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvWuv = wuv; vWin = win;");
-    sh.fragmentShader = "varying vec2 vWuv; varying float vWin; uniform float uNight; float isWin = 0.; float litW = 0.;\n" + sh.fragmentShader
-      .replace("#include <color_fragment>", `#include <color_fragment>
-        if (vWin > .5) {
-          // fenêtres : une travée tous les 3,2 m, un étage tous les 2,9 m, sous la gouttière
-          vec2 g = vec2(vWuv.x / 3.2, vWuv.y / 2.9), f = fract(g), id = floor(g);
-          isWin = step(.3, f.x) * step(f.x, .7) * step(.3, f.y) * step(f.y, .8) * step(vWuv.y + .7, vWin) * step(.2, vWuv.y);
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.07, .09, .12), isWin);
-          litW = isWin * step(.55, fract(sin(dot(id, vec2(12.9898, 78.233))) * 43758.5453));
-        }`)
-      .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += litW * uNight * vec3(1., .72, .38) * 1.6;");
-  };
-  houseMat.customProgramCacheKey = () => "bati";
+  const night = uniform(0);
+  const houseMat = new MeshStandardNodeMaterial({ roughness: 0.86, metalness: 0, side: DoubleSide });
+  {
+    // fenêtres : une travée tous les 3,2 m, un étage tous les 2,9 m, sous la gouttière ; certaines allumées la nuit
+    const wuv = attribute("wuv", "vec2"), win = attribute("win", "float");
+    const g = vec2(wuv.x.div(3.2), wuv.y.div(2.9)), f = fract(g), id = floor(g);
+    const isWin = step(0.3, f.x).mul(step(f.x, 0.7)).mul(step(0.3, f.y)).mul(step(f.y, 0.8)).mul(step(wuv.y.add(0.7), win)).mul(step(0.2, wuv.y)).mul(step(0.5, win));
+    houseMat.colorNode = vec4(mix(vertexColor().rgb, vec3(0.07, 0.09, 0.12), isWin), 1);
+    const lit = isWin.mul(step(0.55, fract(sin(dot(id, vec2(12.9898, 78.233))).mul(43758.5453))));
+    houseMat.emissiveNode = vec3(1, 0.72, 0.38).mul(lit.mul(night).mul(1.6));
+  }
   const WALL = {
     "Résidentiel": [0xd9cdb6, 0xcdbfa4, 0xe0d8c8, 0xc9b48f, 0xc2b6a2, 0xd3c2a4],
     "Commercial et services": [0xc9c9c4, 0xb8bcbf, 0xd6d3cb, 0xafb4b6],
@@ -298,7 +291,7 @@ export function makeProche(E) {
     geo.setAttribute("wuv", new BufferAttribute(new Float32Array(wuv), 2));
     geo.setAttribute("win", new BufferAttribute(new Float32Array(win), 1));
     geo.computeVertexNormals();
-    const m = new Mesh(geo, houseMat); m.castShadow = m.receiveShadow = !light; m.visible = on;
+    const m = new Mesh(geo, houseMat); m.castShadow = m.receiveShadow = CS; m.visible = on;
     c.mesh = m; scene.add(m); E.kick();
   }
 
@@ -313,13 +306,12 @@ export function makeProche(E) {
   const pl2 = pl1.clone(); pl2.rotateY(Math.PI / 2);
   const bareGeo = mergeGeometries([pl1, pl2]);
   const bTex = branchTexture();
-  const mk = (geo, mat, n, shadow) => { const m = new InstancedMesh(geo, mat, n); m.count = 0; m.frustumCulled = false; m.visible = false; m.castShadow = shadow && !light; m.receiveShadow = !light; scene.add(m); return m; };
+  const mk = (geo, mat, n, shadow) => { const m = new InstancedMesh(geo, mat, n); m.count = 0; m.frustumCulled = false; m.visible = false; m.castShadow = shadow && CS; m.receiveShadow = CS; scene.add(m); return m; };
   const trunks = mk(trunkGeo, new MeshStandardMaterial({ color: 0x4d4136, roughness: 1 }), MAXT, true);
   const leaves = mk(leafGeo, new MeshStandardMaterial({ roughness: 0.95, flatShading: false }), MAXT, true);
   const cones = mk(coneGeo, new MeshStandardMaterial({ roughness: 0.95, flatShading: true }), MAXT, true);
   const bareMat = new MeshStandardMaterial({ map: bTex, alphaTest: 0.35, side: DoubleSide, roughness: 1 });
   const bare = mk(bareGeo, bareMat, MAXT, true);
-  bare.customDepthMaterial = new MeshDepthMaterial({ depthPacking: RGBADepthPacking, map: bTex, alphaTest: 0.35 });
   for (const m of [leaves, cones, bare]) m.setColorAt(0, _c.set(0x557744));
   const all = [trunks, leaves, cones, bare];
   const _o = new Object3D(), tc = new Color(), green = new Color(0x4f6b35), dark = new Color(0x2c4430), barec = new Color(0x67625c);
@@ -389,16 +381,16 @@ export function makeProche(E) {
   const mFrame = mat(0x22262a), mJersey = mat(0xd7ff3d), mShort = mat(0x15171a), mSkin = mat(0xd9a988), mHelmet = mat(0xf2f2f2), mTyre = mat(0x111111);
   const unitCyl = new CylinderGeometry(1, 1, 1, 8); unitCyl.translate(0, 0.5, 0);
   const _up = new Vector3(0, 1, 0), _q = new Quaternion(), _v = new Vector3();
-  const limb = (m, r) => { const o = new Mesh(unitCyl, m); o.userData.r = r; o.castShadow = !light; bike.add(o); return o; };
+  const limb = (m, r) => { const o = new Mesh(unitCyl, m); o.userData.r = r; o.castShadow = CS; bike.add(o); return o; };
   const place = (o, a, b) => { _v.subVectors(b, a); const L = _v.length(); o.position.copy(a); o.quaternion.copy(_q.setFromUnitVectors(_up, _v.normalize())); o.scale.set(o.userData.r, L, o.userData.r); };
   const V = (x, y, z) => new Vector3(x, y, z);
   const wheelGeo = new TorusGeometry(0.34, 0.03, 6, 24); wheelGeo.rotateY(Math.PI / 2);
-  const wheels = [V(0, 0.34, -0.52), V(0, 0.34, 0.52)].map(p => { const w = new Mesh(wheelGeo, mTyre); w.position.copy(p); w.castShadow = !light; bike.add(w); return w; });
+  const wheels = [V(0, 0.34, -0.52), V(0, 0.34, 0.52)].map(p => { const w = new Mesh(wheelGeo, mTyre); w.position.copy(p); w.castShadow = CS; bike.add(w); return w; });
   const BB = V(0, 0.3, -0.04), SEAT = V(0, 0.86, -0.24), HEAD = V(0, 0.8, 0.36), BAR = V(0, 0.9, 0.42);
   for (const [a, b] of [[wheels[0].position, BB], [BB, SEAT], [SEAT, wheels[0].position], [BB, HEAD], [SEAT, HEAD], [HEAD, wheels[1].position], [HEAD, BAR]]) place(limb(mFrame, 0.018), a, b);
   const HIP = V(0, 0.95, -0.2), SH = V(0, 1.34, 0.22);
   place(limb(mJersey, 0.13), HIP, SH);
-  const head = new Mesh(new SphereGeometry(0.13, 12, 10), mHelmet); head.position.set(0, 1.5, 0.34); head.castShadow = !light; bike.add(head);
+  const head = new Mesh(new SphereGeometry(0.13, 12, 10), mHelmet); head.position.set(0, 1.5, 0.34); head.castShadow = CS; bike.add(head);
   for (const x of [-0.17, 0.17]) { const e = V(x, 1.12, 0.36); place(limb(mJersey, 0.05), V(x, 1.3, 0.2), e); place(limb(mSkin, 0.04), e, V(x * 0.8, 0.92, 0.42)); }
   const legs = [-0.1, 0.1].map(x => ({ x, th: limb(mShort, 0.07), sh: limb(mSkin, 0.05) }));
   bike.scale.setScalar(0.0065);
