@@ -292,7 +292,11 @@ export async function start(host, opts) {
   // tracé fin pour le survol, vu de près (mêmes couleurs)
   const thin = new TubeGeometry(curve, tubSeg, 0.022, radSeg, mainR.loop); thin.setAttribute("color", mainR.tube.attributes.color);
   const thinMesh = new Mesh(thin, tubeMat); thinMesh.visible = false; scene.add(thinMesh);
-  function colorRoute(windFrom) { mainR.color(windFrom); others.forEach(o => o.color(windFrom)); }
+  let lastFrom = null;
+  function colorRoute(windFrom) {
+    mainR.color(windFrom); others.forEach(o => o.color(windFrom));
+    if (proche && lastFrom !== Math.round(windFrom)) { lastFrom = Math.round(windFrom); proche.routeChanged(); }
+  }
 
   const rider = new Mesh(new SphereGeometry(0.16, 16, 12), new MeshBasicMaterial({ color: 0xffffff, fog: false }));
   const halo = new Mesh(new SphereGeometry(0.34, 16, 12), new MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.25, depthWrite: false, fog: false }));
@@ -552,8 +556,11 @@ export async function start(host, opts) {
       // survol : la caméra suit le cycliste, un peu en arrière et au-dessus, et regarde la route devant lui
       // vue rapprochée : on avance à ~300 m/s (soit ~1 000 km/h) pour laisser charger photo, bâtiments et arbres
       fly.u = Math.min(0.9999, fly.u + (near ? dt * (light ? 0.24 : 0.3) / routeLen : dt / fly.seconds));
-      u = fly.u; p = curve.getPointAt(u);
-      const ahead = curve.getPointAt(Math.min(0.9999, u + 0.012)), tg = ahead.clone().sub(p); tg.y = 0; tg.normalize();
+      // en vue rapprochée, le cycliste suit le tracé calé sur les routes, posé au sol (le tracé du survol passe 70 m au-dessus)
+      const cv = near && roadCurve ? roadCurve : curve;
+      u = fly.u; p = cv.getPointAt(u);
+      if (near) p.y = hy(elevXZ(p.x, p.z));
+      const ahead = cv.getPointAt(Math.min(0.9999, u + (near ? 0.25 / routeLen : 0.012))), tg = ahead.clone().sub(p); tg.y = 0; tg.normalize();
       fly.dir.lerp(tg, 1 - Math.exp(-dt * 1.5)).normalize();
       const back = near ? 0.26 : 3.2, up = near ? 0.075 : 1.5, look = near ? 0.32 : 2.2;
       const want = p.clone().addScaledVector(fly.dir, -back); want.y = Math.max(p.y, hy(elevXZ(want.x, want.z))) + up;
@@ -572,7 +579,7 @@ export async function start(host, opts) {
       u = MathUtils.clamp((t / 40) % 1, 0, 0.9999); p = curve.getPointAt(u);
     }
     sky.position.copy(camera.position); phys.position.copy(camera.position);
-    rider.position.copy(p); rider.position.y += near ? 0.006 : 0.1;
+    rider.position.copy(p); rider.position.y += near ? 0.004 : 0.1;
     mists.forEach(({ tex, k }) => { if (tex.offset) { tex.offset.x += wind.x * anim * 0.004 * (k + 1); tex.offset.y -= wind.z * anim * 0.004 * (k + 1); } });
     halo.scale.setScalar(1 + 0.25 * Math.sin(t * 4));
 
@@ -737,10 +744,16 @@ export async function start(host, opts) {
     }
     return 0;
   };
-  proche = makeProche({ scene, light, hiU, kx, toX, toZ, hy, elevXZ, surAt, kick: () => kick(),
+  // tracé calé sur les routes IGN (tools/vcve/caler.py), sinon le GPX
+  const road = opts.trace && opts.trace.length > 10 ? opts.trace : route;
+  let roadCurve = null;
+  if (opts.trace && opts.trace.length > 10) {
+    const rp = [];
+    for (const q of opts.trace) { const v = new Vector3(toX(q[1]), 0, toZ(q[0])); if (!rp.length || v.distanceTo(rp[rp.length - 1]) > 0.004) rp.push(v); }
+    roadCurve = new CatmullRomCurve3(rp, mainR.loop && rp[0].distanceTo(rp[rp.length - 1]) < 0.4, "centripetal");
+  }
+  proche = makeProche({ scene, light, hiU, kx, toX, toZ, hy, elevXZ, surAt, kick: () => kick(), route: road, colors: C, windFrom: () => wx.from,
     toLon: x => (x + cx) / kx + M.lonc, toLat: z => M.latc - (z + cz) / KM_LAT, time: () => wx.time || Date.now() });
-  const nearGeo = new TubeGeometry(curve, tubSeg, 0.0016, radSeg, mainR.loop); nearGeo.setAttribute("color", mainR.tube.attributes.color);
-  const nearTube = new Mesh(nearGeo, tubeMat); nearTube.visible = false; nearTube.position.y = 0.006; scene.add(nearTube);
   function fitShadow(p) {
     if (light) return;
     sunL.position.copy(p).addScaledVector(sunDir, 20); sunL.target.position.copy(p);
@@ -752,7 +765,7 @@ export async function start(host, opts) {
     if (v === near) return near;
     near = v; proche.setOn(v);
     trees.visible = houses.visible = !v; arrows.visible = !v;
-    thinMesh.visible = !v; nearTube.visible = v;
+    thinMesh.visible = !v;                       // en vue rapprochée, le tracé est peint sur la photo, au sol
     rider.scale.setScalar(v ? 0.03 : 0.35);
     camera.near = v ? 0.004 : 0.1; camera.far = v ? 60 : 500; camera.updateProjectionMatrix();
     fogBase = v ? 1 : 9; applyFog();

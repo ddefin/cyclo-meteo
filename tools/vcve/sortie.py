@@ -77,6 +77,8 @@ def main():
     else:
         text = open(src, encoding="utf-8").read()
     lib = json.load(open("data/parcours-vcve.json", encoding="utf-8"))["parcours"]
+    try: traces = json.load(open("data/traces-vcve.json", encoding="utf-8"))   # tracés calés sur les routes (caler.py)
+    except FileNotFoundError: traces = {}
     # la sortie reste affichée jusqu'à 4 h après le départ ; la suivante est jointe pour que la page
     # passe d'elle-même à la sortie de la semaine d'après sans attendre la prochaine exécution
     found = []
@@ -89,6 +91,7 @@ def main():
             if cands and cands[0][0] >= 0.5:
                 r = cands[0][1]
                 groups[g] = {"parcours": r["nom"], "km": r["km"], "dplus": r["dplus"], "pts": r["pts"]}
+                if r["nom"] in traces: groups[g]["trace"] = traces[r["nom"]]
         if not groups:
             print("Pas de parcours trouvé pour", ev["summary"], "; sortie suivante.", file=sys.stderr)
             continue

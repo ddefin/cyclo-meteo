@@ -16,6 +16,7 @@ const VEG = { "Forêt fermée de feuillus": 1, "Bois": 1, "Forêt ouverte": 1, "
   "Peupleraie": 4, "Haie": 5, "Verger": 6, "Lande ligneuse": 7 };
 const MS = 128;                                    // résolution des masques de végétation et de l'échantillon photo (px par case)
 
+const rad0 = d => d * Math.PI / 180;
 const hash = (a, b) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); };
 
 function branchTexture() {
@@ -37,7 +38,7 @@ function branchTexture() {
 export function makeProche(E) {
   const { scene, light } = E;
   const VS = 1.2 / 1000;                           // hauteur des objets : mètres → unités de la scène (légèrement exagérée)
-  const S = light ? 512 : 1024;                    // pixels de photo par case
+  const S = light ? 768 : 1024;                    // pixels de photo par case
   const R = light ? 0.8 : 1.05;                     // rayon des arbres autour du cycliste (km)
   const SP = light ? 0.013 : 0.009;               // espacement des arbres en forêt (km)
   const MAXT = light ? 7000 : 22000;
@@ -58,6 +59,30 @@ export function makeProche(E) {
       if (c && c.img) pg.drawImage(c.img, (di + 1) * S, (1 - dj) * S, S, S);
     }
     const lo0 = (centre.ci - 1) * CLO, lo1 = (centre.ci + 2) * CLO, la0 = (centre.cj - 1) * CLA, la1 = (centre.cj + 2) * CLA;
+    // le tracé du GPX, peint sur la photo : il colle à la route au lieu de flotter au-dessus
+    if (E.route) {
+      const W = patch.width, Hh = patch.height, X = lon => (lon - lo0) / (lo1 - lo0) * W, Y = lat => (la1 - lat) / (la1 - la0) * Hh;
+      const pxm = W / ((lo1 - lo0) * E.kx * 1000);                     // pixels par mètre
+      pg.lineCap = pg.lineJoin = "round";
+      const rt = E.route, m = 0.004, wf = E.windFrom() || 0, k = Math.cos(rad0((rt[0][0] + rt.at(-1)[0]) / 2));
+      // couleur de chaque tronçon selon le vent (face, travers, dos), sur un cap lissé de quelques points
+      const col = i => {
+        const a = rt[Math.max(0, i - 3)], b = rt[Math.min(rt.length - 1, i + 2)];
+        const brg = Math.atan2((b[1] - a[1]) * k, b[0] - a[0]) * 180 / Math.PI;
+        const h = Math.cos(rad0(wf - brg));
+        return "#" + (h > 0.4 ? E.colors.head : h < -0.4 ? E.colors.tail : E.colors.cross).getHexString(SRGBColorSpace);
+      };
+      const pass = (w, colFn) => {
+        pg.lineWidth = w;
+        for (let i = 1; i < rt.length; i++) {
+          const a = rt[i - 1], b = rt[i];
+          if (Math.max(a[1], b[1]) < lo0 - m || Math.min(a[1], b[1]) > lo1 + m || Math.max(a[0], b[0]) < la0 - m || Math.min(a[0], b[0]) > la1 + m) continue;
+          pg.strokeStyle = colFn(i); pg.beginPath(); pg.moveTo(X(a[1]), Y(a[0])); pg.lineTo(X(b[1]), Y(b[0])); pg.stroke();
+        }
+      };
+      pass(Math.max(3, 6.5 * pxm), () => "rgba(10,12,11,.5)");           // liseré sombre
+      pass(Math.max(1.8, 4 * pxm), col);
+    }
     E.hiU.uHiBox.value.set(E.toX(lo0), E.toZ(la1), E.toX(lo1), E.toZ(la0));
     hiTex.needsUpdate = true; E.kick();
   }
@@ -350,5 +375,5 @@ export function makeProche(E) {
     E.kick();
   }
   function setNight(k) { night.value = k; }
-  return { setOn, update, setNight, isOn: () => on };
+  return { setOn, update, setNight, isOn: () => on, routeChanged: () => { if (on) drawPatch(); } };
 }
