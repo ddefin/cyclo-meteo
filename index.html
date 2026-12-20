@@ -21,7 +21,7 @@
 <meta name="apple-mobile-web-app-title" content="Météo cyclo">
 <meta name="theme-color" content="#0b0d0c">
 <script>try{var t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t}catch(e){}document.documentElement.classList.remove("no-js");if(matchMedia("(display-mode: standalone)").matches||navigator.standalone)document.documentElement.classList.add("app")</script>
-<script src="js/i18n.js?v=e3fb00d2e0"></script>
+<script src="js/i18n.js?v=2a4dcfd28c"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://api.open-meteo.com" crossorigin>
@@ -207,11 +207,17 @@ html:lang(es) .h.inbest.first::before{content:"Franja"}
 .radar3d:disabled{opacity:.6;cursor:wait}
 .stage.flying .radar3d{display:none}
 /* vue rapprochée : à côté du bouton pause, seulement pendant le survol */
-.near3d{display:none;position:absolute;right:66px;top:14px;z-index:2;font:700 .8rem/1 var(--f-body);padding:0 14px;height:44px;border-radius:99px;border:1px solid rgba(255,255,255,.25);background:rgba(8,10,9,.72);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);color:#f1f3ee;cursor:pointer}
+.near3d{display:none;position:absolute;right:118px;top:14px;z-index:2;font:700 .8rem/1 var(--f-body);padding:0 14px;height:44px;border-radius:99px;border:1px solid rgba(255,255,255,.25);background:rgba(8,10,9,.72);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);color:#f1f3ee;cursor:pointer}
 .near3d[aria-pressed="true"]{background:var(--fluo);border-color:var(--fluo);color:var(--fluo-ink)}
 .stage.flying .near3d{display:block}
-@media (max-width:900px),(pointer:coarse){.near3d{height:40px;right:60px;font-size:.72rem;padding:0 11px}}
-@media (max-width:720px){.near3d{top:auto;bottom:12px;right:58px}}
+@media (max-width:900px),(pointer:coarse){.near3d{height:40px;right:106px;font-size:.72rem;padding:0 11px}}
+@media (max-width:720px){.near3d{top:auto;bottom:12px;right:104px}}
+/* pendant le survol : le bouton jaune met en pause (▶ pour reprendre), la croix arrête */
+.fly.paused::before{border:6px solid transparent;border-left:10px solid currentColor;border-right:0;background:none;width:0;height:0;margin-left:-3px}
+.stop3d{display:none;position:absolute;right:66px;top:14px;z-index:2;width:44px;height:44px;border-radius:50%;border:1px solid rgba(255,255,255,.25);background:rgba(8,10,9,.72);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);color:#f1f3ee;cursor:pointer;font:600 1.1rem/1 var(--f-body)}
+.stage.flying .stop3d{display:block}
+@media (max-width:900px),(pointer:coarse){.stop3d{width:40px;height:40px;right:60px}}
+@media (max-width:720px){.stop3d{top:auto;bottom:12px;right:56px}}
 @media (max-width:720px){.radar3d{top:auto;bottom:118px;right:10px}}
 .flyhud{position:absolute;left:0;right:0;bottom:0;height:4px;background:rgba(255,255,255,.12);pointer-events:none}
 .flyhud i{display:block;height:100%;width:0;background:var(--fluo)}
@@ -463,6 +469,7 @@ details p{color:var(--muted);margin-top:10px;max-width:46rem}
     </div>
     <button type="button" class="fly" id="flyBtn" aria-pressed="false" hidden>Survoler le parcours</button>
     <button type="button" class="radar3d" id="radarBtn" aria-pressed="false" hidden>Radar en direct</button>
+    <button type="button" class="stop3d" id="stopBtn" title="Arrêter le survol" aria-label="Arrêter le survol">✕</button>
     <button type="button" class="near3d" id="nearBtn" aria-pressed="false" title="Maisons, immeubles et forêts en volume, photo aérienne en haute définition">Vue rapprochée</button>
     <div class="flyhud" id="flyHud" hidden><i id="flyBar"></i></div>
     <div class="wscale"><span>Force du vent sur les flèches</span><i></i><em><b>0</b><b>10</b><b>20</b><b>30</b><b>40</b><b>50</b><b>65 km/h</b></em></div>
@@ -1074,7 +1081,11 @@ function brg(p,q){const a=rad(p[0]),b=rad(q[0]),dl=rad(q[1]-p[1]);return(Math.at
   async function startFly(){
     if(!view)return;
     const btn=$("flyBtn");
-    if(view.flying()){view.stopFly(false);return}
+    if(view.flying()){
+      const p=view.pauseFly(!view.paused());
+      btn.classList.toggle("paused",p);btn.title=p?"Reprendre le survol":"Mettre en pause";btn.setAttribute("aria-label",btn.title);
+      return;
+    }
     const fg=group==="all"?(sortie.groupes.G1?"G1":Object.keys(sortie.groupes)[0]):group;
     const route=sortie&&fg?sortie.groupes[fg].pts:P,speed=VITESSE[fg]||25;
     const dep=sortie?new Date(sortie.depart).getTime():Date.now();
@@ -1084,11 +1095,11 @@ function brg(p,q){const a=rad(p[0]),b=rad(q[0]),dl=rad(q[1]-p[1]);return(Math.at
     btn.disabled=false;
     const at=flyR?wxAtFactory(flyR,dep,speed):(u=>lastC?{...lastC,quand:"Au km "+Math.round(u*cumKm(route).at(-1))+" · météo du départ"}:null);
     const bar=$("flyBar");$("flyHud").hidden=false;
-    btn.textContent="Arrêter le survol";btn.setAttribute("aria-pressed","true");btn.title="Arrêter le survol";stage.classList.add("flying");
+    btn.textContent="Mettre en pause";btn.setAttribute("aria-pressed","true");btn.title="Mettre en pause";btn.setAttribute("aria-label","Mettre en pause");btn.classList.remove("paused");stage.classList.add("flying");
     view.flyover({seconds:matchMedia("(max-width:720px)").matches?45:60,
       wxAt:u=>{const c=at(u);if(!c)return null;paintWx(c,toWx(c));return toWx(c)},
       onStep:u=>{bar.style.width=(u*100).toFixed(1)+"%"},
-      onEnd:()=>{$("nearBtn").setAttribute("aria-pressed","false");$("nearBtn").textContent="Vue rapprochée";$("flyHud").hidden=true;btn.textContent="Survoler le parcours";btn.setAttribute("aria-pressed","false");btn.removeAttribute("title");stage.classList.remove("flying");if(lastC)showWx(lastC)}});
+      onEnd:()=>{$("nearBtn").setAttribute("aria-pressed","false");$("nearBtn").textContent="Vue rapprochée";$("flyHud").hidden=true;btn.textContent="Survoler le parcours";btn.setAttribute("aria-pressed","false");btn.removeAttribute("title");btn.removeAttribute("aria-label");btn.classList.remove("paused");stage.classList.remove("flying");if(lastC)showWx(lastC)}});
   }
   const weather=sortieP.then(async s=>{
     sortie=s;
@@ -1187,7 +1198,7 @@ function brg(p,q){const a=rad(p[0]),b=rad(q[0]),dl=rad(q[1]-p[1]);return(Math.at
     if(view){if(view.flying())view.stopFly(false);view.destroy();view=null}
     if(!msg){msg=document.createElement("div");msg.className="msg";stage.prepend(msg)}
     msg.textContent="Chargement du relief…";
-    mod=mod||await import("./js/relief3d.js?v=1b4dd14367");
+    mod=mod||await import("./js/relief3d.js?v=75cf3aa168");
     const vw=await mod.start(stage,{route,trace:sortie&&sortie.groupes[main].trace,extra,nom:main,light,startLabel:sortie?(window.I18N?I18N.t("Départ"):"Départ"):"Serris",manifest:"js/relief/tuiles.json?v=9be3edc3da",colors:{head:v("--head"),tail:v("--tail"),cross:v("--cross")}});
     if(group!==g){vw.destroy();return}
     view=vw;msg.remove();msg=null;$("flyBtn").hidden=false;$("radarBtn").hidden=false;
@@ -1200,6 +1211,7 @@ function brg(p,q){const a=rad(p[0]),b=rad(q[0]),dl=rad(q[1]-p[1]);return(Math.at
     }
   }
   $("flyBtn").addEventListener("click",()=>startFly().catch(console.error));
+  $("stopBtn").addEventListener("click",()=>{if(view&&view.flying())view.stopFly(false)});
   $("nearBtn").addEventListener("click",()=>{
     if(!view||!view.flying())return;
     const on=view.setNear(!view.near());

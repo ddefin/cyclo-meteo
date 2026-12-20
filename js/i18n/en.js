@@ -830,6 +830,7 @@ I18N.add({
 "Relevés du terrain":"Reports from the road",
 "Relief et photo IGN":"IGN terrain and aerial photo",
 "Relief IGN en #D":"IGN terrain in #D",
+"Reprendre le survol":"Resume the flyover",
 "Ressenti":"Feels like",
 "ressenti -# °C":"feels like -# °C",
 "Ressenti -# °C":"Feels like -# °C",
