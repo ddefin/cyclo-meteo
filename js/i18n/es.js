@@ -830,6 +830,7 @@ I18N.add({
 "Relevés du terrain":"Partes desde la carretera",
 "Relief et photo IGN":"Relieve y foto IGN",
 "Relief IGN en #D":"Relieve IGN en #D",
+"Reprendre le survol":"Reanudar el sobrevuelo",
 "Ressenti":"Sensación",
 "ressenti -# °C":"sensación -# °C",
 "Ressenti -# °C":"Sensación -# °C",

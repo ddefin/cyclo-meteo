@@ -580,7 +580,7 @@ export async function start(host, opts) {
     if (fly) {
       // survol : la caméra suit le cycliste, un peu en arrière et au-dessus, et regarde la route devant lui
       // vue rapprochée : on avance à ~300 m/s (soit ~1 000 km/h) pour laisser charger photo, bâtiments et arbres
-      fly.u = Math.min(0.9999, fly.u + (near ? dt * (light ? 0.24 : 0.3) / routeLen : dt / fly.seconds));
+      if (!fly.paused) fly.u = Math.min(0.9999, fly.u + (near ? dt * (light ? 0.24 : 0.3) / routeLen : dt / fly.seconds));
       // en vue rapprochée, le cycliste suit le tracé calé sur les routes, posé au sol (le tracé du survol passe 70 m au-dessus)
       const cv = near && roadCurve ? roadCurve : curve;
       u = fly.u; p = cv.getPointAt(u);
@@ -596,7 +596,7 @@ export async function start(host, opts) {
       else if (!vegC || Math.hypot(p.x - vegC.x, p.z - vegC.z) > (light ? 0.5 : 0.8)) populate(p.x + fly.dir.x * 0.8, p.z + fly.dir.z * 0.8);
       fly.tick -= dt;
       if (fly.tick <= 0) { fly.tick = 0.35; const w = fly.wxAt(u); if (w) setWeather(w); fly.onStep && fly.onStep(u); }
-      if (fly.u >= 0.9999) stopFly(true);
+      if (fly && fly.u >= 0.9999) stopFly(true);
     } else {
       if (!dragging && idle > 2.5 && !reduced) az += dt * 0.05;
       camera.position.set(target.x + dist * Math.cos(el) * Math.sin(az), target.y + dist * Math.sin(el), target.z + dist * Math.cos(el) * Math.cos(az));
@@ -815,5 +815,7 @@ export async function start(host, opts) {
     for (const d of drops) d[1] = -99;
     f.onEnd && f.onEnd(!!done);
   }
-  return { setWeather, destroy, flyover, stopFly, flying: () => !!fly, setNear, near: () => near, addMarkers, setRadar, extent: () => ({ ...ext }) };
+  // pause : le cycliste s'arrête, la scène reste animée (nuages, pluie, eau) ; reprise au même endroit
+  function pauseFly(v) { if (fly) { fly.paused = !!v; kick(); } return !!(fly && fly.paused); }
+  return { setWeather, destroy, flyover, stopFly, pauseFly, paused: () => !!(fly && fly.paused), flying: () => !!fly, setNear, near: () => near, addMarkers, setRadar, extent: () => ({ ...ext }) };
 }
