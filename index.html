@@ -21,7 +21,7 @@
 <meta name="apple-mobile-web-app-title" content="Météo cyclo">
 <meta name="theme-color" content="#0b0d0c">
 <script>try{var t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t}catch(e){}document.documentElement.classList.remove("no-js");if(matchMedia("(display-mode: standalone)").matches||navigator.standalone)document.documentElement.classList.add("app")</script>
-<script src="js/i18n.js?v=84dfa284cf"></script>
+<script src="js/i18n.js?v=12bd1fa4d3"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://api.open-meteo.com" crossorigin>
@@ -202,6 +202,11 @@ html:lang(es) .h.inbest.first::before{content:"Franja"}
   .stage.flying .wx b{font-size:.92rem;margin-top:1px}
   .stage.flying .wx .compass{width:11px;height:11px}
 }
+.radar3d{position:absolute;right:14px;top:68px;z-index:2;font:600 .8rem/1 var(--f-body);padding:9px 14px;min-height:36px;border-radius:99px;border:1px solid rgba(255,255,255,.25);background:rgba(8,10,9,.72);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);color:#f1f3ee;cursor:pointer}
+.radar3d[aria-pressed="true"]{background:#2f7fe0;border-color:#2f7fe0}
+.radar3d:disabled{opacity:.6;cursor:wait}
+.stage.flying .radar3d{display:none}
+@media (max-width:720px){.radar3d{top:auto;bottom:118px;right:10px}}
 .flyhud{position:absolute;left:0;right:0;bottom:0;height:4px;background:rgba(255,255,255,.12);pointer-events:none}
 .flyhud i{display:block;height:100%;width:0;background:var(--fluo)}
 @media (max-width:720px){.fly{top:auto;bottom:72px;right:10px}.stage.flying .fly{bottom:12px}}
@@ -451,6 +456,7 @@ details p{color:var(--muted);margin-top:10px;max-width:46rem}
       <div hidden>Route<b id="wxRoad">…</b></div>
     </div>
     <button type="button" class="fly" id="flyBtn" aria-pressed="false" hidden>Survoler le parcours</button>
+    <button type="button" class="radar3d" id="radarBtn" aria-pressed="false" hidden>Radar en direct</button>
     <div class="flyhud" id="flyHud" hidden><i id="flyBar"></i></div>
     <div class="wscale"><span>Force du vent sur les flèches</span><i></i><em><b>0</b><b>10</b><b>20</b><b>30</b><b>40</b><b>50</b><b>65 km/h</b></em></div>
   </div>
@@ -1174,10 +1180,11 @@ function brg(p,q){const a=rad(p[0]),b=rad(q[0]),dl=rad(q[1]-p[1]);return(Math.at
     if(view){if(view.flying())view.stopFly(false);view.destroy();view=null}
     if(!msg){msg=document.createElement("div");msg.className="msg";stage.prepend(msg)}
     msg.textContent="Chargement du relief…";
-    mod=mod||await import("./js/relief3d.js?v=28f22445fe");
+    mod=mod||await import("./js/relief3d.js?v=f99e84a857");
     const vw=await mod.start(stage,{route,extra,nom:main,light,startLabel:sortie?(window.I18N?I18N.t("Départ"):"Départ"):"Serris",manifest:"js/relief/tuiles.json?v=9be3edc3da",colors:{head:v("--head"),tail:v("--tail"),cross:v("--cross")}});
     if(group!==g){vw.destroy();return}
-    view=vw;msg.remove();msg=null;$("flyBtn").hidden=false;
+    view=vw;msg.remove();msg=null;$("flyBtn").hidden=false;$("radarBtn").hidden=false;
+    if(radarOn){radarOn=false;toggleRadar()}
     if(wx)view.setWeather(wx);
     tableauGroupes();
     if(!all){
@@ -1186,6 +1193,46 @@ function brg(p,q){const a=rad(p[0]),b=rad(q[0]),dl=rad(q[1]-p[1]);return(Math.at
     }
   }
   $("flyBtn").addEventListener("click",()=>startFly().catch(console.error));
+
+  /* Radar de pluie en direct (RainViewer, 2 dernières heures) posé sur le relief : les tuiles au zoom 7
+     sont recomposées sur l'emprise de la 3D (projection Mercator → latitude), puis jouées en boucle. */
+  let radarOn=false,radarTimer=0,radarImgs=null,radarBoxKey="";
+  const mx=lon=>(lon+180)/360*128,my=lat=>{const r=rad(lat);return(1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2*128};
+  async function radarFrames(box){
+    const j=await fetch("https://api.rainviewer.com/public/weather-maps.json").then(r=>{if(!r.ok)throw r.status;return r.json()});
+    const frames=(j.radar&&j.radar.past||[]).slice(-13);if(!frames.length)throw 0;
+    const X0=mx(box.lo0)*256,X1=mx(box.lo1)*256,Y0=my(box.la1)*256,Y1=my(box.la0)*256;
+    const tx0=Math.floor(X0/256),tx1=Math.floor(X1/256),ty0=Math.floor(Y0/256),ty1=Math.floor(Y1/256);
+    const kxx=Math.cos(rad((box.la0+box.la1)/2)),Wo=320,Ho=Math.round(Wo*(box.la1-box.la0)/((box.lo1-box.lo0)*kxx));
+    const out=[];
+    for(const f of frames){
+      const src=document.createElement("canvas");src.width=(tx1-tx0+1)*256;src.height=(ty1-ty0+1)*256;const sg=src.getContext("2d");
+      await Promise.all((()=>{const ps=[];for(let x=tx0;x<=tx1;x++)for(let y=ty0;y<=ty1;y++)ps.push(fetch(j.host+f.path+`/256/7/${x}/${y}/2/1_1.png`).then(r=>{if(!r.ok)throw r.status;return r.blob()}).then(createImageBitmap).then(im=>sg.drawImage(im,(x-tx0)*256,(y-ty0)*256)));return ps})());
+      const cv=document.createElement("canvas");cv.width=Wo;cv.height=Ho;const g=cv.getContext("2d");g.imageSmoothingEnabled=true;
+      for(let r=0;r<Ho;r++){const lat=box.la1-(r+.5)/Ho*(box.la1-box.la0),yy=my(lat)*256-ty0*256;g.drawImage(src,X0-tx0*256,yy-.5,X1-X0,1,0,r,Wo,1)}
+      const a=g.getImageData(0,0,Wo,Ho).data;let wet=0;for(let k=3;k<a.length;k+=16)if(a[k]>40)wet++;
+      out.push({cv,time:new Date(f.time*1000),wet});
+    }
+    return out;
+  }
+  async function toggleRadar(){
+    const btn=$("radarBtn");
+    if(radarOn){radarOn=false;clearTimeout(radarTimer);btn.setAttribute("aria-pressed","false");if(view)view.setRadar(null);if(lastC)paintWx(lastC,wx);return}
+    if(!view)return;
+    const box=view.extent(),key=JSON.stringify(box);
+    btn.disabled=true;btn.textContent="Chargement du radar…";
+    try{if(!radarImgs||radarBoxKey!==key){radarImgs=await radarFrames(box);radarBoxKey=key}}
+    catch(e){console.error(e);btn.disabled=false;btn.textContent="Radar indisponible";setTimeout(()=>{btn.textContent="Radar en direct"},3000);return}
+    btn.disabled=false;btn.textContent="Radar en direct";btn.setAttribute("aria-pressed","true");radarOn=true;
+    const anyRain=radarImgs.some(f=>f.wet>3);
+    let i=0;const step=()=>{
+      if(!radarOn||!view)return;
+      const f=radarImgs[i];view.setRadar(f.cv,1);
+      $("wxWhen").textContent=(anyRain?"Radar de pluie à ":"Pas de pluie sur le radar · ")+f.time.toLocaleTimeString("fr-FR",{hour:"numeric",minute:"2-digit",timeZone:"Europe/Paris"}).replace(":"," h ")+" (2 dernières heures)";
+      radarTimer=setTimeout(step,i===radarImgs.length-1?2200:550);i=(i+1)%radarImgs.length;
+    };step();
+  }
+  $("radarBtn").addEventListener("click",()=>toggleRadar().catch(console.error));
   let started=false;
   const go=async()=>{
     if(started)return;started=true;
