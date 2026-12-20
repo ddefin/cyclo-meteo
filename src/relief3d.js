@@ -5,16 +5,24 @@
 // relief (shadow map), ombres portées des forêts et des bâtiments (lancer de rayons dans la hauteur du
 // sursol), ombres des nuages, ciel physique (Preetham) et brume. Tracé coloré selon le vent prévu,
 // nuages, pluie et flèches de vent animés.
+// Rendu WebGPU (Three.js WebGPURenderer, shaders écrits en TSL), avec repli automatique sur WebGL 2 quand
+// le navigateur n'offre pas WebGPU.
 // Construit avec `npm run build` vers js/relief3d.js.
 import {
-  WebGLRenderer, Scene, PerspectiveCamera, Color, Fog, Mesh, MeshBasicMaterial, ShaderMaterial,
+  WebGPURenderer, MeshStandardNodeMaterial, MeshBasicNodeMaterial, PointsNodeMaterial, InstancedBufferAttribute,
+  Scene, PerspectiveCamera, Color, Mesh, MeshBasicMaterial,
   CatmullRomCurve3, TubeGeometry, Vector3, SphereGeometry, Group, Shape, ShapeGeometry, BufferAttribute,
   InstancedMesh, Object3D, BufferGeometry, LineSegments, LineBasicMaterial, Sprite, SpriteMaterial,
   CanvasTexture, SRGBColorSpace, CylinderGeometry, DoubleSide, MathUtils, BackSide, ACESFilmicToneMapping,
-  MeshStandardMaterial, TextureLoader, ObjectSpaceNormalMap, DirectionalLight, HemisphereLight, PCFSoftShadowMap,
-  FogExp2, Vector2, NoColorSpace, RepeatWrapping, PlaneGeometry, Points, PointsMaterial, IcosahedronGeometry, BoxGeometry, Vector4
-} from "three";
-import { Sky } from "three/examples/jsm/objects/Sky.js";
+  MeshStandardMaterial, TextureLoader, DirectionalLight, HemisphereLight, PCFShadowMap,
+  FogExp2, Vector2, NoColorSpace, RepeatWrapping, PlaneGeometry, IcosahedronGeometry, BoxGeometry, Vector4
+} from "three/webgpu";
+import {
+  uniform, uniformArray, texture, uv, positionWorld, positionLocal, positionViewDirection, normalView, cameraViewMatrix,
+  vec2, vec3, vec4, float, Fn, Loop, If, mix, smoothstep, clamp, max, min, exp, sin, pow, dot, normalize, select,
+  instancedBufferAttribute
+} from "three/tsl";
+import { SkyMesh } from "three/examples/jsm/objects/SkyMesh.js";
 import { makeProche } from "./proche.js";
 
 const KM_LAT = 111.2;
@@ -123,10 +131,21 @@ export async function start(host, opts) {
   const groundMats = [], tileImgs = [];
   const BASE = 0.35;
   const sideMat = new MeshBasicMaterial({ color: 0x1a1410 });
-  const sunU = { uSunH: { value: new Vector2(0, 1) }, uSunTan: { value: 0.3 } };
-  const radarU = { uRadar: { value: null }, uRadarK: { value: 0 }, uRadBox: { value: new Vector4() } };
-  const roadU = { uWet: { value: 0 }, uFrost: { value: 0 }, uSkyCol: { value: new Color(0xcfe2f2) } };
-  const hiU = { uHi: { value: null }, uHiK: { value: 0 }, uHiBox: { value: new Vector4() }, uWat: { value: null }, uTime: { value: 0 } };   // photo HD de la vue rapprochée
+  const sunU = { uSunH: uniform(new Vector2(0, 1)), uSunTan: uniform(0.3), uShare: uniform(0.5) };
+  // radar : un canevas fixe, redessiné à chaque image de l'animation
+  const radCv = document.createElement("canvas"); radCv.width = radCv.height = 512;
+  const radTex = new CanvasTexture(radCv); radTex.colorSpace = SRGBColorSpace;
+  const radarU = { uRadarK: uniform(0), uRadBox: uniform(new Vector4()) };
+  const roadU = { uWet: uniform(0), uFrost: uniform(0), uSkyCol: uniform(new Color(0xcfe2f2)) };
+  // photo HD et masque de l'eau de la vue rapprochée (remplis par proche.js)
+  const HS = light ? 768 : 1024;
+  const hiCv = document.createElement("canvas"); hiCv.width = hiCv.height = 3 * HS;
+  const watCv = document.createElement("canvas"); watCv.width = watCv.height = 3 * HS / 2;
+  const hiTex = new CanvasTexture(hiCv); hiTex.colorSpace = SRGBColorSpace; hiTex.anisotropy = 8;
+  const watTex = new CanvasTexture(watCv);
+  // un canevas jamais dessiné ne peut pas être copié vers le GPU : on les initialise
+  radCv.getContext("2d"); hiCv.getContext("2d"); { const g = watCv.getContext("2d"); g.fillStyle = "#000"; g.fillRect(0, 0, watCv.width, watCv.height); }
+  const hiU = { hiCv, watCv, hiTex, watTex, S: HS, uHiK: uniform(0), uHiBox: uniform(new Vector4()), uTime: uniform(0) };
   await Promise.all(tiles.map(async t => {
     const nx = Math.round((t.lo1 - t.lo0) / A.dx) + 1, ny = Math.round((t.la1 - t.la0) / A.dy) + 1;
     const pos = new Float32Array(nx * ny * 3), uv = new Float32Array(nx * ny * 2), idx = [];
@@ -140,12 +159,9 @@ export async function start(host, opts) {
     geo.computeVertexNormals();
     const [map, nmap, sur] = await Promise.all([loadTex(t.fichiers[V].photo, true), loadTex(t.fichiers[V].normales, false), loadTex(t.fichiers[V].sursol, false)]);
     const Wm = (t.lo1 - t.lo0) * kx * 1000, Dm = (t.la1 - t.la0) * KM_LAT * 1000;
-    const m = new MeshStandardMaterial({ map, normalMap: nmap, normalMapType: ObjectSpaceNormalMap, roughness: 1, metalness: 0 });
-    m.userData.tile = { sur, size: new Vector2(Wm, Dm) };
+    const m = groundMaterial(map, nmap, sur, Wm, Dm);
     tileImgs.push({ t, photo: map.image, sur: sur.image });
-    m.onBeforeCompile = sh => groundShader(sh, m.userData.tile);
-    m.customProgramCacheKey = () => "sol";
-    const mesh = new Mesh(geo, m); mesh.receiveShadow = true; mesh.castShadow = !light;
+    const mesh = new Mesh(geo, m); mesh.receiveShadow = true; mesh.castShadow = true;
     world.add(mesh); groundMats.push(m);
     // socle : un flanc sous chaque bord de la tuile
     const edge = (pts) => {
@@ -166,78 +182,76 @@ export async function start(host, opts) {
   // ombres sur le sol : forêts et bâtiments (rayon vers le soleil dans la hauteur du sursol) et nuages,
   // appliquées à la seule lumière directe du soleil
   const MAXC = 18;
-  const shadowU = { uClouds: { value: Array.from({ length: MAXC }, () => new Vector3(0, -99, 0)) }, uShadow: { value: 0 }, uSun: { value: new Vector3(0.3, 0, 0.5) } };
-  function groundShader(sh, tile) {
-    Object.assign(sh.uniforms, shadowU, sunU, roadU, radarU, hiU, { uSur: { value: tile.sur }, uSize: { value: tile.size }, uCan: { value: M.canopee || 3 } });
-    sh.vertexShader = "varying vec3 vWp; varying vec2 vUv2;\n" + sh.vertexShader.replace("#include <project_vertex>", "#include <project_vertex>\nvWp = (modelMatrix * vec4(transformed, 1.)).xyz; vUv2 = uv;");
-    sh.fragmentShader = `varying vec3 vWp; varying vec2 vUv2; uniform vec3 uClouds[${MAXC}]; uniform float uShadow; uniform vec3 uSun;
-      uniform sampler2D uSur, uRadar, uHi, uWat; uniform vec2 uSize, uSunH; uniform float uSunTan, uCan, uWet, uFrost, uRadarK, uHiK, uTime; float gWat = 0.; uniform vec3 uSkyCol; uniform vec4 uRadBox, uHiBox;
-      float sunVis() {
-        // forêts et bâtiments : on remonte vers le soleil ; un sursol plus haut que le rayon fait de l'ombre
-        float h0 = texture2D(uSur, vUv2).r * 40.;
-        float vis = 1.;
-        vec2 dir = vec2(uSunH.x / uSize.x, -uSunH.y / uSize.y);
-        float maxd = min(40. / max(uSunTan, .05), 260.);
-        for (int k = 1; k <= ${light ? 8 : 14}; k++) {
-          float d = maxd * float(k) / ${light ? "8." : "14."};
-          float hs = texture2D(uSur, vUv2 + dir * d).r * 40.;
-          vis = min(vis, clamp(1. - (hs - h0 - d * uSunTan) * .25, 0., 1.));
-        }
-        vis = mix(1., vis, .78);
-        // nuages
-        float occ = 0.;
-        for (int i = 0; i < ${MAXC}; i++) {
-          vec3 c = uClouds[i]; if (c.y < -50.) continue;
-          vec2 dd = vWp.xz - (c.xz + uSun.xz * (c.y - vWp.y));
-          occ = max(occ, exp(-dot(dd * vec2(.55, .85), dd * vec2(.55, .85))));
-        }
-        return vis * (1. - uShadow * occ);
-      }\n` + sh.fragmentShader
-      // givre ou neige : les champs blanchissent, les forêts un peu ; sol mouillé : plus sombre
-      .replace("#include <map_fragment>", `#include <map_fragment>
-        if (uHiK > 0.) {
-          vec2 huv = vec2((vWp.x - uHiBox.x) / (uHiBox.z - uHiBox.x), 1. - (vWp.z - uHiBox.y) / (uHiBox.w - uHiBox.y));
-          if (huv.x > 0. && huv.x < 1. && huv.y > 0. && huv.y < 1.) {
-            vec4 hc = texture2D(uHi, huv); hc.rgb = pow(hc.rgb, vec3(1.12)) * .93;   // même rendu que la photo des tuiles (occlusion cuite)
-            float e = smoothstep(0., .05, min(min(huv.x, 1. - huv.x), min(huv.y, 1. - huv.y)));
-            diffuseColor.rgb = mix(diffuseColor.rgb, hc.rgb, hc.a * e * uHiK);
-            // eau : plus sombre et lisse, elle reflète le ciel (plus bas)
-            gWat = smoothstep(.3, .7, texture2D(uWat, huv).r) * e * uHiK;
-            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.025, .05, .06), gWat * .8);
-          }
-        }
-        float open = 1. - smoothstep(1.5, 6., texture2D(uSur, vUv2).r * 40.);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.88, .91, .95), uFrost * mix(.3, .8, open) * (1. - gWat * .7));
-        diffuseColor.rgb *= 1. - .28 * uWet;`)
-      // radar de pluie en direct, posé sur le relief
-      .replace("#include <opaque_fragment>", `if (uRadarK > 0.) {
-          vec2 ruv = vec2((vWp.x - uRadBox.x) / (uRadBox.z - uRadBox.x), 1. - (vWp.z - uRadBox.y) / (uRadBox.w - uRadBox.y));
-          vec4 rc = texture2D(uRadar, ruv);
-          outgoingLight = mix(outgoingLight, rc.rgb * 1.1, clamp(rc.a * 1.25, 0., .85) * uRadarK);
-        }
-        #include <opaque_fragment>`)
-      .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, .1, gWat);")
-      .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
-        if (gWat > 0.) {
-          // rides de l'eau, poussées par le temps (longueur d'onde de quelques mètres)
-          vec2 q = vWp.xz * 900.;
-          vec2 rp = vec2(sin(q.x + uTime * 1.7) + .6 * sin(q.x * 1.9 - q.y * 1.3 + uTime * 2.3), sin(q.y * 1.1 - uTime * 1.4) + .6 * sin(q.y * 2.1 + q.x * .7 - uTime * 2.));
-          normal = normalize(normal + (viewMatrix * vec4(rp.x, 0., rp.y, 0.)).xyz * .05 * gWat);
-        }`)
-      .replace("#include <lights_fragment_end>", "#include <lights_fragment_end>\nreflectedLight.directDiffuse *= sunVis();")
-      // sol mouillé : reflet du ciel en lumière rasante (Fresnel)
-      .replace("#include <opaque_fragment>", `float fres = pow(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 4.);
-        outgoingLight = mix(outgoingLight, uSkyCol, uWet * fres * .6);
-        outgoingLight = mix(outgoingLight, uSkyCol * .9, gWat * (.18 + fres * .7));
-        #include <opaque_fragment>`);
+  const cloudArr = Array.from({ length: MAXC }, () => new Vector3(0, -99, 0));
+  const shadowU = { uClouds: { value: cloudArr }, uShadow: uniform(0), uSun: uniform(new Vector3(0.3, 0, 0.5)) };
+  const cloudsNode = uniformArray(cloudArr, "vec3");
+  // matériau du sol, en TSL : photo (et photo HD), givre, sol mouillé, eau, ombres des forêts et des nuages, radar
+  function groundMaterial(map, nmap, sur, Wm, Dm) {
+    const m = new MeshStandardNodeMaterial({ roughness: 1, metalness: 0 });
+    const vUv = uv(), wp = positionWorld;
+    const surAt = o => texture(sur, o).level(0).r.mul(40);
+    const { uSunH, uSunTan, uShare } = sunU, { uWet, uFrost, uSkyCol } = roadU, { uHiK, uHiBox, uTime } = hiU;
+    // photo HD et eau
+    const huv = vec2(wp.x.sub(uHiBox.x).div(uHiBox.z.sub(uHiBox.x)), float(1).sub(wp.z.sub(uHiBox.y).div(uHiBox.w.sub(uHiBox.y))));
+    const e = smoothstep(0, 0.05, min(min(huv.x, huv.x.oneMinus()), min(huv.y, huv.y.oneMinus()))).mul(uHiK);
+    const hc = texture(hiTex, huv);
+    let col = mix(texture(map, vUv).rgb, pow(hc.rgb, vec3(1.12)).mul(0.93), hc.a.mul(e));   // même rendu que la photo des tuiles
+    const gWat = smoothstep(0.3, 0.7, texture(watTex, huv).r).mul(e);
+    col = mix(col, vec3(0.025, 0.05, 0.06), gWat.mul(0.8));
+    // givre ou neige : les champs blanchissent, les forêts un peu ; sol mouillé : plus sombre
+    const open = smoothstep(1.5, 6, surAt(vUv)).oneMinus();
+    col = mix(col, vec3(0.88, 0.91, 0.95), uFrost.mul(mix(0.3, 0.8, open)).mul(gWat.mul(0.7).oneMinus()));
+    col = col.mul(uWet.mul(0.28).oneMinus());
+    // forêts et bâtiments : on remonte vers le soleil dans la hauteur du sursol ; nuages : leur ombre au sol
+    const N = light ? 8 : 14;
+    const sunVis = Fn(() => {
+      const h0 = surAt(vUv), vis = float(1).toVar();
+      const dir = vec2(uSunH.x.div(Wm), uSunH.y.negate().div(Dm));
+      const maxd = min(float(40).div(max(uSunTan, 0.05)), 260);
+      Loop({ start: 1, end: N + 1, type: "int", condition: "<" }, ({ i }) => {
+        const d = maxd.mul(float(i)).div(N);
+        vis.assign(min(vis, clamp(float(1).sub(surAt(vUv.add(dir.mul(d))).sub(h0).sub(d.mul(uSunTan)).mul(0.25)), 0, 1)));
+      });
+      const occ = float(0).toVar();
+      Loop(MAXC, ({ i }) => {
+        const c = cloudsNode.element(i);
+        If(c.y.greaterThan(-50), () => {
+          const dd = wp.xz.sub(c.xz.add(shadowU.uSun.xz.mul(c.y.sub(wp.y)))).mul(vec2(0.55, 0.85));
+          occ.assign(max(occ, exp(dot(dd, dd).negate())));
+        });
+      });
+      return mix(1, vis, 0.78).mul(float(1).sub(shadowU.uShadow.mul(occ)));
+    });
+    // l'ombre n'enlève que la part de lumière qui vient du soleil
+    col = col.mul(mix(1, sunVis(), uShare));
+    // radar de pluie en direct, posé sur le relief
+    const { uRadarK, uRadBox } = radarU;
+    const ruv = vec2(wp.x.sub(uRadBox.x).div(uRadBox.z.sub(uRadBox.x)), float(1).sub(wp.z.sub(uRadBox.y).div(uRadBox.w.sub(uRadBox.y))));
+    const rc = texture(radTex, ruv), rk = clamp(rc.a.mul(1.25), 0, 0.85).mul(uRadarK);
+    m.colorNode = vec4(mix(col, rc.rgb, rk), 1);
+    m.roughnessNode = mix(float(1).sub(uWet.mul(0.55)), 0.1, gWat);   // sol mouillé : moins rugueux ; eau : lisse
+    // normales (carte en espace objet = monde ici) et rides de l'eau, poussées par le temps
+    const q = wp.xz.mul(900);
+    const rp = vec2(sin(q.x.add(uTime.mul(1.7))).add(sin(q.x.mul(1.9).sub(q.y.mul(1.3)).add(uTime.mul(2.3))).mul(0.6)),
+      sin(q.y.mul(1.1).sub(uTime.mul(1.4))).add(sin(q.y.mul(2.1).add(q.x.mul(0.7)).sub(uTime.mul(2))).mul(0.6)));
+    const nW = normalize(texture(nmap, vUv).xyz.mul(2).sub(1).add(vec3(rp.x, 0, rp.y).mul(gWat.mul(0.05))));
+    m.normalNode = normalize(cameraViewMatrix.mul(vec4(nW, 0)).xyz);
+    // reflet du ciel : sol mouillé en lumière rasante, eau ; radar un peu lumineux pour rester lisible
+    const fres = pow(clamp(dot(normalView, positionViewDirection), 0, 1).oneMinus(), 4);
+    m.emissiveNode = uSkyCol.mul(uWet.mul(fres).mul(0.45).add(gWat.mul(fres.mul(0.7).add(0.18)).mul(0.8))).add(rc.rgb.mul(rk).mul(0.5));
+    return m;
   }
 
   // --- moteur ---
-  const renderer = new WebGLRenderer({ antialias: !light, powerPreference: light ? "low-power" : "high-performance" });
+  const renderer = new WebGPURenderer({ antialias: !light, powerPreference: light ? "low-power" : "high-performance" });
+  await renderer.init();
+  const gpu = !!renderer.backend.isWebGPUBackend;           // sinon : repli WebGL 2
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, light ? 1.5 : 2));
   renderer.outputColorSpace = SRGBColorSpace;
   renderer.toneMapping = ACESFilmicToneMapping; renderer.toneMappingExposure = 1.3;
-  if (!light) { renderer.shadowMap.enabled = true; renderer.shadowMap.type = PCFSoftShadowMap; }
+  // ombres portées : sur ordinateur, et sur mobile quand WebGPU est là (plus économe)
+  const shadows = !light || gpu;
+  if (shadows) { renderer.shadowMap.enabled = true; renderer.shadowMap.type = PCFShadowMap; }
   host.appendChild(renderer.domElement);
   renderer.domElement.setAttribute("aria-hidden", "true");
 
@@ -246,28 +260,28 @@ export async function start(host, opts) {
   const camera = new PerspectiveCamera(40, 1, 0.1, 500);
 
   // ciel en dégradé, la brume reprend la couleur de l'horizon
-  const skyU = { top: { value: new Color() }, horizon: { value: new Color() }, bottom: { value: new Color() }, sunDir: { value: new Vector3(0, 0.2, 1).normalize() }, sunK: { value: 1 } };
-  const sky = new Mesh(new SphereGeometry(190, 32, 16), new ShaderMaterial({
-    side: BackSide, depthWrite: false, fog: false, uniforms: skyU,
-    vertexShader: "varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }",
-    fragmentShader: `uniform vec3 top, horizon, bottom, sunDir; uniform float sunK; varying vec3 vP;
-      void main(){ float h = vP.y; vec3 c = h > 0. ? mix(horizon, top, pow(max(h, 0.), .55)) : mix(horizon, bottom, pow(-h, .4));
-        float s = max(dot(normalize(vP), sunDir), 0.);
-        vec3 warm = vec3(1., .82, .58) * (1. - smoothstep(.0, .35, sunDir.y)) + vec3(1., .96, .88) * smoothstep(.0, .35, sunDir.y);
-        c += warm * sunK * (pow(s, 900.) * 1.6 + pow(s, 40.) * .35 + pow(s, 6.) * .12 * (1. - max(h, 0.)));
-        gl_FragColor = vec4(c, 1.); }`
-  }));
+  const skyU = { top: uniform(new Color()), horizon: uniform(new Color()), bottom: uniform(new Color()), sunDir: uniform(new Vector3(0, 0.2, 1).normalize()), sunK: uniform(1) };
+  const skyMat = new MeshBasicNodeMaterial({ side: BackSide, depthWrite: false, fog: false, toneMapped: false });
+  skyMat.colorNode = Fn(() => {
+    const vP = normalize(positionLocal), h = vP.y;
+    const c = select(h.greaterThan(0), mix(skyU.horizon, skyU.top, pow(max(h, 0), 0.55)), mix(skyU.horizon, skyU.bottom, pow(max(h.negate(), 0), 0.4))).toVar();
+    const s0 = max(dot(vP, skyU.sunDir), 0), up = smoothstep(0, 0.35, skyU.sunDir.y);
+    const warm = vec3(1, 0.82, 0.58).mul(up.oneMinus()).add(vec3(1, 0.96, 0.88).mul(up));
+    c.addAssign(warm.mul(skyU.sunK).mul(pow(s0, 900).mul(1.6).add(pow(s0, 40).mul(0.35)).add(pow(s0, 6).mul(0.12).mul(max(h, 0).oneMinus()))));
+    return vec4(pow(c, vec3(2.2)), 1);             // couleurs données telles qu'affichées
+  })();
+  const sky = new Mesh(new SphereGeometry(190, 32, 16), skyMat);
   scene.add(sky);
   // ciel physique (diffusion de Rayleigh et de Mie, modèle de Preetham) quand il fait jour
-  const phys = new Sky(); phys.scale.setScalar(400); phys.material.fog = false; scene.add(phys);
-  const pu = phys.material.uniforms;
-  pu.skyGain = { value: 0.45 };   // le modèle sort une luminance élevée : on le ramène à l'exposition de la scène
-  phys.material.fragmentShader = "uniform float skyGain;\n" + phys.material.fragmentShader.replace("gl_FragColor = vec4( texColor, 1.0 );", "gl_FragColor = vec4( texColor * skyGain, 1.0 );");
+  const phys = new SkyMesh(); phys.scale.setScalar(400); scene.add(phys);
+  const pu = phys;
+  // le modèle sort une luminance élevée : on le ramène à l'exposition de la scène
+  phys.material.colorNode = phys.material.colorNode.mul(vec4(0.45, 0.45, 0.45, 1));
   // soleil et ciel : lumière directe, lumière diffuse du ciel et du sol
   const sunL = new DirectionalLight(0xffffff, 2.5), hemi = new HemisphereLight(0xbcd4ee, 0x5a4a36, 0.9);
   scene.add(sunL, sunL.target, hemi);
-  if (!light) {
-    sunL.castShadow = true; sunL.shadow.mapSize.set(2048, 2048);
+  if (shadows) {
+    sunL.castShadow = true; sunL.shadow.mapSize.setScalar(light ? 1024 : 2048);
     sunL.shadow.bias = -0.0004; sunL.shadow.normalBias = 0.04;
   }
   // brume : perspective aérienne, plus dense par temps couvert
@@ -401,12 +415,9 @@ export async function start(host, opts) {
   sh.lineTo(0, 0.5); sh.lineTo(-0.2, 0.1); sh.lineTo(-0.07, 0.14); sh.closePath();
   const arrowGeo = new ShapeGeometry(sh, 6); arrowGeo.rotateX(-Math.PI / 2);
   const nArrows = light ? 34 : 80;
-  const arrowMat = new MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, side: DoubleSide, depthWrite: false, fog: false, toneMapped: false });
+  const arrowMat = new MeshBasicNodeMaterial({ color: 0xffffff, transparent: true, side: DoubleSide, depthWrite: false, fog: false, toneMapped: false });
   // la queue de la flèche s'efface comme une traînée
-  arrowMat.onBeforeCompile = s => {
-    s.vertexShader = "varying float vLz;\n" + s.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvLz = position.z;");
-    s.fragmentShader = "varying float vLz;\n" + s.fragmentShader.replace("#include <color_fragment>", "#include <color_fragment>\ndiffuseColor.a *= smoothstep(.5, -.1, vLz);");
-  };
+  arrowMat.opacityNode = smoothstep(0.5, -0.1, positionLocal.z).mul(0.95);
   const arrows = new InstancedMesh(arrowGeo, arrowMat, nArrows);
   arrows.renderOrder = 5; scene.add(arrows);
   const aCol = new Color();
@@ -447,7 +458,11 @@ export async function start(host, opts) {
   const dropGeo = new BufferGeometry(); dropGeo.setAttribute("position", new BufferAttribute(dropPos, 3));
   const rain = new LineSegments(dropGeo, new LineBasicMaterial({ color: 0xc4d6ef, transparent: true, opacity: 0.5, fog: false }));
   rain.visible = false; scene.add(rain);
-  const snowPts = new Points(dropGeo, new PointsMaterial({ color: 0xffffff, size: light ? 2.5 : 3, sizeAttenuation: false, transparent: true, opacity: 0.9, fog: false }));
+  // neige : des points dessinés en sprites instanciés (WebGPU ne trace que des points d'un pixel)
+  const snowArr = new InstancedBufferAttribute(new Float32Array(nDrops * 3), 3);
+  const snowMat = new PointsNodeMaterial({ color: 0xffffff, sizeAttenuation: false, transparent: true, opacity: 0.9, fog: false, depthWrite: false });
+  snowMat.positionNode = instancedBufferAttribute(snowArr); snowMat.sizeNode = float((light ? 2.5 : 3) * Math.min(devicePixelRatio || 1, 2));
+  const snowPts = new Sprite(snowMat); snowPts.count = nDrops; snowPts.frustumCulled = false;
   snowPts.visible = false; scene.add(snowPts);
   const drops = []; for (let i = 0; i < nDrops; i++) drops.push([(Math.random() - 0.5) * W, Math.random() * 5, (Math.random() - 0.5) * D]);
 
@@ -497,6 +512,7 @@ export async function start(host, opts) {
     hemi.color.copy(night ? new Color(0x34466a) : new Color(0xaecbec).lerp(new Color(0xc8ccd0), grey));
     hemi.groundColor.copy(night ? new Color(0x10141c) : new Color(0x6b5a44));
     hemi.intensity = night ? 0.6 : 2.4 + veil * 1.1;
+    sunU.uShare.value = sunL.intensity / (sunL.intensity + hemi.intensity * 0.55 + 1e-3);
     renderer.toneMappingExposure = night ? 1.2 : 1.1 + veil * 0.2;
     sunL.position.copy(target).addScaledVector(sd, 80); sunL.target.position.copy(target);
     const sc = sunL.shadow.camera, half = Math.max(W, D) * 0.62;
@@ -515,8 +531,9 @@ export async function start(host, opts) {
     // état du sol : mouillé (reflets, plus sombre, moins rugueux) ; givre, verglas ou neige (blanchi)
     roadU.uWet.value = MathUtils.clamp(wx.wet || 0, 0, 1); roadU.uFrost.value = MathUtils.clamp(wx.frost || 0, 0, 1);
     roadU.uSkyCol.value.copy(hor).multiplyScalar(night ? 0.5 : 1.05);
-    groundMats.forEach(m => { m.roughness = 1 - 0.55 * roadU.uWet.value; });
     if (fogAmt > 0) { scene.fog.color.lerp(new Color(night ? 0x202a36 : 0xdfe4e8), fogAmt * 0.8); }
+    // la brume se mêle à la couleur avant la courbe de l'image (en WebGL classique : après) : on la ramène au même rendu
+    scene.fog.color.convertSRGBToLinear().multiplyScalar(0.8);
     applyFog();
     // neige : flocons blancs et lents à la place des traits de pluie
     snow = (wx.code >= 71 && wx.code <= 77) || wx.code === 85 || wx.code === 86;
@@ -638,7 +655,7 @@ export async function start(host, opts) {
       if (c.position.z > D / 2 + 3) c.position.z -= D + 6; if (c.position.z < -D / 2 - 3) c.position.z += D + 6;
     }
     for (let i = 0; i < MAXC; i++) {
-      const u3 = shadowU.uClouds.value[i];
+      const u3 = cloudArr[i];
       if (i < activeClouds) u3.copy(clouds[i].position); else u3.y = -99;
     }
 
@@ -657,9 +674,10 @@ export async function start(host, opts) {
         }
         const o = i * 6;
         dropPos[o] = d[0]; dropPos[o + 1] = d[1]; dropPos[o + 2] = d[2];
+        snowArr.array[i * 3] = d[0]; snowArr.array[i * 3 + 1] = d[1]; snowArr.array[i * 3 + 2] = d[2];
         dropPos[o + 3] = d[0] - wind.x * slant * len; dropPos[o + 4] = d[1] + len; dropPos[o + 5] = d[2] - wind.z * slant * len;
       }
-      dropGeo.attributes.position.needsUpdate = true;
+      dropGeo.attributes.position.needsUpdate = true; snowArr.needsUpdate = true;
     }
 
     declT -= dt; if (declT <= 0) { declT = 0.25; declutter(); }
@@ -751,8 +769,8 @@ export async function start(host, opts) {
   // radar : image (canvas) couvrant l'emprise des tuiles, ou null pour l'enlever
   function setRadar(cv, k = 1) {
     if (!cv) { radarU.uRadarK.value = 0; return; }
-    if (!radarU.uRadar.value || radarU.uRadar.value.image !== cv) { radarU.uRadar.value = new CanvasTexture(cv); radarU.uRadar.value.colorSpace = SRGBColorSpace; }
-    radarU.uRadar.value.needsUpdate = true;
+    const g = radCv.getContext("2d"); g.clearRect(0, 0, 512, 512); g.drawImage(cv, 0, 0, 512, 512);
+    radTex.needsUpdate = true;
     radarU.uRadBox.value.set(toX(ext.lo0), toZ(ext.la1), toX(ext.lo1), toZ(ext.la0));
     radarU.uRadarK.value = k; kick();
   }
@@ -777,10 +795,10 @@ export async function start(host, opts) {
     for (const q of opts.trace) { const v = new Vector3(toX(q[1]), 0, toZ(q[0])); if (!rp.length || v.distanceTo(rp[rp.length - 1]) > 0.004) rp.push(v); }
     roadCurve = new CatmullRomCurve3(rp, mainR.loop && rp[0].distanceTo(rp[rp.length - 1]) < 0.4, "centripetal");
   }
-  proche = makeProche({ scene, light, hiU, kx, toX, toZ, hy, elevXZ: elevMesh, surAt, kick: () => kick(), route: road, colors: C, windFrom: () => wx.from,
+  proche = makeProche({ scene, light, gpu, shadows, hiU, kx, toX, toZ, hy, elevXZ: elevMesh, surAt, kick: () => kick(), route: road, colors: C, windFrom: () => wx.from,
     toLon: x => (x + cx) / kx + M.lonc, toLat: z => M.latc - (z + cz) / KM_LAT, time: () => wx.time || Date.now() });
   function fitShadow(p) {
-    if (light) return;
+    if (!sunL.castShadow) return;
     sunL.position.copy(p).addScaledVector(sunDir, 20); sunL.target.position.copy(p);
     const sc = sunL.shadow.camera, half = 1.3;
     sc.left = -half; sc.right = half; sc.top = half; sc.bottom = -half; sc.near = 1; sc.far = 40; sc.updateProjectionMatrix();
