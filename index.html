@@ -1187,8 +1187,8 @@ function brg(p,q){const a=rad(p[0]),b=rad(q[0]),dl=rad(q[1]-p[1]);return(Math.at
     if(view){if(view.flying())view.stopFly(false);view.destroy();view=null}
     if(!msg){msg=document.createElement("div");msg.className="msg";stage.prepend(msg)}
     msg.textContent="Chargement du relief…";
-    mod=mod||await import("./js/relief3d.js?v=69a21ce429");
-    const vw=await mod.start(stage,{route,extra,nom:main,light,startLabel:sortie?(window.I18N?I18N.t("Départ"):"Départ"):"Serris",manifest:"js/relief/tuiles.json?v=9be3edc3da",colors:{head:v("--head"),tail:v("--tail"),cross:v("--cross")}});
+    mod=mod||await import("./js/relief3d.js?v=728b66d608");
+    const vw=await mod.start(stage,{route,trace:sortie&&sortie.groupes[main].trace,extra,nom:main,light,startLabel:sortie?(window.I18N?I18N.t("Départ"):"Départ"):"Serris",manifest:"js/relief/tuiles.json?v=9be3edc3da",colors:{head:v("--head"),tail:v("--tail"),cross:v("--cross")}});
     if(group!==g){vw.destroy();return}
     view=vw;msg.remove();msg=null;$("flyBtn").hidden=false;$("radarBtn").hidden=false;
     if(radarOn){radarOn=false;toggleRadar()}
