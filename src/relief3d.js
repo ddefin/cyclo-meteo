@@ -148,7 +148,9 @@ export async function start(host, opts) {
   const watTex = new CanvasTexture(watCv);
   // un canevas jamais dessiné ne peut pas être copié vers le GPU : on les initialise
   radCv.getContext("2d"); hiCv.getContext("2d"); { const g = watCv.getContext("2d"); g.fillStyle = "#000"; g.fillRect(0, 0, watCv.width, watCv.height); }
-  const hiU = { hiCv, watCv, hiTex, watTex, S: HS, uHiK: uniform(0), uHiBox: uniform(new Vector4()), uTime: uniform(0) };
+  const detCv = document.createElement("canvas"); detCv.width = detCv.height = light ? 768 : 1024; detCv.getContext("2d");
+  const detTex = new CanvasTexture(detCv); detTex.colorSpace = SRGBColorSpace; detTex.anisotropy = 8;
+  const hiU = { hiCv, watCv, hiTex, watTex, detCv, detTex, S: HS, uHiK: uniform(0), uHiBox: uniform(new Vector4()), uDetK: uniform(0), uDetBox: uniform(new Vector4()), uTime: uniform(0) };
   await Promise.all(tiles.map(async t => {
     const nx = Math.round((t.lo1 - t.lo0) / A.dx) + 1, ny = Math.round((t.la1 - t.la0) / A.dy) + 1;
     const pos = new Float32Array(nx * ny * 3), uv = new Float32Array(nx * ny * 2), idx = [];
@@ -199,6 +201,12 @@ export async function start(host, opts) {
     const e = smoothstep(0, 0.05, min(min(huv.x, huv.x.oneMinus()), min(huv.y, huv.y.oneMinus()))).mul(uHiK);
     const hc = texture(hiTex, huv);
     let col = mix(texture(map, vUv).rgb, pow(hc.rgb, vec3(1.12)).mul(0.93), hc.a.mul(e));   // même rendu que la photo des tuiles
+    // photo très fine autour du cycliste
+    const { uDetK, uDetBox } = hiU;
+    const duv = vec2(wp.x.sub(uDetBox.x).div(uDetBox.z.sub(uDetBox.x)), float(1).sub(wp.z.sub(uDetBox.y).div(uDetBox.w.sub(uDetBox.y))));
+    const de = smoothstep(0, 0.12, min(min(duv.x, duv.x.oneMinus()), min(duv.y, duv.y.oneMinus()))).mul(uDetK).mul(uHiK);
+    const dc = texture(detTex, duv);
+    col = mix(col, pow(dc.rgb, vec3(1.12)).mul(0.93), dc.a.mul(de));
     const gWat = smoothstep(0.3, 0.7, texture(watTex, huv).r).mul(e);
     col = mix(col, vec3(0.025, 0.05, 0.06), gWat.mul(0.8));
     // givre ou neige : les champs blanchissent, les forêts un peu ; sol mouillé : plus sombre
