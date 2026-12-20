@@ -12,7 +12,7 @@ import {
   InstancedMesh, Object3D, BufferGeometry, LineSegments, LineBasicMaterial, Sprite, SpriteMaterial,
   CanvasTexture, SRGBColorSpace, CylinderGeometry, DoubleSide, MathUtils, BackSide, ACESFilmicToneMapping,
   MeshStandardMaterial, TextureLoader, ObjectSpaceNormalMap, DirectionalLight, HemisphereLight, PCFSoftShadowMap,
-  FogExp2, Vector2, NoColorSpace, RepeatWrapping, PlaneGeometry, Points, PointsMaterial
+  FogExp2, Vector2, NoColorSpace, RepeatWrapping, PlaneGeometry, Points, PointsMaterial, IcosahedronGeometry, BoxGeometry, Vector4
 } from "three";
 import { Sky } from "three/examples/jsm/objects/Sky.js";
 
@@ -106,10 +106,11 @@ export async function start(host, opts) {
     t.colorSpace = srgb ? SRGBColorSpace : NoColorSpace; t.anisotropy = 8; return t;
   });
   const world = new Group();
-  const groundMats = [];
+  const groundMats = [], tileImgs = [];
   const BASE = 0.35;
   const sideMat = new MeshBasicMaterial({ color: 0x1a1410 });
   const sunU = { uSunH: { value: new Vector2(0, 1) }, uSunTan: { value: 0.3 } };
+  const radarU = { uRadar: { value: null }, uRadarK: { value: 0 }, uRadBox: { value: new Vector4() } };
   const roadU = { uWet: { value: 0 }, uFrost: { value: 0 }, uSkyCol: { value: new Color(0xcfe2f2) } };
   await Promise.all(tiles.map(async t => {
     const nx = Math.round((t.lo1 - t.lo0) / A.dx) + 1, ny = Math.round((t.la1 - t.la0) / A.dy) + 1;
@@ -126,6 +127,7 @@ export async function start(host, opts) {
     const Wm = (t.lo1 - t.lo0) * kx * 1000, Dm = (t.la1 - t.la0) * KM_LAT * 1000;
     const m = new MeshStandardMaterial({ map, normalMap: nmap, normalMapType: ObjectSpaceNormalMap, roughness: 1, metalness: 0 });
     m.userData.tile = { sur, size: new Vector2(Wm, Dm) };
+    tileImgs.push({ t, photo: map.image, sur: sur.image });
     m.onBeforeCompile = sh => groundShader(sh, m.userData.tile);
     m.customProgramCacheKey = () => "sol";
     const mesh = new Mesh(geo, m); mesh.receiveShadow = true; mesh.castShadow = !light;
@@ -151,10 +153,10 @@ export async function start(host, opts) {
   const MAXC = 18;
   const shadowU = { uClouds: { value: Array.from({ length: MAXC }, () => new Vector3(0, -99, 0)) }, uShadow: { value: 0 }, uSun: { value: new Vector3(0.3, 0, 0.5) } };
   function groundShader(sh, tile) {
-    Object.assign(sh.uniforms, shadowU, sunU, roadU, { uSur: { value: tile.sur }, uSize: { value: tile.size }, uCan: { value: M.canopee || 3 } });
+    Object.assign(sh.uniforms, shadowU, sunU, roadU, radarU, { uSur: { value: tile.sur }, uSize: { value: tile.size }, uCan: { value: M.canopee || 3 } });
     sh.vertexShader = "varying vec3 vWp; varying vec2 vUv2;\n" + sh.vertexShader.replace("#include <project_vertex>", "#include <project_vertex>\nvWp = (modelMatrix * vec4(transformed, 1.)).xyz; vUv2 = uv;");
     sh.fragmentShader = `varying vec3 vWp; varying vec2 vUv2; uniform vec3 uClouds[${MAXC}]; uniform float uShadow; uniform vec3 uSun;
-      uniform sampler2D uSur; uniform vec2 uSize, uSunH; uniform float uSunTan, uCan, uWet, uFrost; uniform vec3 uSkyCol;
+      uniform sampler2D uSur, uRadar; uniform vec2 uSize, uSunH; uniform float uSunTan, uCan, uWet, uFrost, uRadarK; uniform vec3 uSkyCol; uniform vec4 uRadBox;
       float sunVis() {
         // forêts et bâtiments : on remonte vers le soleil ; un sursol plus haut que le rayon fait de l'ombre
         float h0 = texture2D(uSur, vUv2).r * 40.;
@@ -181,6 +183,13 @@ export async function start(host, opts) {
         float open = 1. - smoothstep(1.5, 6., texture2D(uSur, vUv2).r * 40.);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.88, .91, .95), uFrost * mix(.3, .8, open));
         diffuseColor.rgb *= 1. - .28 * uWet;`)
+      // radar de pluie en direct, posé sur le relief
+      .replace("#include <opaque_fragment>", `if (uRadarK > 0.) {
+          vec2 ruv = vec2((vWp.x - uRadBox.x) / (uRadBox.z - uRadBox.x), 1. - (vWp.z - uRadBox.y) / (uRadBox.w - uRadBox.y));
+          vec4 rc = texture2D(uRadar, ruv);
+          outgoingLight = mix(outgoingLight, rc.rgb * 1.1, clamp(rc.a * 1.25, 0., .85) * uRadarK);
+        }
+        #include <opaque_fragment>`)
       .replace("#include <lights_fragment_end>", "#include <lights_fragment_end>\nreflectedLight.directDiffuse *= sunVis();")
       // sol mouillé : reflet du ciel en lumière rasante (Fresnel)
       .replace("#include <opaque_fragment>", `float fres = pow(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 4.);
@@ -288,7 +297,7 @@ export async function start(host, opts) {
     const Wp = renderer.domElement.clientWidth, Hp = renderer.domElement.clientHeight, k = camera.projectionMatrix.elements[5] * Hp / 2;
     // les cases météo, le bouton et la légende posés sur la 3D comptent comme occupés
     const cr = renderer.domElement.getBoundingClientRect();
-    const placed = [...host.querySelectorAll(".wx > div:not([hidden]), .fly:not([hidden]), .wscale")].map(e => {
+    const placed = [...host.querySelectorAll(".wx > div:not([hidden]), .fly:not([hidden]), .radar3d:not([hidden]), .wscale")].map(e => {
       const r = e.getBoundingClientRect(); return [r.left - cr.left, r.top - cr.top, r.right - cr.left, r.bottom - cr.top];
     });
     allLabels.slice().sort((a, b) => a.prio - b.prio).forEach(L => {
@@ -537,6 +546,7 @@ export async function start(host, opts) {
       const k = fly.first ? 1 : 1 - Math.exp(-dt * 2.5); fly.first = false;
       fly.cam.lerp(want, k); fly.look.lerp(p.clone().addScaledVector(fly.dir, 2.2), k);
       camera.position.copy(fly.cam); camera.lookAt(fly.look);
+      if (!vegC || Math.hypot(p.x - vegC.x, p.z - vegC.z) > (light ? 0.5 : 0.8)) populate(p.x + fly.dir.x * 0.8, p.z + fly.dir.z * 0.8);
       fly.tick -= dt;
       if (fly.tick <= 0) { fly.tick = 0.35; const w = fly.wxAt(u); if (w) setWeather(w); fly.onStep && fly.onStep(u); }
       if (fly.u >= 0.9999) stopFly(true);
@@ -620,19 +630,100 @@ export async function start(host, opts) {
     scene.traverse(o => { if (o.geometry) o.geometry.dispose(); const m = o.material; if (m) [].concat(m).forEach(x => { if (x.map) x.map.dispose(); x.dispose(); }); });
     renderer.dispose(); renderer.domElement.remove();
   }
+  // --- arbres et maisons en volume autour du cycliste pendant le survol ---
+  // La hauteur du sursol (LiDAR/MNS IGN) dit où il y a quelque chose de haut ; la couleur de la photo aérienne
+  // dit si c'est un arbre (vert ou sombre) ou un toit (gris, tuile). En hiver, les feuillus sont nus.
+  let sampler = null;
+  function buildSampler() {
+    sampler = tileImgs.map(({ t, photo, sur }) => {
+      const w = sur.width, h = sur.height, cv = document.createElement("canvas"); cv.width = w; cv.height = h;
+      const g = cv.getContext("2d", { willReadFrequently: true });
+      g.drawImage(sur, 0, 0, w, h); const S = g.getImageData(0, 0, w, h).data;
+      g.drawImage(photo, 0, 0, w, h); const Pp = g.getImageData(0, 0, w, h).data;
+      return { t, w, h, S, P: Pp };
+    });
+  }
+  const MAXV = light ? 4000 : 12000;
+  const treeMat = new MeshStandardMaterial({ roughness: 1, metalness: 0 }), houseMat = new MeshStandardMaterial({ roughness: 0.9, metalness: 0 });
+  const treeGeo = new IcosahedronGeometry(0.5, 0); treeGeo.translate(0, 0.5, 0);
+  const houseGeo = new BoxGeometry(1, 1, 1); houseGeo.translate(0, 0.5, 0);
+  const trees = new InstancedMesh(treeGeo, treeMat, MAXV), houses = new InstancedMesh(houseGeo, houseMat, MAXV / 2);
+  trees.count = houses.count = 0; trees.visible = houses.visible = false; trees.frustumCulled = houses.frustumCulled = false;
+  scene.add(trees, houses);
+  for (let i = 0; i < MAXV; i++) trees.setColorAt(i, aCol.set(0x335533));
+  for (let i = 0; i < MAXV / 2; i++) houses.setColorAt(i, aCol.set(0x999999));
+  let vegC = null;
+  const _d = new Object3D(), _c = new Color(), bare = new Color(0x8b7f74);
+  function populate(cx0, cz0) {
+    if (!sampler) buildSampler();
+    vegC = { x: cx0, z: cz0 };
+    const R = light ? 1.5 : 2.4, month = new Date(wx.time || Date.now()).getMonth(), winter = month >= 10 || month <= 2;
+    const can = (M.canopee || 3) / 1000;
+    let nt = 0, nh = 0;
+    for (const T of sampler) {
+      const { t, w, h, S, P } = T;
+      const lonA = (cx0 - R + cx) / kx + M.lonc, lonB = (cx0 + R + cx) / kx + M.lonc;
+      const latA = M.latc - (cz0 + R + cz) / KM_LAT, latB = M.latc - (cz0 - R + cz) / KM_LAT;
+      if (lonB < t.lo0 || lonA > t.lo1 || latB < t.la0 || latA > t.la1) continue;
+      const i0 = Math.max(0, Math.floor((lonA - t.lo0) / (t.lo1 - t.lo0) * w)), i1 = Math.min(w - 1, Math.ceil((lonB - t.lo0) / (t.lo1 - t.lo0) * w));
+      const j0 = Math.max(0, Math.floor((t.la1 - latB) / (t.la1 - t.la0) * h)), j1 = Math.min(h - 1, Math.ceil((t.la1 - latA) / (t.la1 - t.la0) * h));
+      const pw = (t.lo1 - t.lo0) / w * kx;                                     // taille d'un pixel (km)
+      // pas d'échantillonnage : assez large pour couvrir tout le disque sans dépasser MAXV
+      const st = Math.max(1, Math.ceil(Math.sqrt(Math.PI * R * R * 0.32 / (MAXV * 0.85)) / pw)), cell = pw * st;
+      for (let j = j0; j <= j1; j += st) for (let i = i0; i <= i1; i += st) {
+        const k = (j * w + i) * 4, hm = S[k] / 255 * 40;
+        if (hm < 4) continue;
+        const lon = t.lo0 + (i + 0.5) / w * (t.lo1 - t.lo0), lat = t.la1 - (j + 0.5) / h * (t.la1 - t.la0);
+        const x = toX(lon), z = toZ(lat);
+        if ((x - cx0) ** 2 + (z - cz0) ** 2 > R * R) continue;
+        const r = P[k] / 255, g = P[k + 1] / 255, b = P[k + 2] / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b), lum = (r + g + b) / 3;
+        const roof = (mx - mn < 0.07 && lum > 0.33) || (r > g * 1.12 && r > 0.32);
+        const jx = (Math.sin(i * 12.9898 + j * 78.233) * 43758.5453 % 1) * cell * 0.5, jz = (Math.sin(i * 39.346 + j * 11.135) * 24634.6345 % 1) * cell * 0.5;
+        const y = hy(elevXZ(x + jx, z + jz));
+        if (roof && hm < 25 && nh < MAXV / 2) {
+          _d.position.set(x + jx * 0.3, y, z + jz * 0.3); _d.rotation.set(0, (i * 7 + j * 3) % 4 * 0.4, 0);
+          _d.scale.set(Math.min(cell, 0.03) * 0.8, Math.max(hm, 5) * can, Math.min(cell, 0.03) * 0.65); _d.updateMatrix(); houses.setMatrixAt(nh, _d.matrix);
+          houses.setColorAt(nh, _c.setRGB(Math.min(1, r * 1.15), Math.min(1, g * 1.1), Math.min(1, b * 1.1), SRGBColorSpace)); nh++;
+        } else if (!roof && nt < MAXV) {
+          const conifer = g > r * 1.15 && lum < 0.22;
+          _d.position.set(x + jx, y, z + jz); _d.rotation.set(0, i + j, 0);
+          const wd = cell * (1.1 + ((i * 31 + j * 17) % 10) / 20);
+          _d.scale.set(wd, hm * can * (conifer ? 1.3 : 1), wd); _d.updateMatrix(); trees.setMatrixAt(nt, _d.matrix);
+          _c.setRGB(r, g, b, SRGBColorSpace);
+          if (winter && !conifer) _c.lerp(bare, 0.55);
+          trees.setColorAt(nt, _c); nt++;
+        }
+      }
+    }
+    trees.count = nt; houses.count = nh;
+    trees.instanceMatrix.needsUpdate = houses.instanceMatrix.needsUpdate = true;
+    if (trees.instanceColor) trees.instanceColor.needsUpdate = true;
+    if (houses.instanceColor) houses.instanceColor.needsUpdate = true;
+  }
+
+  // radar : image (canvas) couvrant l'emprise des tuiles, ou null pour l'enlever
+  function setRadar(cv, k = 1) {
+    if (!cv) { radarU.uRadarK.value = 0; return; }
+    if (!radarU.uRadar.value || radarU.uRadar.value.image !== cv) { radarU.uRadar.value = new CanvasTexture(cv); radarU.uRadar.value.colorSpace = SRGBColorSpace; }
+    radarU.uRadar.value.needsUpdate = true;
+    radarU.uRadBox.value.set(toX(ext.lo0), toZ(ext.la1), toX(ext.lo1), toZ(ext.la0));
+    radarU.uRadarK.value = k; kick();
+  }
+
   // survol du parcours : opts = { seconds, wxAt(u) → météo au passage, onStep(u), onEnd() }
   function flyover(opts) {
     fly = { u: 0, seconds: opts.seconds || 50, wxAt: opts.wxAt || (() => null), onStep: opts.onStep, onEnd: opts.onEnd,
       cam: camera.position.clone(), look: target.clone(), dir: new Vector3(0, 0, -1), tick: 0, first: false };
+    vegC = null; trees.visible = houses.visible = true;
     fogBase = 9; camera.fov = 55; tubeMesh.visible = false; thinMesh.visible = true; rider.scale.setScalar(0.35); camera.updateProjectionMatrix(); applyFog(); kick();
   }
   function stopFly(done) {
     if (!fly) return;
     const f = fly; fly = null; idle = 0; resize();
-    tubeMesh.visible = true; thinMesh.visible = false; rider.scale.setScalar(1);
+    tubeMesh.visible = true; thinMesh.visible = false; rider.scale.setScalar(1); trees.visible = houses.visible = false;
     // les gouttes regagnent les nuages
     for (const d of drops) d[1] = -99;
     f.onEnd && f.onEnd(!!done);
   }
-  return { setWeather, destroy, flyover, stopFly, flying: () => !!fly, addMarkers };
+  return { setWeather, destroy, flyover, stopFly, flying: () => !!fly, addMarkers, setRadar, extent: () => ({ ...ext }) };
 }
