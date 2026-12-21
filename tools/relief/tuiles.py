@@ -45,9 +45,9 @@ for c in range(2):
         print(name, "fait", flush=True)
 
 # altitudes pour poser le tracé, les flèches et la pluie : grille complète et grille un point sur deux
-open(f"{OUT}/alti.bin", "wb").write(enc(z))
+open("tools/relief/alti.bin", "wb").write(enc(z))
 half = [z[j * nx + i] for j in range(0, ny, 2) for i in range(0, nx, 2)]
-open(f"{OUT}/alti-mobile.bin", "wb").write(enc(half))
+open("tools/relief/alti-mobile.bin", "wb").write(enc(half))
 json.dump({"exag": 7, "lonc": lonc, "latc": latc, "min": zmin, "scale": 0.1,
            "alti": {"bureau": {"fichier": "alti.bin", "lo0": lo0, "la1": la1, "dx": dx, "dy": dy, "nx": nx, "ny": ny},
                     "mobile": {"fichier": "alti-mobile.bin", "lo0": lo0, "la1": la1, "dx": dx * 2, "dy": dy * 2, "nx": (nx + 1) // 2, "ny": (ny + 1) // 2}},

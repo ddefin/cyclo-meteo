@@ -1,29 +1,24 @@
 // Ajoute une empreinte du contenu (?v=…) aux fichiers 3D, pour que les navigateurs et les caches
 // ne servent jamais une ancienne version après un déploiement :
-// les tuiles dans js/relief/tuiles.json, puis le script et ce manifeste dans index.html,
+// les paquets de tuiles dans js/relief/tuiles.json, recopié ensuite dans index.html avec l'empreinte du script,
 // et recopie la feuille de style et les scripts communs (css/site.css, js/site.js, js/vigilance.js, js/chaussee.js, js/parcours.js, js/revetement.js) dans chaque page.
 // Enfin la liste PRECACHE et la VERSION du service worker (sw.js) de l'application installée.
 import { readFileSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 const h = f => createHash("sha256").update(readFileSync(f)).digest("hex").slice(0, 10);
 const man = JSON.parse(readFileSync("js/relief/tuiles.json", "utf8"));
-const clean = f => f.split("?")[0];
-for (const a of Object.values(man.alti)) a.fichier = `${clean(a.fichier)}?v=${h("js/relief/" + clean(a.fichier))}`;
-for (const t of man.tuiles) {
-  delete t.bureau; delete t.mobile;
-  t.fichiers = {};
-  for (const v of ["bureau", "mobile"]) {
-    t.fichiers[v] = {};
-    for (const [k, f] of Object.entries(t.hd)) { const n = f.replace("%s", v); t.fichiers[v][k] = `${n}?v=${h("js/relief/" + n)}`; }
-  }
-}
+const VARIANTES = ["bureau", "mobile"], empreinte = n => `${n}?v=${h("js/relief/" + n)}`;
+man.fichiers = Object.fromEntries(VARIANTES.map(v => [v, empreinte(man.apercu.replace("%s", v))]));
+for (const t of man.tuiles) t.fichiers = Object.fromEntries(VARIANTES.map(v => [v, empreinte(t.paquet.replace("%s", v))]));
 writeFileSync("js/relief/tuiles.json", JSON.stringify(man, null, 1) + "\n");
 let html = readFileSync("index.html", "utf8");
-for (const f of ["js/relief3d.js", "js/relief/tuiles.json"]) {
-  const re = new RegExp(f.replace(/[./]/g, m => "\\" + m) + "\\?v=[0-9a-f]+", "g");
-  if (!re.test(html)) throw new Error(f + "?v=… absent de index.html");
-  html = html.replace(re, `${f}?v=${h(f)}`);
-}
+const re = /js\/relief3d\.js\?v=[0-9a-f]+/g;
+if (!re.test(html)) throw new Error("js/relief3d.js?v=… absent de index.html");
+html = html.replace(re, `js/relief3d.js?v=${h("js/relief3d.js")}`);
+// le manifeste est recopié dans la page : un aller-retour de moins avec le serveur
+const bm = /\/\*<tuiles>\*\/[\s\S]*?\/\*<\/tuiles>\*\//;
+if (!bm.test(html)) throw new Error("bloc <tuiles> absent de index.html");
+html = html.replace(bm, () => `/*<tuiles>*/${JSON.stringify(man)}/*</tuiles>*/`);
 writeFileSync("index.html", html);
 // Langues : empreinte des dictionnaires (js/i18n/en.js, es.js) écrite dans js/i18n.js, qui les charge.
 const LANGUES=["en","es"];
