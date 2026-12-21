@@ -1,7 +1,7 @@
 // Ajoute une empreinte du contenu (?v=…) aux fichiers 3D, pour que les navigateurs et les caches
 // ne servent jamais une ancienne version après un déploiement :
 // les tuiles dans js/relief/tuiles.json, puis le script et ce manifeste dans index.html,
-// et la feuille de style et les scripts communs (css/site.css, js/site.js, js/vigilance.js, js/chaussee.js, js/parcours.js, js/revetement.js) dans chaque page.
+// et recopie la feuille de style et les scripts communs (css/site.css, js/site.js, js/vigilance.js, js/chaussee.js, js/parcours.js, js/revetement.js) dans chaque page.
 // Enfin la liste PRECACHE et la VERSION du service worker (sw.js) de l'application installée.
 import { readFileSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
@@ -32,7 +32,8 @@ const bi=/\/\/ <dict-v>[\s\S]*?\/\/ <\/dict-v>/;
 if(!bi.test(i18n))throw new Error("bloc <dict-v> absent de js/i18n.js");
 i18n=i18n.replace(bi,`// <dict-v>\n  const DICT_V = ${JSON.stringify(Object.fromEntries(LANGUES.map(l=>[l,h(`js/i18n/${l}.js`)])))};\n  // </dict-v>`);
 writeFileSync("js/i18n.js",i18n);
-// Feuille et scripts communs, page par page.
+// Feuille et scripts communs, intégrés dans chaque page : l'hébergement laisse parfois un fichier sans réponse,
+// et la page restait noire. On modifie css/ et js/, jamais les blocs <inclus> des pages.
 const PAGES={
   "index.html":["js/i18n.js","css/site.css","js/site.js","js/vigilance.js","js/chaussee.js"],
   "analyse.html":["js/i18n.js","css/site.css","js/site.js","js/vigilance.js","js/chaussee.js","js/parcours.js","js/revetement.js"],
@@ -42,9 +43,11 @@ const PAGES={
 for (const [page, files] of Object.entries(PAGES)) {
   let t = readFileSync(page, "utf8");
   for (const f of files) {
-    const re = new RegExp(f.replace(/[./]/g, m => "\\" + m) + "\\?v=[0-9a-f]+", "g");
-    if (!re.test(t)) throw new Error(f + "?v=… absent de " + page);
-    t = t.replace(re, `${f}?v=${h(f)}`);
+    const re = new RegExp(`<!-- <inclus ${f.replace(/[./]/g, m => "\\" + m)}> -->[\\s\\S]*?<!-- </inclus> -->`, "g");
+    if ((t.match(re) || []).length !== 1) throw new Error("bloc <inclus " + f + "> absent de " + page);
+    const src = readFileSync(f, "utf8").trim(), b = f.endsWith(".css") ? "style" : "script";
+    if (/<\/(script|style)|<!--/i.test(src)) throw new Error(f + " ne peut pas être intégré dans une page");
+    t = t.replace(re, () => `<!-- <inclus ${f}> --><${b}>\n${src}\n</${b}><!-- </inclus> -->`);
   }
   writeFileSync(page, t);
 }
@@ -57,7 +60,6 @@ const PAGES_SW=Object.keys(PAGES);
 const version=createHash("sha256").update([...PAGES_SW,...COMMUNS,...LANGUES.map(l=>`js/i18n/${l}.js`),...IMAGES].map(f=>readFileSync(f)).join("\n")).digest("hex").slice(0,10);
 const precache=[
   "/", ...PAGES_SW.filter(f=>f!=="index.html").map(f=>"/"+f),
-  ...COMMUNS.map(f=>`/${f}?v=${h(f)}`),
   ...LANGUES.map(l=>`/js/i18n/${l}.js?v=${h(`js/i18n/${l}.js`)}`),
   ...IMAGES.map(f=>"/"+f)
 ];
