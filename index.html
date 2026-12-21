@@ -650,6 +650,8 @@ html:lang(es) .h.inbest.first::before{content:"Franja"}
 .groups button span{font:500 .78rem/1 var(--f-mono);opacity:.7;margin-left:8px}
 .groups button[aria-pressed="true"]{background:var(--fluo);border-color:var(--fluo);color:var(--fluo-ink)}
 .wx{position:absolute;left:14px;top:14px;display:flex;flex-wrap:wrap;gap:8px;max-width:calc(100% - 28px);pointer-events:none}
+/* sur ordinateur et tablette, les cases passent à la ligne avant d'atteindre les boutons de droite */
+@media (min-width:721px){.stage:not(.fallback) .wx{max-width:calc(100% - 262px)}.stage.flying:not(.fallback) .wx{max-width:calc(100% - 298px)}}
 .wx div{background:rgba(8,10,9,.72);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:8px 12px;font:500 .66rem/1.2 var(--f-mono);letter-spacing:.1em;text-transform:uppercase;color:#a6b0a6}
 .wx b{display:block;font:800 1.5rem/1.05 var(--f-display);letter-spacing:0;color:#f1f3ee;text-transform:none;margin-top:2px}
 .wx div.alerte{border-color:#9fd8ff;box-shadow:0 0 0 1px #9fd8ff inset}.wx div.alerte b{color:#cdeeff}
@@ -1996,7 +1998,7 @@ function brg(p,q){const a=rad(p[0]),b=rad(q[0]),dl=rad(q[1]-p[1]);return(Math.at
     attente();
     // le script et le premier fichier du relief en même temps ; les tuiles fines arrivent après l'affichage
     apercu=apercu||telecharger("js/relief/"+TUILES.fichiers[light?"mobile":"bureau"]);apercu.catch(()=>{apercu=null});
-    mod=mod||await charger3D("js/relief3d.js?v=f71b296447");
+    mod=mod||await charger3D("js/relief3d.js?v=ef0815d09a");
     const vw=await mod.start(stage,{telecharger,route,trace:sortie&&sortie.groupes[main].trace,extra,nom:main,light,startLabel:sortie?(window.I18N?I18N.t("Départ"):"Départ"):"Serris",manifest:TUILES,base:"js/relief/",apercu,colors:{head:v("--head"),tail:v("--tail"),cross:v("--cross")}});
     if(group!==g){vw.destroy();return}
     view=vw;clearTimeout(lentT);msg.remove();msg=null;$("flyBtn").hidden=false;$("radarBtn").hidden=false;
