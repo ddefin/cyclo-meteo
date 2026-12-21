@@ -82,10 +82,12 @@ export async function start(host, opts) {
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const route = opts.route;                      // [[lat, lon], …]
   const base = opts.manifest.replace(/[^/]*$/, "");
-  const M = await (await fetch(opts.manifest)).json();
+  // opts.telecharger(url) → Blob : téléchargement avec délai et nouveaux essais, fourni par la page
+  const lire = opts.telecharger || (u => fetch(u).then(r => { if (!r.ok) throw new Error("HTTP " + r.status + " " + u); return r.blob(); }));
+  const M = JSON.parse(await (await lire(opts.manifest)).text());
   const A = M.alti[light ? "mobile" : "bureau"], EXAG = M.exag;
   const kx = Math.cos(rad(M.latc)) * KM_LAT;
-  const z16 = new Uint16Array(await (await fetch(base + A.fichier)).arrayBuffer());
+  const z16 = new Uint16Array(await (await lire(base + A.fichier)).arrayBuffer());
 
   // tuiles à charger : celles sous le parcours, avec 6 km de marge
   const extra = opts.extra || [];                  // autres parcours affichés en même temps : [{ nom, pts }]
@@ -127,7 +129,10 @@ export async function start(host, opts) {
   // --- relief : maillage tiré de la grille d'altitude, textures haute définition par tuile ---
   const tl = new TextureLoader();
   const V = light ? "mobile" : "bureau";
-  const loadTex = (f, srgb) => tl.loadAsync(base + f).then(t => {
+  const loadTex = (f, srgb) => lire(base + f).then(b => {
+    const u = URL.createObjectURL(b);
+    return tl.loadAsync(u).finally(() => URL.revokeObjectURL(u));
+  }).then(t => {
     t.colorSpace = srgb ? SRGBColorSpace : NoColorSpace; t.anisotropy = 8; return t;
   });
   const world = new Group();

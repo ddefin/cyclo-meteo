@@ -7,21 +7,21 @@
    La liste PRECACHE et VERSION sont réécrites par « node tools/version.mjs » : ne pas les modifier à la main. */
 
 // <precache>
-const VERSION = "d896f711d5";
+const VERSION = "db12950b7e";
 const PRECACHE = [
   "/",
   "/analyse.html",
   "/comparer.html",
   "/hors-ligne.html",
-  "/js/i18n.js?v=58e35ec1a4",
+  "/js/i18n.js?v=30d0547947",
   "/css/site.css?v=99d107da9c",
-  "/js/site.js?v=f4bb2dd7e1",
+  "/js/site.js?v=4c98454c2a",
   "/js/vigilance.js?v=e226c7836f",
   "/js/chaussee.js?v=a07bd6591e",
   "/js/parcours.js?v=bb37ae0f37",
   "/js/revetement.js?v=319b47661e",
-  "/js/i18n/en.js?v=cf49aba299",
-  "/js/i18n/es.js?v=b91a0e41a9",
+  "/js/i18n/en.js?v=45cf66ab9a",
+  "/js/i18n/es.js?v=0a24cb18da",
   "/icone-velo.svg",
   "/icone-velo-180.png",
   "/icones/icone-192.png",
@@ -36,7 +36,11 @@ const C_TILES = "tuiles-v1";
 const KEEP = [C_PAGES, C_STATIC, C_DATA, C_TILES];
 
 self.addEventListener("install", e => {
-  e.waitUntil(caches.open(C_PAGES).then(c => c.addAll(PRECACHE.map(u => new Request(u, { cache: "reload" })))).then(() => self.skipWaiting()));
+  // 2 fichiers à la fois : l'hébergement met en attente les rafales, au détriment de la page ouverte
+  e.waitUntil(caches.open(C_PAGES).then(async c => {
+    for (let i = 0; i < PRECACHE.length; i += 2)
+      await c.addAll(PRECACHE.slice(i, i + 2).map(u => new Request(u, { cache: "reload" })));
+  }).then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", e => {
@@ -83,12 +87,17 @@ async function cacheFirst(req, name, max) {
 }
 
 // Réseau d'abord, puis la dernière réponse enregistrée, marquée comme hors ligne.
-async function networkFirst(req, name, max) {
+// Avec un délai (ms), la dernière réponse enregistrée sert aussi quand le serveur tarde trop.
+async function networkFirst(req, name, max, delai) {
   const c = await caches.open(name);
   try {
-    const res = await fetch(req);
-    if (res.ok) { c.put(req, res.clone()); if (max) trim(name, max); }
-    return res;
+    const net = fetch(req).then(res => {
+      if (res.ok) { c.put(req, res.clone()); if (max) trim(name, max); }
+      return res;
+    });
+    if (!delai || !(await c.match(req))) return await net;
+    net.catch(() => {});
+    return await Promise.race([net, timeout(delai)]);
   } catch (err) {
     const hit = await c.match(req);
     if (!hit) throw err;
@@ -106,8 +115,9 @@ self.addEventListener("fetch", e => {
   if (req.mode === "navigate" && url.origin === location.origin) return e.respondWith(page(e));
 
   if (url.origin === location.origin) {
-    if (url.pathname.startsWith("/api/") || url.pathname.endsWith("sortie-vcve.json") || url.pathname.startsWith("/data/"))
+    if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/data/"))
       return e.respondWith(networkFirst(req, C_DATA, 60));
+    if (url.pathname.endsWith("sortie-vcve.json")) return e.respondWith(networkFirst(req, C_DATA, 60, 5000));
     if (url.search.includes("v=") || /\.(png|svg|ico|webmanifest)$/.test(url.pathname))
       return e.respondWith(cacheFirst(req, C_STATIC, 120));
     return; // le reste passe par le réseau normalement

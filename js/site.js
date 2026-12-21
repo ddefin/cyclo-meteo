@@ -30,7 +30,8 @@
   const app=matchMedia("(display-mode: standalone)").matches||navigator.standalone===true;
   root.classList.toggle("app",app);
   if("serviceWorker" in navigator&&location.protocol!=="file:")
-    addEventListener("load",()=>navigator.serviceWorker.register("/sw.js",{scope:"/"}).catch(()=>{}));
+    // première visite : on laisse d'abord la page finir ses téléchargements
+    addEventListener("load",()=>setTimeout(()=>navigator.serviceWorker.register("/sw.js",{scope:"/"}).catch(()=>{}),navigator.serviceWorker.controller?0:10000));
 
   const ico={
     meteo:'<path d="M7 18a4 4 0 0 1-.6-8A5.5 5.5 0 0 1 17 9a4.5 4.5 0 0 1 0 9z"/>',
