@@ -6,7 +6,7 @@
  "scale": 0.1,
  "alti": {
   "bureau": {
-   "fichier": "alti.bin?v=31b42af737",
+   "fichier": "alti.bin",
    "lo0": 2.55,
    "la1": 49.2,
    "dx": 0.002,
@@ -15,7 +15,7 @@
    "ny": 529
   },
   "mobile": {
-   "fichier": "alti-mobile.bin?v=1f66dfc8e6",
+   "fichier": "alti-mobile.bin",
    "lo0": 2.55,
    "la1": 49.2,
    "dx": 0.004,
@@ -31,22 +31,10 @@
    "lo1": 2.9,
    "la0": 48.980000000000004,
    "la1": 49.2,
-   "hd": {
-    "photo": "t-00-photo-%s.jpg",
-    "normales": "t-00-normales-%s.jpg",
-    "sursol": "t-00-sursol-%s.jpg"
-   },
+   "paquet": "t-00-%s.bin",
    "fichiers": {
-    "bureau": {
-     "photo": "t-00-photo-bureau.jpg?v=2b107392fd",
-     "normales": "t-00-normales-bureau.jpg?v=af63460ce2",
-     "sursol": "t-00-sursol-bureau.jpg?v=b1c1744434"
-    },
-    "mobile": {
-     "photo": "t-00-photo-mobile.jpg?v=966add502f",
-     "normales": "t-00-normales-mobile.jpg?v=f315ea3334",
-     "sursol": "t-00-sursol-mobile.jpg?v=f80af9bc44"
-    }
+    "bureau": "t-00-bureau.bin?v=c0fbe0f60b",
+    "mobile": "t-00-mobile.bin?v=35e3516393"
    }
   },
   {
@@ -55,22 +43,10 @@
    "lo1": 2.9,
    "la0": 48.760000000000005,
    "la1": 48.980000000000004,
-   "hd": {
-    "photo": "t-01-photo-%s.jpg",
-    "normales": "t-01-normales-%s.jpg",
-    "sursol": "t-01-sursol-%s.jpg"
-   },
+   "paquet": "t-01-%s.bin",
    "fichiers": {
-    "bureau": {
-     "photo": "t-01-photo-bureau.jpg?v=6c36354585",
-     "normales": "t-01-normales-bureau.jpg?v=9543f694bd",
-     "sursol": "t-01-sursol-bureau.jpg?v=7e6569903d"
-    },
-    "mobile": {
-     "photo": "t-01-photo-mobile.jpg?v=6175d676b5",
-     "normales": "t-01-normales-mobile.jpg?v=41fda9e210",
-     "sursol": "t-01-sursol-mobile.jpg?v=2a69a05645"
-    }
+    "bureau": "t-01-bureau.bin?v=9a64f0e272",
+    "mobile": "t-01-mobile.bin?v=e7e674bffb"
    }
   },
   {
@@ -79,22 +55,10 @@
    "lo1": 2.9,
    "la0": 48.540000000000006,
    "la1": 48.760000000000005,
-   "hd": {
-    "photo": "t-02-photo-%s.jpg",
-    "normales": "t-02-normales-%s.jpg",
-    "sursol": "t-02-sursol-%s.jpg"
-   },
+   "paquet": "t-02-%s.bin",
    "fichiers": {
-    "bureau": {
-     "photo": "t-02-photo-bureau.jpg?v=0ec4e33509",
-     "normales": "t-02-normales-bureau.jpg?v=1621995786",
-     "sursol": "t-02-sursol-bureau.jpg?v=e1073b6a1f"
-    },
-    "mobile": {
-     "photo": "t-02-photo-mobile.jpg?v=7bd6653ca1",
-     "normales": "t-02-normales-mobile.jpg?v=cf26d38d64",
-     "sursol": "t-02-sursol-mobile.jpg?v=74216aefb6"
-    }
+    "bureau": "t-02-bureau.bin?v=5b29ae0087",
+    "mobile": "t-02-mobile.bin?v=2bb3aef2be"
    }
   },
   {
@@ -103,22 +67,10 @@
    "lo1": 3.25,
    "la0": 48.980000000000004,
    "la1": 49.2,
-   "hd": {
-    "photo": "t-10-photo-%s.jpg",
-    "normales": "t-10-normales-%s.jpg",
-    "sursol": "t-10-sursol-%s.jpg"
-   },
+   "paquet": "t-10-%s.bin",
    "fichiers": {
-    "bureau": {
-     "photo": "t-10-photo-bureau.jpg?v=e48c086956",
-     "normales": "t-10-normales-bureau.jpg?v=c91dc664d9",
-     "sursol": "t-10-sursol-bureau.jpg?v=a9ad4d7d01"
-    },
-    "mobile": {
-     "photo": "t-10-photo-mobile.jpg?v=ae9063e4fd",
-     "normales": "t-10-normales-mobile.jpg?v=2b2ef0acef",
-     "sursol": "t-10-sursol-mobile.jpg?v=f2e7dc9fba"
-    }
+    "bureau": "t-10-bureau.bin?v=9b2fe6c7dc",
+    "mobile": "t-10-mobile.bin?v=3bda63a10e"
    }
   },
   {
@@ -127,22 +79,10 @@
    "lo1": 3.25,
    "la0": 48.760000000000005,
    "la1": 48.980000000000004,
-   "hd": {
-    "photo": "t-11-photo-%s.jpg",
-    "normales": "t-11-normales-%s.jpg",
-    "sursol": "t-11-sursol-%s.jpg"
-   },
+   "paquet": "t-11-%s.bin",
    "fichiers": {
-    "bureau": {
-     "photo": "t-11-photo-bureau.jpg?v=869f5fc60b",
-     "normales": "t-11-normales-bureau.jpg?v=3a2fdfb085",
-     "sursol": "t-11-sursol-bureau.jpg?v=7262ce837d"
-    },
-    "mobile": {
-     "photo": "t-11-photo-mobile.jpg?v=76d2ea26f4",
-     "normales": "t-11-normales-mobile.jpg?v=5c3df2e209",
-     "sursol": "t-11-sursol-mobile.jpg?v=737ccece44"
-    }
+    "bureau": "t-11-bureau.bin?v=b451475bba",
+    "mobile": "t-11-mobile.bin?v=a09b67986f"
    }
   },
   {
@@ -151,24 +91,17 @@
    "lo1": 3.25,
    "la0": 48.540000000000006,
    "la1": 48.760000000000005,
-   "hd": {
-    "photo": "t-12-photo-%s.jpg",
-    "normales": "t-12-normales-%s.jpg",
-    "sursol": "t-12-sursol-%s.jpg"
-   },
+   "paquet": "t-12-%s.bin",
    "fichiers": {
-    "bureau": {
-     "photo": "t-12-photo-bureau.jpg?v=b9eeacc1c2",
-     "normales": "t-12-normales-bureau.jpg?v=6575de8375",
-     "sursol": "t-12-sursol-bureau.jpg?v=b20a983fb5"
-    },
-    "mobile": {
-     "photo": "t-12-photo-mobile.jpg?v=2cb7bc3cc9",
-     "normales": "t-12-normales-mobile.jpg?v=0d8384bdd9",
-     "sursol": "t-12-sursol-mobile.jpg?v=120f0d18c9"
-    }
+    "bureau": "t-12-bureau.bin?v=98f655cb8e",
+    "mobile": "t-12-mobile.bin?v=6afcecebb1"
    }
   }
  ],
- "canopee": 3
+ "canopee": 3,
+ "apercu": "apercu-%s.bin",
+ "fichiers": {
+  "bureau": "apercu-bureau.bin?v=ccc11a14da",
+  "mobile": "apercu-mobile.bin?v=0fdcef93e3"
+ }
 }

@@ -3,8 +3,10 @@
 // de surface LiDAR/MNS (arbres et bâtiments, ~12 m) et de la hauteur du sursol (tools/relief/hd.py).
 // La lumière est calculée en temps réel : soleil à sa vraie position à l'heure de la sortie, ombres du
 // relief (shadow map), ombres portées des forêts et des bâtiments (lancer de rayons dans la hauteur du
-// sursol), ombres des nuages, ciel physique (Preetham) et brume. Tracé coloré selon le vent prévu,
-// nuages, pluie et flèches de vent animés.
+// sursol, précalculées dans une texture par tuile), ombres des nuages, reflets sur l'eau, ciel et brume teintée
+// par le soleil. Tracé coloré selon le vent prévu, nuages en volume, pluie, flèches et filets de vent animés.
+// Vitesse : le relief s'affiche avec un premier petit fichier, les tuiles fines arrivent ensuite ; la scène est
+// calculée en définition réduite puis agrandie avec FSR 1 ; tout ce qui ne bouge pas (ombres) n'est calculé qu'une fois.
 // Rendu WebGPU (Three.js WebGPURenderer, shaders écrits en TSL), avec repli automatique sur WebGL 2 quand
 // le navigateur n'offre pas WebGPU.
 // Construit avec `npm run build` vers js/relief3d.js.
@@ -14,18 +16,19 @@ import {
   CatmullRomCurve3, TubeGeometry, Vector3, SphereGeometry, Group, Shape, ShapeGeometry, BufferAttribute,
   InstancedMesh, Object3D, BufferGeometry, LineSegments, LineBasicMaterial, Sprite, SpriteMaterial,
   CanvasTexture, SRGBColorSpace, CylinderGeometry, DoubleSide, MathUtils, BackSide, ACESFilmicToneMapping,
-  MeshStandardMaterial, TextureLoader, DirectionalLight, HemisphereLight, PCFShadowMap,
-  FogExp2, Vector2, NoColorSpace, RepeatWrapping, PlaneGeometry, IcosahedronGeometry, BoxGeometry, Vector4
+  MeshStandardMaterial, Texture, DataTexture, Data3DTexture, DirectionalLight, HemisphereLight, PCFShadowMap,
+  RenderTarget, QuadMesh, NodeMaterial, RedFormat, HalfFloatType, DataUtils, LinearFilter, LinearMipmapLinearFilter, ClampToEdgeWrapping,
+  InstancedBufferGeometry, NoToneMapping, Vector2, NoColorSpace, RepeatWrapping, PlaneGeometry, IcosahedronGeometry, BoxGeometry, Vector4
 } from "three/webgpu";
 import {
   uniform, uniformArray, texture, uv, positionWorld, positionLocal, positionViewDirection, normalView, cameraViewMatrix,
   vec2, vec3, vec4, float, Fn, Loop, If, mix, smoothstep, clamp, max, min, exp, sin, pow, dot, normalize, select,
-  instancedBufferAttribute, mx_fractal_noise_float, interleavedGradientNoise, modelWorldMatrixInverse, cameraPosition,
-  screenCoordinate, Break, length, pass, mrt, output, screenUV, builtinAOContext
+  instancedBufferAttribute, interleavedGradientNoise, texture3D, attribute, vertexColor, varying, cross, floor, fract, abs, mod, fog, renderOutput, convertToTexture, luminance, modelWorldMatrixInverse, cameraPosition,
+  screenCoordinate, cameraProjectionMatrix, modelViewMatrix, Break, length, pass, mrt, output, screenUV, builtinAOContext
 } from "three/tsl";
 import { ao } from "three/examples/jsm/tsl/display/GTAONode.js";
 import { bloom } from "three/examples/jsm/tsl/display/BloomNode.js";
-import { SkyMesh } from "three/examples/jsm/objects/SkyMesh.js";
+import { fsr1 } from "three/examples/jsm/tsl/display/FSR1Node.js";
 import { makeProche } from "./proche.js";
 
 const KM_LAT = 111.2;
@@ -77,17 +80,66 @@ function puffTexture() {
   const t = new CanvasTexture(cv); t.colorSpace = SRGBColorSpace; return t;
 }
 
+// bruit 3D répétable des nuages, calculé une fois : R = forme en choux-fleurs (Worley inversé, 3 octaves)
+let bruit3d = null;
+function noise3D() {
+  if (bruit3d) return bruit3d;
+  const N = 48, out = new Uint8Array(N * N * N), acc = new Float32Array(N * N * N);
+  let seed = 9; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (const [C, w] of [[4, 0.6], [8, 0.27], [16, 0.13]]) {
+    const pts = new Float32Array(C * C * C * 3); for (let i = 0; i < pts.length; i++) pts[i] = rnd();
+    const S = N / C;
+    for (let z = 0, o = 0; z < N; z++) for (let y = 0; y < N; y++) for (let x = 0; x < N; x++, o++) {
+      const px = x / S, py = y / S, pz = z / S, ix = px | 0, iy = py | 0, iz = pz | 0;
+      let best = 9;
+      for (let c = -1; c <= 1; c++) for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) {
+        const k = (((iz + c + C) % C) * C * C + ((iy + b + C) % C) * C + (ix + a + C) % C) * 3;
+        const dx = ix + a + pts[k] - px, dy = iy + b + pts[k + 1] - py, dz = iz + c + pts[k + 2] - pz, d = dx * dx + dy * dy + dz * dz;
+        if (d < best) best = d;
+      }
+      acc[o] += (1 - Math.min(1, Math.sqrt(best))) * w;
+    }
+  }
+  for (let i = 0; i < out.length; i++) out[i] = Math.max(0, Math.min(255, acc[i] * 300));
+  const t = new Data3DTexture(out, N, N, N);
+  t.format = RedFormat; t.minFilter = t.magFilter = LinearFilter; t.wrapS = t.wrapT = t.wrapR = RepeatWrapping; t.unpackAlignment = 1; t.needsUpdate = true;
+  return bruit3d = t;
+}
+
+// paquet de fichiers (tools/relief/hd.py) : uint32, en-tête JSON {nom: [début, taille]}, contenus
+async function ouvrir(blob) {
+  const b = await blob.arrayBuffer(), n = new DataView(b).getUint32(0, true);
+  const h = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n)));
+  return k => new Uint8Array(b, 4 + n + h[k][0], h[k][1]);
+}
+// altitudes codées en écarts aux voisins : l'inverse de altitudes() dans hd.py
+function altitudes(u, nx, ny) {
+  const z = new Uint16Array(nx * ny);
+  for (let j = 0, k = 0, o = 0; j < ny; j++) for (let i = 0; i < nx; i++, k++) {
+    let d = u[o++]; if (d > 127) d -= 256;
+    if (d === -128) { d = u[o] | u[o + 1] << 8; if (d > 32767) d -= 65536; o += 2; }
+    z[k] = d + (i ? z[k - 1] : 0) + (j ? z[k - nx] : 0) - (i && j ? z[k - nx - 1] : 0);
+  }
+  return z;
+}
+
+// tuiles fines déjà téléchargées : gardées en mémoire quand on change de groupe
+const paquets = new Map();
+let dejaVu = false;                                // l'arrivée en plongée ne se joue qu'une fois par visite
+
 export async function start(host, opts) {
   const light = !!opts.light;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const route = opts.route;                      // [[lat, lon], …]
-  const base = opts.manifest.replace(/[^/]*$/, "");
+  const V = light ? "mobile" : "bureau";
   // opts.telecharger(url) → Blob : téléchargement avec délai et nouveaux essais, fourni par la page
   const lire = opts.telecharger || (u => fetch(u).then(r => { if (!r.ok) throw new Error("HTTP " + r.status + " " + u); return r.blob(); }));
-  const M = JSON.parse(await (await lire(opts.manifest)).text());
-  const A = M.alti[light ? "mobile" : "bureau"], EXAG = M.exag;
+  const M = opts.manifest, base = opts.base;       // manifeste des tuiles (js/relief/tuiles.json, recopié dans la page)
+  const A = M.alti[V], EXAG = M.exag;
   const kx = Math.cos(rad(M.latc)) * KM_LAT;
-  const z16 = new Uint16Array(await (await lire(base + A.fichier)).arrayBuffer());
+  // premier fichier : altitudes et toutes les tuiles en basse définition ; il suffit pour afficher le relief
+  const apercu = await ouvrir(await (opts.apercu || lire(base + M.fichiers[V])));
+  const z16 = altitudes(apercu("alti"), A.nx, A.ny);
 
   // tuiles à charger : celles sous le parcours, avec 6 km de marge
   const extra = opts.extra || [];                  // autres parcours affichés en même temps : [{ nom, pts }]
@@ -127,35 +179,52 @@ export async function start(host, opts) {
   const elevMesh = (x, zz) => elevTri((x + cx) / kx + M.lonc, M.latc - (zz + cz) / KM_LAT);
 
   // --- relief : maillage tiré de la grille d'altitude, textures haute définition par tuile ---
-  const tl = new TextureLoader();
-  const V = light ? "mobile" : "bureau";
-  const loadTex = (f, srgb) => lire(base + f).then(b => {
-    const u = URL.createObjectURL(b);
-    return tl.loadAsync(u).finally(() => URL.revokeObjectURL(u));
-  }).then(t => {
-    t.colorSpace = srgb ? SRGBColorSpace : NoColorSpace; t.anisotropy = 8; return t;
-  });
+  const aniso = light ? 4 : 8;
+  const image = async (u8, srgb, an = 1) => {
+    const t = new Texture(await createImageBitmap(new Blob([u8], { type: "image/webp" }), { premultiplyAlpha: "none", colorSpaceConversion: "none" }));
+    t.colorSpace = srgb ? SRGBColorSpace : NoColorSpace; t.anisotropy = an; t.needsUpdate = true; return t;
+  };
+  const images = async (lit, pre) => {
+    const [photo, normales, sursol, eau] = await Promise.all([image(lit(pre + "photo"), true, aniso), image(lit(pre + "normales"), false, 2), image(lit(pre + "sursol")), image(lit(pre + "eau"))]);
+    return { photo, normales, sursol, eau };
+  };
   const world = new Group();
-  const groundMats = [], tileImgs = [];
-  const BASE = 0.35;
-  const sideMat = new MeshBasicMaterial({ color: 0x1a1410 });
+  const sols = [];                                 // une entrée par tuile : textures, matériau, ombres précalculées
   const sunU = { uSunH: uniform(new Vector2(0, 1)), uSunTan: uniform(0.3), uShare: uniform(0.5) };
   // radar : un canevas fixe, redessiné à chaque image de l'animation
   const radCv = document.createElement("canvas"); radCv.width = radCv.height = 512;
   const radTex = new CanvasTexture(radCv); radTex.colorSpace = SRGBColorSpace;
   const radarU = { uRadarK: uniform(0), uRadBox: uniform(new Vector4()) };
-  const roadU = { uWet: uniform(0), uFrost: uniform(0), uSkyCol: uniform(new Color(0xcfe2f2)) };
+  const roadU = { uWet: uniform(0), uFrost: uniform(0), uNuit: uniform(0), uSkyCol: uniform(new Color(0xcfe2f2)) };
   // photo HD et masque de l'eau de la vue rapprochée (remplis par proche.js)
   const HS = light ? 768 : 1024;
   const hiCv = document.createElement("canvas"); hiCv.width = hiCv.height = 3 * HS;
   const watCv = document.createElement("canvas"); watCv.width = watCv.height = 3 * HS / 2;
-  const hiTex = new CanvasTexture(hiCv); hiTex.colorSpace = SRGBColorSpace; hiTex.anisotropy = 8;
+  const hiTex = new CanvasTexture(hiCv); hiTex.colorSpace = SRGBColorSpace; hiTex.anisotropy = aniso;
   const watTex = new CanvasTexture(watCv);
   // un canevas jamais dessiné ne peut pas être copié vers le GPU : on les initialise
   radCv.getContext("2d"); hiCv.getContext("2d"); { const g = watCv.getContext("2d"); g.fillStyle = "#000"; g.fillRect(0, 0, watCv.width, watCv.height); }
   const detCv = document.createElement("canvas"); detCv.width = detCv.height = light ? 768 : 1024; detCv.getContext("2d");
-  const detTex = new CanvasTexture(detCv); detTex.colorSpace = SRGBColorSpace; detTex.anisotropy = 8;
-  const hiU = { hiCv, watCv, hiTex, watTex, detCv, detTex, S: HS, uHiK: uniform(0), uHiBox: uniform(new Vector4()), uDetK: uniform(0), uDetBox: uniform(new Vector4()), uTime: uniform(0) };
+  const detTex = new CanvasTexture(detCv); detTex.colorSpace = SRGBColorSpace; detTex.anisotropy = aniso;
+  // photo du sol pendant le survol d'ensemble : ~8 km autour du cycliste (proche.js, function loin)
+  const farCv = document.createElement("canvas"); farCv.width = farCv.height = light ? 1024 : 2048; farCv.getContext("2d");
+  const farTex = new CanvasTexture(farCv); farTex.colorSpace = SRGBColorSpace; farTex.anisotropy = aniso;
+  const detNode = texture(detTex);                 // la photo fine affichée : detTex en vue rapprochée, farTex sinon
+  // ombre des nuages au sol, dessinée à chaque image dans une petite texture
+  const cloudRT = new RenderTarget(256, 256, { depthBuffer: false });
+  const hiU = { farCv, farTex, detNode, hiCv, watCv, hiTex, watTex, detCv, detTex, S: HS, uHiK: uniform(0), uHiBox: uniform(new Vector4()), uDetK: uniform(0), uDetBox: uniform(new Vector4()), uTime: uniform(0) };
+  // ombres sur le sol : forêts et bâtiments (rayon vers le soleil dans la hauteur du sursol) et nuages,
+  // appliquées à la seule lumière directe du soleil
+  const MAXC = 18;
+  const cloudArr = Array.from({ length: MAXC }, () => new Vector3(0, -99, 0));
+  const shadowU = { uClouds: { value: cloudArr }, uShadow: uniform(0), uSun: uniform(new Vector3(0.3, 0, 0.5)) };
+  const cloudsNode = uniformArray(cloudArr, "vec3");
+  const boxUv = b => vec2(positionWorld.x.sub(b.x).div(b.z.sub(b.x)), float(1).sub(positionWorld.z.sub(b.y).div(b.w.sub(b.y))));
+  // la photo aérienne brute est terne (voile, contraste écrasé) : couleurs et contraste relevés
+  const photo = Fn(([c]) => {
+    const l = luminance(c), k = mix(vec3(l), c, float(1.65).sub(smoothstep(0.35, 0.75, l).mul(0.3)));
+    return max(pow(max(k, 0), vec3(1.24)).mul(vec3(1.14, 1.18, 1)).add(vec3(0.006, 0.013, 0.008)), 0);
+  });
   await Promise.all(tiles.map(async t => {
     const nx = Math.round((t.lo1 - t.lo0) / A.dx) + 1, ny = Math.round((t.la1 - t.la0) / A.dy) + 1;
     const pos = new Float32Array(nx * ny * 3), uv = new Float32Array(nx * ny * 2), idx = [];
@@ -167,82 +236,45 @@ export async function start(host, opts) {
     const geo = new BufferGeometry();
     geo.setAttribute("position", new BufferAttribute(pos, 3)); geo.setAttribute("uv", new BufferAttribute(uv, 2)); geo.setIndex(idx);
     geo.computeVertexNormals();
-    const [map, nmap, sur] = await Promise.all([loadTex(t.fichiers[V].photo, true), loadTex(t.fichiers[V].normales, false), loadTex(t.fichiers[V].sursol, false)]);
+    const tex = await images(apercu, t.nom + "/");
     const Wm = (t.lo1 - t.lo0) * kx * 1000, Dm = (t.la1 - t.la0) * KM_LAT * 1000;
-    const m = groundMaterial(map, nmap, sur, Wm, Dm);
-    tileImgs.push({ t, photo: map.image, sur: sur.image });
-    const mesh = new Mesh(geo, m); mesh.receiveShadow = true; mesh.castShadow = true;
-    world.add(mesh); groundMats.push(m);
-    // socle : un flanc sous chaque bord de la tuile
-    const edge = (pts) => {
-      const g = new BufferGeometry(), a = [];
-      for (let k = 0; k < pts.length - 1; k++) {
-        const [x0, y0, z0] = pts[k], [x1, y1, z1] = pts[k + 1];
-        a.push(x0, y0, z0, x0, -BASE, z0, x1, y1, z1, x1, y1, z1, x0, -BASE, z0, x1, -BASE, z1);
-      }
-      g.setAttribute("position", new BufferAttribute(new Float32Array(a), 3));
-      world.add(new Mesh(g, sideMat));
-    };
-    const P = (i, j) => [pos[(j * nx + i) * 3], pos[(j * nx + i) * 3 + 1], pos[(j * nx + i) * 3 + 2]];
-    const row = j => Array.from({ length: nx }, (_, i) => P(i, j)), col = i => Array.from({ length: ny }, (_, j) => P(i, j));
-    sideMat.side = DoubleSide;
-    edge(row(0)); edge(row(ny - 1)); edge(col(0)); edge(col(nx - 1));
+    const sol = groundMaterial(tex, Wm, Dm); sol.t = t;
+    const mesh = new Mesh(geo, sol.m); mesh.receiveShadow = true; mesh.castShadow = true;
+    world.add(mesh); sols.push(sol);
   }));
 
-  // ombres sur le sol : forêts et bâtiments (rayon vers le soleil dans la hauteur du sursol) et nuages,
-  // appliquées à la seule lumière directe du soleil
-  const MAXC = 18;
-  const cloudArr = Array.from({ length: MAXC }, () => new Vector3(0, -99, 0));
-  const shadowU = { uClouds: { value: cloudArr }, uShadow: uniform(0), uSun: uniform(new Vector3(0.3, 0, 0.5)) };
-  const cloudsNode = uniformArray(cloudArr, "vec3");
   // matériau du sol, en TSL : photo (et photo HD), givre, sol mouillé, eau, ombres des forêts et des nuages, radar
-  function groundMaterial(map, nmap, sur, Wm, Dm) {
+  function groundMaterial(tex, Wm, Dm) {
     const m = new MeshStandardNodeMaterial({ roughness: 1, metalness: 0 });
     const vUv = uv(), wp = positionWorld;
-    const surAt = o => texture(sur, o).level(0).r.mul(40);
-    const { uSunH, uSunTan, uShare } = sunU, { uWet, uFrost, uSkyCol } = roadU, { uHiK, uHiBox, uTime } = hiU;
+    const nPhoto = texture(tex.photo, vUv), nNorm = texture(tex.normales, vUv), nSur = texture(tex.sursol, vUv), nEau = texture(tex.eau, vUv);
+    const { uShare } = sunU, { uWet, uFrost, uNuit, uSkyCol } = roadU, { uHiK, uHiBox, uTime } = hiU;
     // photo HD et eau
-    const huv = vec2(wp.x.sub(uHiBox.x).div(uHiBox.z.sub(uHiBox.x)), float(1).sub(wp.z.sub(uHiBox.y).div(uHiBox.w.sub(uHiBox.y))));
+    const huv = boxUv(uHiBox);
     const e = smoothstep(0, 0.05, min(min(huv.x, huv.x.oneMinus()), min(huv.y, huv.y.oneMinus()))).mul(uHiK);
     const hc = texture(hiTex, huv);
-    let col = mix(texture(map, vUv).rgb, pow(hc.rgb, vec3(1.12)).mul(0.93), hc.a.mul(e));   // même rendu que la photo des tuiles
+    let col = mix(nPhoto.rgb, hc.rgb, hc.a.mul(e));
     // photo très fine autour du cycliste
     const { uDetK, uDetBox } = hiU;
-    const duv = vec2(wp.x.sub(uDetBox.x).div(uDetBox.z.sub(uDetBox.x)), float(1).sub(wp.z.sub(uDetBox.y).div(uDetBox.w.sub(uDetBox.y))));
-    const de = smoothstep(0, 0.12, min(min(duv.x, duv.x.oneMinus()), min(duv.y, duv.y.oneMinus()))).mul(uDetK).mul(uHiK);
-    const dc = texture(detTex, duv);
-    col = mix(col, pow(dc.rgb, vec3(1.12)).mul(0.93), dc.a.mul(de));
-    const gWat = smoothstep(0.3, 0.7, texture(watTex, huv).r).mul(e);
-    col = mix(col, vec3(0.025, 0.05, 0.06), gWat.mul(0.8));
+    const duv = boxUv(uDetBox);
+    const de = smoothstep(0, 0.12, min(min(duv.x, duv.x.oneMinus()), min(duv.y, duv.y.oneMinus()))).mul(uDetK);
+    const dc = detNode.sample(duv);
+    col = photo(mix(col, dc.rgb, dc.a.mul(de)));
+    // eau : masque de la tuile (tout le secteur), plus fin près du cycliste
+    const gWat = max(smoothstep(0.3, 0.7, texture(watTex, huv).r).mul(e), smoothstep(0.12, 0.5, nEau.r).mul(e.oneMinus()));
+    col = mix(col, vec3(0.012, 0.035, 0.05), gWat.mul(0.88));
     // givre ou neige : les champs blanchissent, les forêts un peu ; sol mouillé : plus sombre
-    const open = smoothstep(1.5, 6, surAt(vUv)).oneMinus();
+    const open = smoothstep(1.5, 6, nSur.r.mul(40)).oneMinus();
     col = mix(col, vec3(0.88, 0.91, 0.95), uFrost.mul(mix(0.3, 0.8, open)).mul(gWat.mul(0.7).oneMinus()));
     col = col.mul(uWet.mul(0.28).oneMinus());
-    // forêts et bâtiments : on remonte vers le soleil dans la hauteur du sursol ; nuages : leur ombre au sol
-    const N = light ? 8 : 14;
-    const sunVis = Fn(() => {
-      const h0 = surAt(vUv), vis = float(1).toVar();
-      const dir = vec2(uSunH.x.div(Wm), uSunH.y.negate().div(Dm));
-      const maxd = min(float(40).div(max(uSunTan, 0.05)), 260);
-      Loop({ start: 1, end: N + 1, type: "int", condition: "<" }, ({ i }) => {
-        const d = maxd.mul(float(i)).div(N);
-        vis.assign(min(vis, clamp(float(1).sub(surAt(vUv.add(dir.mul(d))).sub(h0).sub(d.mul(uSunTan)).mul(0.25)), 0, 1)));
-      });
-      const occ = float(0).toVar();
-      Loop(MAXC, ({ i }) => {
-        const c = cloudsNode.element(i);
-        If(c.y.greaterThan(-50), () => {
-          const dd = wp.xz.sub(c.xz.add(shadowU.uSun.xz.mul(c.y.sub(wp.y)))).mul(vec2(0.55, 0.85));
-          occ.assign(max(occ, exp(dot(dd, dd).negate())));
-        });
-      });
-      return mix(1, vis, 0.78).mul(float(1).sub(shadowU.uShadow.mul(occ)));
-    });
+    // ombre des forêts et des bâtiments (précalculée, voir cuire()) et des nuages
+    const visRT = new RenderTarget(light ? 1024 : 2048, light ? 1024 : 2048, { depthBuffer: false, format: RedFormat, generateMipmaps: true, minFilter: LinearMipmapLinearFilter });
+    const vis = texture(visRT.texture, vUv).r, occ = texture(cloudRT.texture, vec2(wp.x.div(W).add(0.5), wp.z.div(D).add(0.5))).r;
+    const sunVis = mix(1, vis, 0.85).mul(float(1).sub(shadowU.uShadow.mul(occ)));
     // l'ombre n'enlève que la part de lumière qui vient du soleil
-    col = col.mul(mix(1, sunVis(), uShare));
+    col = col.mul(mix(1, sunVis, uShare));
     // radar de pluie en direct, posé sur le relief
-    const { uRadarK, uRadBox } = radarU;
-    const ruv = vec2(wp.x.sub(uRadBox.x).div(uRadBox.z.sub(uRadBox.x)), float(1).sub(wp.z.sub(uRadBox.y).div(uRadBox.w.sub(uRadBox.y))));
+    const { uRadarK, uRadBox } = radarU, ruv = boxUv(uRadBox);
     const rc = texture(radTex, ruv), rk = clamp(rc.a.mul(1.25), 0, 0.85).mul(uRadarK);
     m.colorNode = vec4(mix(col, rc.rgb, rk), 1);
     m.roughnessNode = mix(float(1).sub(uWet.mul(0.55)), 0.1, gWat);   // sol mouillé : moins rugueux ; eau : lisse
@@ -250,22 +282,54 @@ export async function start(host, opts) {
     const q = wp.xz.mul(900);
     const rp = vec2(sin(q.x.add(uTime.mul(1.7))).add(sin(q.x.mul(1.9).sub(q.y.mul(1.3)).add(uTime.mul(2.3))).mul(0.6)),
       sin(q.y.mul(1.1).sub(uTime.mul(1.4))).add(sin(q.y.mul(2.1).add(q.x.mul(0.7)).sub(uTime.mul(2))).mul(0.6)));
-    const nW = normalize(texture(nmap, vUv).xyz.mul(2).sub(1).add(vec3(rp.x, 0, rp.y).mul(gWat.mul(0.05))));
+    const nW = normalize(nNorm.xyz.mul(2).sub(1).add(vec3(rp.x, 0, rp.y).mul(gWat.mul(0.05))));
     m.normalNode = normalize(cameraViewMatrix.mul(vec4(nW, 0)).xyz);
+    // la nuit, les villes s'allument : là où le sursol a la hauteur d'une maison et la photo la couleur d'un toit
+    const pc = nPhoto.rgb, sat = max(pc.r, max(pc.g, pc.b)).sub(min(pc.r, min(pc.g, pc.b))), hs = nSur.r.mul(40);
+    const maille = floor(wp.xz.mul(22)), alea = fract(sin(dot(maille, vec2(12.99, 78.23))).mul(43758.55));
+    const point = smoothstep(0.42, 0.05, length(fract(wp.xz.mul(22)).sub(0.5)));
+    const lampes = vec3(1, 0.62, 0.27).mul(smoothstep(2.5, 4, hs).mul(smoothstep(11, 16, hs).oneMinus()).mul(smoothstep(0.1, 0.22, luminance(pc))).mul(smoothstep(0.06, 0.14, sat).oneMinus())
+      .mul(point.mul(alea.mul(3)).add(0.12)).mul(uNuit));
     // reflet du ciel : sol mouillé en lumière rasante, eau ; radar un peu lumineux pour rester lisible
     const fres = pow(clamp(dot(normalView, positionViewDirection), 0, 1).oneMinus(), 4);
-    m.emissiveNode = uSkyCol.mul(uWet.mul(fres).mul(0.45).add(gWat.mul(fres.mul(0.7).add(0.18)).mul(0.8))).add(rc.rgb.mul(rk).mul(0.5));
-    return m;
+    m.emissiveNode = uSkyCol.mul(uWet.mul(fres).mul(0.45).add(gWat.mul(fres.mul(0.7).add(0.18)).mul(0.8)))
+      .add(rc.rgb.mul(rk).mul(0.5)).add(lampes);
+    // ombre des arbres et des toits : on remonte vers le soleil dans la hauteur du sursol, une fois pour toute la
+    // tuile (et de nouveau quand le soleil a bougé), au lieu de le refaire pour chaque pixel de chaque image
+    const N = light ? 10 : 18, { uSunH, uSunTan } = sunU, q0 = uv(), nBake = texture(tex.sursol);
+    const cuit = new NodeMaterial(); cuit.name = "ombres";
+    cuit.colorNode = Fn(() => {
+      const at = o => nBake.sample(o).level(0).r.mul(40);
+      const h0 = at(q0), v = float(1).toVar();
+      const dir = vec2(uSunH.x.div(Wm), uSunH.y.negate().div(Dm)), maxd = min(float(40).div(max(uSunTan, 0.05)), 260);
+      Loop({ start: 1, end: N + 1, type: "int", condition: "<" }, ({ i }) => {
+        const d = maxd.mul(float(i)).div(N);
+        v.assign(min(v, clamp(float(1).sub(at(q0.add(dir.mul(d))).sub(h0).sub(d.mul(uSunTan)).mul(0.25)), 0, 1)));
+      });
+      return vec4(v, v, v, 1);
+    })();
+    const sol = { m, visRT, cuit, tex, sale: true };
+    // remplace les textures (basse définition, puis fine) sans reconstruire le matériau
+    sol.mettre = n => {
+      nPhoto.value = n.photo; nNorm.value = n.normales; nSur.value = n.sursol; nBake.value = n.sursol; nEau.value = n.eau;
+      for (const x of Object.values(sol.tex)) x.dispose();
+      sol.tex = n; sol.sale = true;
+    };
+    return sol;
   }
 
   // --- moteur ---
-  const renderer = new WebGPURenderer({ antialias: !light, powerPreference: light ? "low-power" : "high-performance" });
+  const renderer = new WebGPURenderer({ antialias: false, powerPreference: light ? "low-power" : "high-performance" });
   await renderer.init();
+  if (opts.moteur) opts.moteur(renderer);                    // pour les tests
   const gpu = !!renderer.backend.isWebGPUBackend;           // sinon : repli WebGL 2
-  // résolution adaptative : on part de la pleine résolution et on la baisse si l'appareil n'arrive pas à suivre
-  const dprMax = Math.min(devicePixelRatio || 1, light ? 1.5 : 2), dprMin = Math.min(dprMax, Math.max(0.75, dprMax * 0.5));
-  let dpr = dprMax;
-  renderer.setPixelRatio(dpr);
+  // la scène est calculée à une fraction (ech) de la définition de l'écran, puis agrandie avec FSR 1 ; cette fraction
+  // s'adapte à l'appareil. Sans WebGPU sur mobile : rendu direct, et c'est la définition de l'écran qui s'adapte.
+  const fsr = !light || gpu;
+  const dpr0 = Math.min(devicePixelRatio || 1, fsr ? 2 : 1.5), fin = dpr0 >= 1.5;
+  const echMax = fsr ? (fin ? 0.8 : 1) : 1, echMin = fin || !fsr ? 0.5 : 0.65;
+  let ech = fsr ? (fin ? (light ? 0.6 : 0.65) : 0.85) : 1;
+  renderer.setPixelRatio(dpr0);
   renderer.outputColorSpace = SRGBColorSpace;
   renderer.toneMapping = ACESFilmicToneMapping; renderer.toneMappingExposure = 1.3;
   // ombres portées : sur ordinateur, et sur mobile quand WebGPU est là (plus économe)
@@ -280,42 +344,72 @@ export async function start(host, opts) {
 
   // post-traitement (ordinateur) : occlusion ambiante GTAO (creux du relief, pieds des murs, sous-bois) appliquée à
   // la seule lumière du ciel, et halo autour du soleil et des reflets les plus vifs
-  let post = null, aoN = null;
-  if (!light) {
-    const pre = pass(scene, camera);                 // passe rapide : profondeur et normales, sans les objets transparents
-    pre.transparent = false; pre.overrideMaterial = new MeshBasicNodeMaterial();
-    pre.setMRT(mrt({ output: normalView }));
-    aoN = ao(pre.getTextureNode("depth"), pre.getTextureNode(), camera);
-    aoN.resolutionScale = 0.5; aoN.samples.value = 12;
-    const sp = pass(scene, camera);
-    sp.contextNode = builtinAOContext(aoN.getTextureNode().sample(screenUV).r);
-    const col = sp.getTextureNode();
+  // enfin agrandissement FSR 1 (contours nets, léger renforcement), vignettage et grain contre les dégradés en bandes
+  let post = null, aoN = null, passes = [];
+  const uAoR = uniform(0.35);
+  function chaine(effets) {
+    if (post) { post.dispose(); passes.forEach(p => p.dispose()); if (aoN) aoN.dispose(); aoN = null; }
+    const sp = pass(scene, camera, { samples: 4 }); passes = [sp];
+    if (effets) {
+      const pre = pass(scene, camera, { samples: 0 });   // passe rapide : profondeur et normales, sans les objets transparents
+      pre.transparent = false; pre.overrideMaterial = new MeshBasicNodeMaterial();
+      pre.setMRT(mrt({ output: normalView }));
+      aoN = ao(pre.getTextureNode("depth"), pre.getTextureNode(), camera);
+      aoN.resolutionScale = 0.5; aoN.samples.value = 12;
+      sp.contextNode = builtinAOContext(aoN.getTextureNode().sample(screenUV).r);
+      passes.push(pre);
+    }
+    passes.forEach(p => p.setResolutionScale(ech));
+    let col = sp.getTextureNode();
+    // halo plafonné : le disque du soleil est bien plus lumineux que le reste
+    if (effets) col = col.add(bloom(vec4(min(col.rgb, vec3(5)), 1), 0.22, 0.35, 1.6));
     post = new RenderPipeline(renderer);
-    // halo plafonné : le disque du soleil du ciel physique est des milliers de fois plus lumineux que le reste
-    post.outputNode = col.add(bloom(vec4(min(col.rgb, vec3(5)), 1), 0.14, 0.25, 2.5));
+    post.outputColorTransform = false;
+    const rendu = convertToTexture(renderOutput(col, ACESFilmicToneMapping, SRGBColorSpace), null, null, { depthBuffer: false });
+    rendu.setResolutionScale(ech); passes.rendu = rendu;
+    const net = fsr1(rendu, 0.35).getTextureNode();
+    const q = screenUV.sub(0.5), vig = float(1).sub(dot(q, q).mul(0.42));
+    const grain = interleavedGradientNoise(screenCoordinate.xy).sub(0.5).div(170);
+    post.outputNode = vec4(net.rgb.mul(vig).add(grain), 1);
   }
   // rayon de l'occlusion : quelques centaines de mètres sur le relief, quelques mètres en vue rapprochée
-  const setAO = r => { if (aoN) { aoN.radius.value = r; aoN.thickness.value = r * 2; } };
-  setAO(0.35);
+  const setAO = r => { uAoR.value = r; if (aoN) { aoN.radius.value = r; aoN.thickness.value = r * 2; } };
+  if (fsr) { chaine(!light); setAO(0.35); }
 
-  // ciel en dégradé, la brume reprend la couleur de l'horizon
-  const skyU = { top: uniform(new Color()), horizon: uniform(new Color()), bottom: uniform(new Color()), sunDir: uniform(new Vector3(0, 0.2, 1).normalize()), sunK: uniform(1) };
-  const skyMat = new MeshBasicNodeMaterial({ side: BackSide, depthWrite: false, fog: false, toneMapped: false });
+  // ciel et brume : la même formule donne la couleur de l'horizon et celle de la brume, teintées du côté du soleil ;
+  // le relief se fond ainsi dans le lointain, et les bords des tuiles disparaissent dans la brume
+  const skyU = { top: uniform(new Color()), horizon: uniform(new Color()), glow: uniform(new Color()), disc: uniform(new Color()),
+    sunDir: uniform(new Vector3(0, 0.2, 1).normalize()), voile: uniform(0), nuit: uniform(0), derive: uniform(new Vector2()) };
+  const bruit = noise3D();
+  const brume = Fn(([d0]) => {
+    const d = normalize(d0), h = normalize(vec3(d.x, 0.0001, d.z)), s = normalize(vec3(skyU.sunDir.x, 0.0001, skyU.sunDir.z));
+    const k = dot(h, s).mul(0.5).add(0.5);
+    // sous l'horizon, la brume s'assombrit vers le bleu profond : le relief semble flotter dedans
+    const bas = smoothstep(0, 0.85, d.y.negate());
+    return skyU.horizon.add(skyU.glow.mul(pow(k, 6))).mul(mix(vec3(1), vec3(0.16, 0.22, 0.32), bas));
+  });
+  const skyMat = new MeshBasicNodeMaterial({ side: BackSide, depthWrite: false, fog: false });
   skyMat.colorNode = Fn(() => {
-    const vP = normalize(positionLocal), h = vP.y;
-    const c = select(h.greaterThan(0), mix(skyU.horizon, skyU.top, pow(max(h, 0), 0.55)), mix(skyU.horizon, skyU.bottom, pow(max(h.negate(), 0), 0.4))).toVar();
-    const s0 = max(dot(vP, skyU.sunDir), 0), up = smoothstep(0, 0.35, skyU.sunDir.y);
-    const warm = vec3(1, 0.82, 0.58).mul(up.oneMinus()).add(vec3(1, 0.96, 0.88).mul(up));
-    c.addAssign(warm.mul(skyU.sunK).mul(pow(s0, 900).mul(1.6).add(pow(s0, 40).mul(0.35)).add(pow(s0, 6).mul(0.12).mul(max(h, 0).oneMinus()))));
-    return vec4(pow(c, vec3(2.2)), 1);             // couleurs données telles qu'affichées
+    const d = normalize(positionLocal), h = max(d.y, 0);
+    const c = mix(brume(d), skyU.top, pow(smoothstep(0, 0.5, h), 0.62)).toVar();
+    const s = max(dot(d, skyU.sunDir), 0);
+    // voile de nuages hauts, qui file avec le vent
+    const q = d.xz.div(h.add(0.12)).mul(0.16).add(skyU.derive);
+    const n = texture3D(bruit, vec3(q.x, 0.3, q.y), 0).r.mul(0.6).add(texture3D(bruit, vec3(q.y.mul(2.7), 0.7, q.x.mul(2.1)), 0).r.mul(0.4));
+    const v = smoothstep(float(0.62).sub(skyU.voile.mul(0.4)), 0.95, n).mul(smoothstep(0.02, 0.22, h)).mul(skyU.voile.mul(0.65).add(0.12));
+    c.assign(mix(c, skyU.horizon.mul(1.15).add(skyU.disc.mul(pow(s, 8).mul(0.02))), v));
+    // soleil : disque, couronne, lueur large
+    c.addAssign(skyU.disc.mul(smoothstep(0.99985, 0.99995, s).mul(6).add(pow(s, 700).mul(0.5)).add(pow(s, 60).mul(0.07)).add(pow(s, 9).mul(0.03))).mul(smoothstep(-0.02, 0.01, d.y)));
+    // étoiles
+    const g = floor(d.mul(170)), r = fract(sin(dot(g, vec3(12.99, 78.23, 37.72))).mul(43758.55));
+    const pt = smoothstep(0.45, 0.1, length(fract(d.mul(170)).sub(0.5)));
+    c.addAssign(vec3(0.8, 0.88, 1).mul(smoothstep(0.9965, 1, r).mul(pt).mul(skyU.nuit).mul(smoothstep(0.05, 0.3, h)).mul(v.oneMinus())));
+    return vec4(c, 1);
   })();
-  const sky = new Mesh(new SphereGeometry(190, 32, 16), skyMat);
+  // toujours derrière tout le reste, même quand la vue rapprochée raccourcit la portée de la caméra
+  skyMat.vertexNode = Fn(() => { const p = cameraProjectionMatrix.mul(modelViewMatrix).mul(vec4(positionLocal, 1)).toVar(); return vec4(p.xy, p.w.mul(0.99999), p.w); })();
+  const sky = new Mesh(new SphereGeometry(190, 32, 16), skyMat); sky.renderOrder = -10; sky.frustumCulled = false;
   scene.add(sky);
-  // ciel physique (diffusion de Rayleigh et de Mie, modèle de Preetham) quand il fait jour
-  const phys = new SkyMesh(); phys.scale.setScalar(400); scene.add(phys);
-  const pu = phys;
-  // le modèle sort une luminance élevée : on le ramène à l'exposition de la scène
-  phys.material.colorNode = phys.material.colorNode.mul(vec4(0.45, 0.45, 0.45, 1));
   // soleil et ciel : lumière directe, lumière diffuse du ciel et du sol
   const sunL = new DirectionalLight(0xffffff, 2.5), hemi = new HemisphereLight(0xbcd4ee, 0x5a4a36, 0.9);
   scene.add(sunL, sunL.target, hemi);
@@ -323,16 +417,30 @@ export async function start(host, opts) {
     sunL.castShadow = true; sunL.shadow.mapSize.setScalar(light ? 1024 : 2048);
     sunL.shadow.bias = -0.0004; sunL.shadow.normalBias = 0.04;
   }
-  // brume : perspective aérienne, plus dense par temps couvert
-  scene.fog = new FogExp2(0xffffff, 0.012);
+  // brume : perspective aérienne, plus dense par temps couvert et au ras du sol ; opaque aux bords du relief
+  const uBrume = uniform(0.012), uBord = uniform(1);
+  {
+    const v = positionWorld.sub(cameraPosition), dist = length(v);
+    const od = dist.mul(uBrume), f = float(1).sub(exp(od.mul(od).negate()));
+    const b = min(float(W / 2).sub(abs(positionWorld.x)), float(D / 2).sub(abs(positionWorld.z)));
+    const n = texture3D(bruit, vec3(positionWorld.x.mul(0.05), 0.5, positionWorld.z.mul(0.05)), 0).r;
+    scene.fogNode = fog(brume(v), max(f, smoothstep(0.3, 6, b.add(n.mul(4)).sub(2)).oneMinus().mul(uBord)));
+  }
   let fogK = 1, fogBase = 30, snow = false;
-  const applyFog = () => { scene.fog.density = 1.15 / (fogBase * 3.4 * fogK) + fogAmt * (fly ? 0.09 : 0.012); };
+  const applyFog = () => { uBrume.value = (fly ? 0.85 : 0.6) / (fogBase * 3.4 * fogK) + fogAmt * (fly ? 0.09 : 0.012); };
   let fly = null, near = false, proche = null, speedK = 1;
   const sunDir = new Vector3(0, 1, 0);
 
   // --- tracés : celui du groupe choisi, et les autres groupes en plus fin pour comparer ---
   const tubSeg = light ? 500 : 1100, radSeg = light ? 5 : 8;
-  const tubeMat = new MeshBasicMaterial({ vertexColors: true, fog: false });
+  // tracé lumineux : des éclats le parcourent dans le sens de la marche, et un halo diffus l'entoure
+  const uT = uniform(0), nEclats = Math.max(5, Math.round(route.reduce((a, p, i) => i ? a + Math.hypot((p[1] - route[i - 1][1]) * kx, (p[0] - route[i - 1][0]) * KM_LAT) : 0, 0) / 6));
+  const eclat = pow(fract(uv().x.mul(nEclats).sub(uT.mul(0.35))), 9);
+  const tubeMat = new MeshBasicNodeMaterial({ fog: false });
+  tubeMat.colorNode = vec4(vertexColor().rgb.mul(eclat.mul(1.6).add(1.15)).add(eclat.mul(0.55)), 1);
+  const haloMat = new MeshBasicNodeMaterial({ fog: false, transparent: true, depthWrite: false });
+  haloMat.colorNode = vertexColor().rgb.mul(1.3);
+  haloMat.opacityNode = pow(clamp(dot(normalView, positionViewDirection), 0, 1), 3).mul(eclat.mul(0.35).add(0.22));
   const brg = (p, q) => {
     const a = rad(p[0]), b = rad(q[0]), dl = rad(q[1] - p[1]);
     return (Math.atan2(Math.sin(dl) * Math.cos(b), Math.cos(a) * Math.sin(b) - Math.sin(a) * Math.cos(b) * Math.cos(dl)) * 180 / Math.PI + 360) % 360;
@@ -362,10 +470,17 @@ export async function start(host, opts) {
       }
       tube.attributes.color.needsUpdate = true;
     }
-    return { curve, tube, mesh, loop, color };
+    return { curve, tube, mesh, loop, color, radius };
   }
   const mainR = buildRoute(route, light ? 0.11 : 0.085, 0.07);
   const curve = mainR.curve, tubeMesh = mainR.mesh;
+  {
+    const g = new TubeGeometry(curve, tubSeg, mainR.radius * 3.4, 8, mainR.loop), n = radSeg + 1, src = mainR.tube.attributes.color;
+    const hc = new BufferAttribute(new Float32Array(g.attributes.position.count * 3), 3); g.setAttribute("color", hc);
+    const col0 = mainR.color;
+    mainR.color = w => { col0(w); for (let s = 0; s <= tubSeg; s++) for (let r = 0; r <= 8; r++) hc.setXYZ(s * 9 + r, src.getX(s * n), src.getY(s * n), src.getZ(s * n)); hc.needsUpdate = true; };
+    const hm = new Mesh(g, haloMat); hm.renderOrder = 3; tubeMesh.add(hm);
+  }
   const others = extra.map((e, k) => buildRoute(e.pts, light ? 0.06 : 0.045, 0.07 + 0.03 * (k + 1)));
   // tracé fin pour le survol, vu de près (mêmes couleurs)
   const thin = new TubeGeometry(curve, tubSeg, 0.022, radSeg, mainR.loop); thin.setAttribute("color", mainR.tube.attributes.color);
@@ -453,7 +568,7 @@ export async function start(host, opts) {
   sh.moveTo(-0.02, -0.5); sh.lineTo(0.02, -0.5); sh.lineTo(0.07, 0.14); sh.lineTo(0.2, 0.1);
   sh.lineTo(0, 0.5); sh.lineTo(-0.2, 0.1); sh.lineTo(-0.07, 0.14); sh.closePath();
   const arrowGeo = new ShapeGeometry(sh, 6); arrowGeo.rotateX(-Math.PI / 2);
-  const nArrows = light ? 34 : 80;
+  const nArrows = light ? 22 : 46;
   const arrowMat = new MeshBasicNodeMaterial({ color: 0xffffff, transparent: true, side: DoubleSide, depthWrite: false, fog: false, toneMapped: false });
   // la queue de la flèche s'efface comme une traînée
   arrowMat.opacityNode = smoothstep(0.5, -0.1, positionLocal.z).mul(0.95);
@@ -473,21 +588,68 @@ export async function start(host, opts) {
     }
   }
 
+  // --- filets de vent : des centaines de traînées fines qui épousent le relief, entièrement animées par la carte
+  // graphique (le processeur ne transmet que le déplacement cumulé du vent) ---
+  const filU = { adv: uniform(new Vector2()), dir: uniform(new Vector2(0, 1)), v: uniform(12), g: uniform(20), t: uniform(0), k: uniform(1), o: uniform(0.7), ctr: uniform(new Vector2()), R: uniform(new Vector2(W, D)) };
+  {
+    const demi = new Uint16Array(A.nx * A.ny);
+    for (let i = 0; i < demi.length; i++) demi[i] = DataUtils.toHalfFloat(z16[i] * M.scale * EXAG / 1000);
+    const et = new DataTexture(demi, A.nx, A.ny, RedFormat, HalfFloatType); et.minFilter = et.magFilter = LinearFilter; et.wrapS = et.wrapT = ClampToEdgeWrapping; et.unpackAlignment = 1; et.needsUpdate = true;
+    const pal = new Uint8Array(66 * 4), c = new Color();
+    for (let i = 0; i < 66; i++) { windColor(i, c); pal.set([c.r * 255, c.g * 255, c.b * 255, 255], i * 4); }
+    const pt = new DataTexture(pal, 66, 1); pt.minFilter = pt.magFilter = LinearFilter; pt.needsUpdate = true;
+    const NF = light ? 260 : 900, SEG = 14, g = new InstancedBufferGeometry(), pos = [], ix = [];
+    for (let k = 0; k <= SEG; k++) { pos.push(-1, k / SEG, 0, 1, k / SEG, 0); if (k < SEG) { const o = k * 2; ix.push(o, o + 1, o + 2, o + 1, o + 3, o + 2); } }
+    g.setAttribute("position", new BufferAttribute(new Float32Array(pos), 3)); g.setIndex(ix); g.instanceCount = NF;
+    const gr = new Float32Array(NF * 4); for (let i = 0; i < gr.length; i++) gr[i] = Math.random();
+    g.setAttribute("graine", new InstancedBufferAttribute(gr, 4));
+    const m = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: DoubleSide, fog: false });
+    const s = attribute("graine", "vec4"), u = positionLocal.y, dir = filU.dir, perp = vec2(dir.y.negate(), dir.x);
+    // tête du filet : graine + déplacement du vent, repliée sur l'emprise (tout le relief, ou les alentours pendant le survol)
+    const R2 = filU.R, tete = mod(s.xy.mul(R2).add(filU.adv.mul(s.w.mul(0.5).add(0.75))).sub(filU.ctr), R2).sub(R2.mul(0.5)).add(filU.ctr);
+    const raf = clamp(sin(dot(tete, dir).mul(0.42).sub(filU.t.mul(filU.v.div(30).add(0.6)))).mul(sin(dot(tete, perp).mul(0.33).add(filU.t.mul(0.15)))).mul(0.5).add(0.5), 0, 1);
+    const kmh = mix(filU.v, max(filU.g, filU.v), raf.mul(raf));
+    const onde = q => sin(dot(q, dir).mul(0.9).add(dot(q, perp).mul(0.6)).add(filU.t.mul(0.25))).mul(0.22).add(sin(dot(q, perp).mul(1.7).sub(dot(q, dir).mul(0.4))).mul(0.12));
+    const point = a => {
+      const q = tete.sub(dir.mul(a.mul(kmh.div(16).add(0.9)).mul(filU.k))), p = q.add(perp.mul(onde(q)).mul(filU.k));
+      const e = vec2(p.x.add(cx).div(kx).add(M.lonc).sub(A.lo0).div(A.dx).add(0.5).div(A.nx), float(A.la1 - M.latc).add(p.y.add(cz).div(KM_LAT)).div(A.dy).add(0.5).div(A.ny));
+      return vec3(p.x, texture(et, e).level(0).r.add(s.z.mul(0.7).add(0.22).mul(filU.k)), p.y);
+    };
+    m.positionNode = Fn(() => {
+      const p0 = point(u).toVar(), p1 = point(u.add(0.04)).toVar(), v = cameraPosition.sub(p0);
+      return p0.add(normalize(cross(p1.sub(p0), v)).mul(positionLocal.x.mul(length(v)).mul(light ? 0.0021 : 0.0013).mul(u.oneMinus().mul(0.8).add(0.2))));
+    })();
+    const vie = pow(sin(fract(filU.t.mul(s.w.mul(0.08).add(0.12)).add(s.z.mul(7.7))).mul(Math.PI)), 1.5);
+    const bord = clamp(min(R2.x.mul(0.5).sub(abs(tete.x.sub(filU.ctr.x))), R2.y.mul(0.5).sub(abs(tete.y.sub(filU.ctr.y)))).div(filU.k.mul(3)), 0, 1);
+    const hors = clamp(min(float(W / 2 - 3).sub(abs(tete.x)), float(D / 2 - 3).sub(abs(tete.y))).div(3), 0, 1);
+    m.colorNode = varying(texture(pt, vec2(kmh.add(0.5).div(66), 0.5)).level(0).rgb).mul(1.15);
+    m.opacityNode = varying(vie.mul(bord).mul(hors)).mul(pow(u.oneMinus(), 1.4)).mul(smoothstep(0, 0.05, u)).mul(filU.o);
+    const filets = new Mesh(g, m); filets.frustumCulled = false; filets.renderOrder = 4; scene.add(filets);
+    filU.mesh = filets;
+  }
+
   // --- nuages ---
-  // sur ordinateur : nuages en volume, calculés par lancer de rayons dans un bruit 3D (forme, ombre propre,
+  // ordinateur, et mobile avec WebGPU : nuages en volume, calculés par lancer de rayons dans un bruit 3D (forme, ombre propre,
   // bords effilochés qui bougent) ; sur mobile : grappes de flocons doux, plus légères
-  const vol = !light;
+  const vol = fsr;
   const cloudU = { uLit: uniform(new Color(1, 1, 1)), uShade: uniform(new Color(0.55, 0.6, 0.68)), uDens: uniform(7), uTime: uniform(0) };
   const cloudBox = new BoxGeometry(1, 1, 1);
   function cloudMaterial(seed, sc) {
     const m = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: BackSide, fog: false });
-    const { uLit, uShade, uDens, uTime } = cloudU, NS = 22;
-    // densité au point p (repère de la boîte, -0,5…0,5) : un ellipsoïde à base plate, rongé par le bruit
-    const dens = Fn(([p, oct]) => {
-      const q = p.mul(2), r = length(q.mul(vec3(1, 1.15, 1)));
-      const n = mx_fractal_noise_float(p.mul(sc).mul(1.6).add(vec3(seed, uTime.mul(0.03), seed * 1.7)), oct, 2.1, 0.5);
-      return clamp(float(1).sub(r).mul(1.7).add(n.mul(0.85)).sub(0.2), 0, 1).mul(smoothstep(-1, -0.55, q.y));
+    const { uLit, uShade, uDens, uTime } = cloudU, NS = light ? 14 : 24;
+    // densité au point p (repère de la boîte, -0,5…0,5) : un cumulus à base plate, creusé par le bruit 3D précalculé
+    // (une lecture de texture au lieu de dizaines d'opérations)
+    const dq = vec3(seed, uTime.mul(0.004), seed * 1.7);
+    const forme = p => {
+      const y = p.y.add(0.5), r = length(vec3(p.x.mul(2), y.sub(0.22).mul(select(y.lessThan(0.22), 3.8, 1.35)), p.z.mul(2)));
+      return float(1).sub(r);
+    };
+    const dens = Fn(([p]) => {
+      const q = p.mul(sc).mul(0.16).add(dq);
+      const n = texture3D(bruit, q, 0).r.mul(0.72).add(texture3D(bruit, q.mul(3.1), 0).r.mul(0.28));
+      return clamp(forme(p).add(n.mul(1.25)).sub(0.92).mul(2.6), 0, 1);
     });
+    const densL = Fn(([p]) => clamp(forme(p).add(texture3D(bruit, p.mul(sc).mul(0.16).add(dq), 0).r.mul(1.25)).sub(0.92).mul(2.6), 0, 1));
     m.colorNode = Fn(() => {
       const ro = modelWorldMatrixInverse.mul(vec4(cameraPosition, 1)).xyz;
       const rd = normalize(positionLocal.sub(ro));
@@ -497,13 +659,15 @@ export async function start(host, opts) {
       const t0 = max(max(max(tn.x, tn.y), tn.z), 0), t1 = min(min(tx.x, tx.y), tx.z);
       const dt = t1.sub(t0).div(NS);
       const t = t0.add(dt.mul(interleavedGradientNoise(screenCoordinate.xy))).toVar();
+      // vers le soleil, le nuage s'illumine en transparence
+      const phase = pow(max(dot(normalize(positionWorld.sub(cameraPosition)), skyU.sunDir), 0), 6).mul(0.9).add(1);
       const Tr = float(1).toVar(), C = vec3(0).toVar();
       Loop(NS, () => {
         const p = ro.add(rd.mul(t));
-        const d = dens(p, 3);
-        If(d.greaterThan(0.005), () => {
-          const lit = exp(dens(p.add(sl.mul(0.14)), 2).mul(-2.6));                 // lumière qui traverse vers le soleil
-          const col = mix(uShade, uLit, clamp(lit.mul(0.85).add(p.y.add(0.5).mul(0.25)), 0, 1));
+        const d = dens(p);
+        If(d.greaterThan(0.01), () => {
+          const lit = exp(densL(p.add(sl.mul(0.09))).add(densL(p.add(sl.mul(0.22)))).mul(-2.6));   // lumière qui traverse vers le soleil
+          const col = mix(uShade, uLit.mul(phase), clamp(lit.mul(0.9).add(p.y.add(0.5).mul(0.22)), 0, 1));
           const a = float(1).sub(exp(d.mul(dt).mul(uDens).negate()));
           C.addAssign(col.mul(a).mul(Tr)); Tr.mulAssign(a.oneMinus());
         });
@@ -521,7 +685,7 @@ export async function start(host, opts) {
   for (let i = 0; i < maxClouds; i++) {
     const g = new Group(), n = vol ? 0 : light ? 7 : 12;
     if (vol) {
-      const sc = new Vector3(3.6 + Math.random() * 1.6, 1.1 + Math.random() * 0.5, 2.2 + Math.random() * 1);
+      const sc = new Vector3(3.8 + Math.random() * 2.4, 1.5 + Math.random() * 0.9, 2.8 + Math.random() * 1.6);
       const b = new Mesh(cloudBox, cloudMaterial(i * 7.31, sc)); b.scale.copy(sc); b.frustumCulled = false; g.add(b);
     }
     for (let k = 0; k < n; k++) {
@@ -559,7 +723,8 @@ export async function start(host, opts) {
     pl.position.y = hy(M.min + m); pl.renderOrder = 4; pl.visible = false; scene.add(pl);
     return { pl, mat, tex, k };
   });
-  let fogAmt = 0;
+  let fogAmt = 0, ombreLoin = false; const ombreDir = new Vector3(0, -1, 0);
+  sunL.shadow.autoUpdate = false;
 
   // --- météo : ciel, lumière du sol, nuages ---
   const wx = { from: 215, speed: 12, gust: 20, cloud: 40, rain: 0, day: 1 };
@@ -569,6 +734,7 @@ export async function start(host, opts) {
     const to = rad(wx.from + 180);
     wind.set(Math.sin(to), 0, -Math.cos(to));
     colorRoute(wx.from);
+    filU.dir.value.set(wind.x, wind.z); filU.v.value = wx.speed; filU.g.value = Math.min(65, wx.gust);
     activeClouds = Math.round(MathUtils.clamp(wx.cloud, 0, 100) / 100 * maxClouds);
     clouds.forEach((c, i) => { c.visible = i < activeClouds; });
     const night = !wx.day, grey = MathUtils.clamp((wx.cloud - 50) / 50, 0, 1) * 0.6 + (wx.rain > 0 ? 0.4 : 0);
@@ -577,36 +743,36 @@ export async function start(host, opts) {
     sunDir.copy(sd); if (proche) proche.setNight(night || sun.el < rad(-2) ? 1 : MathUtils.clamp(1 - sun.el / rad(6), 0, 1) * 0.6);
     const low = MathUtils.clamp(sun.el / rad(25), 0, 1);                      // 0 au ras de l'horizon, 1 soleil haut
     const veil = MathUtils.clamp((wx.cloud - 25) / 70, 0, 1) * 0.85 + (wx.rain > 0 ? 0.15 : 0);   // part du soleil cachée
-    // ciel : physique le jour par temps clair ou mi-nuageux, dégradé gris ou nuit sinon
-    const usePhys = !night && grey < 0.55;
-    phys.visible = usePhys; sky.visible = !usePhys;
-    pu.sunPosition.value.copy(sd).multiplyScalar(100);
-    pu.turbidity.value = 3 + wx.cloud / 25; pu.rayleigh.value = 1.2 + (1 - low) * 1.3;
-    pu.mieCoefficient.value = 0.004; pu.mieDirectionalG.value = 0.82;
-    pu.cloudCoverage.value = MathUtils.clamp(wx.cloud / 100, 0, 1); pu.cloudDensity.value = 0.35 + grey * 0.5;
-    pu.showSunDisc.value = veil < 0.6 ? 1 : 0;
-    const top = night ? new Color(0x05101c) : new Color(0x3d78c2).lerp(new Color(0x7d8a98), grey);
-    const hor = night ? new Color(0x1c2c40) : new Color(0xcfe2f2).lerp(new Color(0xb4bcc4), grey);
-    if (!night) hor.lerp(new Color(0xf2d2b0), (1 - low) * (1 - veil) * 0.5);   // horizon doré quand le soleil est bas
-    skyU.top.value.copy(top); skyU.horizon.value.copy(hor); skyU.bottom.value.copy(hor.clone().multiplyScalar(0.55));
-    scene.fog.color.copy(hor).multiplyScalar(night ? 1 : 0.92); fogK = 1 - grey * 0.35; applyFog();
+    // ciel : bleu profond au zénith, horizon clair, doré du côté du soleil quand il est bas ; gris si couvert ; nuit étoilée
+    const top = night ? new Color(0x030a16) : new Color(0x0d47a6).lerp(new Color(0x1d3f86), (1 - low) * 0.6).lerp(new Color(0x77838f), grey);
+    const hor = night ? new Color(0x14243a) : new Color(0x7fb4e8).lerp(new Color(0xd8b99c), (1 - low) ** 2 * (1 - veil) * 0.6).lerp(new Color(0xa9b2ba), grey);
+    roadU.uNuit.value = night ? 1 : MathUtils.clamp(1 - sun.el / rad(2), 0, 1) * 0.5;
+    skyU.voile.value = MathUtils.clamp(wx.cloud / 100, 0, 1); skyU.nuit.value = night ? 1 : 0;
+    fogK = 1 - grey * 0.35;
     // lumière : soleil chaud quand il est bas, voilé par les nuages ; ciel bleuté ou gris ; nuit bleue et faible
     const sunCol = new Color(1, 0.62, 0.36).lerp(new Color(1, 0.96, 0.9), low);
-    sunL.color.copy(sunCol); sunL.intensity = night || sun.el < 0 ? 0 : 4.6 * (1 - veil) * MathUtils.clamp(sun.el / rad(4), 0, 1);
+    sunL.color.copy(sunCol); sunL.intensity = night || sun.el < 0 ? 0 : 7 * (1 - veil) * MathUtils.clamp(sun.el / rad(4), 0, 1);
     hemi.color.copy(night ? new Color(0x34466a) : new Color(0xaecbec).lerp(new Color(0xc8ccd0), grey));
     hemi.groundColor.copy(night ? new Color(0x10141c) : new Color(0x6b5a44));
-    hemi.intensity = night ? 0.6 : 2.4 + veil * 1.1;
+    hemi.intensity = night ? 3.6 : 1.9 + veil * 1.4 + (1 - low) * 0.5;
     sunU.uShare.value = sunL.intensity / (sunL.intensity + hemi.intensity * 0.55 + 1e-3);
     renderer.toneMappingExposure = night ? 1.2 : 1.1 + veil * 0.2;
-    sunL.position.copy(target).addScaledVector(sd, 80); sunL.target.position.copy(target);
-    const sc = sunL.shadow.camera, half = Math.max(W, D) * 0.62;
-    sc.left = -half; sc.right = half; sc.top = half; sc.bottom = -half; sc.near = 1; sc.far = 200; sc.updateProjectionMatrix();
+    // ombres : recalculées seulement quand le soleil a bougé d'un tiers de degré (en vue rapprochée : à chaque image)
+    const bouge = sd.angleTo(ombreDir) > rad(0.33);
+    if (bouge) { ombreDir.copy(sd); for (const x of sols) x.sale = true; }
+    if (!near && (bouge || !ombreLoin)) {
+      ombreLoin = true;
+      sunL.position.copy(target).addScaledVector(sd, 80); sunL.target.position.copy(target);
+      const sc = sunL.shadow.camera, half = Math.max(W, D) * 0.62;
+      sc.left = -half; sc.right = half; sc.top = half; sc.bottom = -half; sc.near = 1; sc.far = 200; sc.updateProjectionMatrix();
+      sunL.shadow.needsUpdate = true;
+    }
     const hl = Math.hypot(sd.x, sd.z) || 1; sunU.uSunH.value.set(sd.x / hl, sd.z / hl); sunU.uSunTan.value = Math.tan(Math.max(sun.el, rad(3)));
     const cc = night ? 0.22 : 1 - grey * 0.35;
     cloudMats.forEach(m => { m.color.setScalar(cc); m.opacity = wx.rain > 0 ? 0.75 : 0.6; });
     // nuages en volume : face au soleil, sa couleur ; côté ombre, la teinte du ciel ; plus épais et gris s'il pleut
-    cloudU.uLit.value.copy(sunCol).lerp(new Color(1, 1, 1), 0.45).multiplyScalar(night ? 0.12 : (1.25 - grey * 0.45) * (sun.el < 0 ? 0.5 : 1));
-    cloudU.uShade.value.copy(hemi.color).multiplyScalar(night ? 0.06 : 0.5 - grey * 0.18);
+    cloudU.uLit.value.copy(sunCol).lerp(new Color(1, 1, 1), 0.45).multiplyScalar(night ? 0.12 : (1.6 - grey * 0.75) * (sun.el < 0 ? 0.5 : 1));
+    cloudU.uShade.value.copy(hemi.color).multiplyScalar(night ? 0.06 : 0.36 - grey * 0.06);
     cloudU.uDens.value = wx.rain > 0 ? 11 : 6 + grey * 4;
     // brouillard : code météo 45/48, ou visibilité réduite
     const vis = wx.vis ?? 30;
@@ -619,9 +785,11 @@ export async function start(host, opts) {
     // état du sol : mouillé (reflets, plus sombre, moins rugueux) ; givre, verglas ou neige (blanchi)
     roadU.uWet.value = MathUtils.clamp(wx.wet || 0, 0, 1); roadU.uFrost.value = MathUtils.clamp(wx.frost || 0, 0, 1);
     roadU.uSkyCol.value.copy(hor).multiplyScalar(night ? 0.5 : 1.05);
-    if (fogAmt > 0) { scene.fog.color.lerp(new Color(night ? 0x202a36 : 0xdfe4e8), fogAmt * 0.8); }
-    // la brume se mêle à la couleur avant la courbe de l'image (en WebGL classique : après) : on la ramène au même rendu
-    scene.fog.color.convertSRGBToLinear().multiplyScalar(0.8);
+    const brumeC = hor.clone();
+    if (fogAmt > 0) brumeC.lerp(new Color(night ? 0x202a36 : 0xdfe4e8), fogAmt * 0.8);
+    skyU.top.value.copy(top).lerp(brumeC, fogAmt * 0.8); skyU.horizon.value.copy(brumeC);
+    const clair = night || sun.el < rad(-1) ? 0 : (1 - veil) * (1 - fogAmt * 0.7) * MathUtils.clamp(sun.el / rad(3) + 0.35, 0, 1);
+    skyU.disc.value.copy(sunCol).multiplyScalar(clair * 3); skyU.glow.value.copy(sunCol).multiplyScalar(clair * (0.18 + (1 - low) ** 2 * 0.7));
     applyFog();
     // neige : flocons blancs et lents à la place des traits de pluie
     snow = (wx.code >= 71 && wx.code <= 77) || wx.code === 85 || wx.code === 86;
@@ -629,9 +797,7 @@ export async function start(host, opts) {
     rain.material.color.set(snow ? 0xffffff : 0xc4d6ef);
     rain.material.opacity = snow ? 0.9 : MathUtils.clamp(0.25 + wx.rain * 0.25, 0.25, 0.75);
     rider.material.color.set(night ? 0xffe9a8 : 0xffffff);
-    // soleil à l'heure de la prévision : halo dans le ciel, sens des ombres de nuages
     skyU.sunDir.value.copy(sd);
-    skyU.sunK.value = night ? 0 : MathUtils.clamp(1 - (wx.cloud - 30) / 60, 0.05, 1) * (wx.rain > 0 ? 0.3 : 1) * MathUtils.clamp(sun.el / rad(3) + 0.3, 0, 1);
     // décalage horizontal de l'ombre par unité de hauteur (hauteurs exagérées ×EXAG, soleil bas limité à 10°)
     const k = 1 / Math.tan(Math.max(sun.el, rad(10))) / EXAG;
     shadowU.uSun.value.set(-Math.sin(sun.az) * k, 0, Math.cos(sun.az) * k);
@@ -645,7 +811,7 @@ export async function start(host, opts) {
   const RW = (rx1 - rx0) + 4, RD = (rz1 - rz0) + 4;             // emprise du parcours, avec 2 km de marge
   const cv = renderer.domElement;
   cv.style.touchAction = "pan-y";
-  cv.addEventListener("pointerdown", e => { if (fly) stopFly(false); dragging = true; lastX = e.clientX; lastY = e.clientY; cv.setPointerCapture(e.pointerId); });
+  cv.addEventListener("pointerdown", e => { if (fly) stopFly(false); dragging = true; arrivee = 1; lastX = e.clientX; lastY = e.clientY; cv.setPointerCapture(e.pointerId); });
   cv.addEventListener("pointermove", e => {
     if (!dragging) return;
     az -= (e.clientX - lastX) * 0.006;
@@ -675,11 +841,12 @@ export async function start(host, opts) {
   setWeather({});
 
   // --- animation ---
+  let arrivee = reduced || dejaVu ? 1 : 0; dejaVu = true;
   let visible = true, last = performance.now(), t = 0, raf = 0, dead = false;
   // mesure de fluidité : moyenne des images sur ~2 s ; en dessous de 40 images/s on baisse la résolution
-  // (puis, sur ordinateur, on coupe l'occlusion ambiante) ; au-dessus de 57 on la remonte
+  // (puis, sur ordinateur, on coupe l'occlusion ambiante et le halo) ; au-dessus de 57 on la remonte
   // (le seuil suit la cadence maximale vue : un iPhone en économie d'énergie plafonne à 30 images/s)
-  let perfT = 0, perfN = 0, perfSlow = 0, postOff = false, fpsBest = 30, capDpr = 9, capUntil = 0;
+  let perfT = 0, perfN = 0, perfSlow = 0, fpsBest = 30, capEch = 9, capUntil = 0;
   function perf(raw) {
     if (raw > 1) return;                         // reprise après une pause ou un onglet caché : pas une mesure
     perfT += raw; perfN++;
@@ -687,21 +854,49 @@ export async function start(host, opts) {
     const fps = perfN / perfT; perfT = 0; perfN = 0;
     fpsBest = Math.max(fpsBest * 0.995, fps);
     if (fps < Math.min(40, fpsBest * 0.75)) {
-      // la résolution qui ramait n'est pas retentée avant une minute (pas de va-et-vient)
-      if (dpr > dprMin + 0.01) { capDpr = dpr; capUntil = performance.now() + 60000; dpr = Math.max(dprMin, dpr - 0.25); renderer.setPixelRatio(dpr); }
-      else if (post && ++perfSlow >= 3) { postOff = true; }
+      // la définition qui ramait n'est pas retentée avant une minute (pas de va-et-vient)
+      if (ech > echMin + 0.01) { capEch = ech; capUntil = performance.now() + 60000; echelle(Math.max(echMin, ech - (fps < 22 ? 0.2 : 0.1))); }
+      else if (aoN && ++perfSlow >= 2) chaine(false);
     } else if (fps > Math.min(57, fpsBest * 0.93)) {
       perfSlow = 0;
-      const top = performance.now() < capUntil ? capDpr - 0.25 : dprMax;
-      if (dpr < top - 0.01) { dpr = Math.min(top, dpr + 0.25); renderer.setPixelRatio(dpr); }
+      const top = performance.now() < capUntil ? capEch - 0.1 : echMax;
+      if (ech < top - 0.01) echelle(Math.min(top, ech + 0.05));
     }
   }
+  function echelle(k) {
+    ech = k;
+    if (post) { passes.forEach(p => p.setResolutionScale(k)); passes.rendu.setResolutionScale(k); } else renderer.setPixelRatio(dpr0 * k);
+  }
+  // petits rendus préparatoires : ombres des arbres et des toits (une tuile par image, quand il le faut), ombres des nuages
+  const quad = new QuadMesh();
+  const ombreNuages = new NodeMaterial(); ombreNuages.name = "nuages au sol";
+  ombreNuages.colorNode = Fn(() => {
+    const w = uv().sub(0.5).mul(vec2(W, D)), occ = float(0).toVar();
+    Loop(MAXC, ({ i }) => {
+      const c = cloudsNode.element(i);
+      If(c.y.greaterThan(-50), () => {
+        const dd = w.sub(c.xz.add(shadowU.uSun.xz.mul(c.y))).mul(vec2(0.5, 0.75));
+        occ.assign(max(occ, exp(dot(dd, dd).negate())));
+      });
+    });
+    return vec4(occ, occ, occ, 1);
+  })();
+  function preparer() {
+    const tm = renderer.toneMapping, cs = renderer.outputColorSpace;
+    renderer.toneMapping = NoToneMapping; renderer.outputColorSpace = renderer.workingColorSpace || "srgb-linear";
+    const rendre = (mat, rt) => { quad.material = mat; renderer.setRenderTarget(rt); quad.render(renderer); };
+    let n = premiere ? 99 : 1;
+    for (const x of sols) if (x.sale && n-- > 0) { x.sale = false; rendre(x.cuit, x.visRT); }
+    if (shadowU.uShadow.value > 0) rendre(ombreNuages, cloudRT);
+    renderer.setRenderTarget(null); renderer.toneMapping = tm; renderer.outputColorSpace = cs; premiere = false;
+  }
+  let premiere = true;
   function frame(now) {
     raf = 0;
     perf((now - last) / 1000);
-    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    const dt = MathUtils.clamp((now - last) / 1000, 0, 0.05); last = now;
     const anim = reduced ? 0 : dt;
-    t += anim; idle += dt; hiU.uTime.value = t; cloudU.uTime.value = t;
+    t += anim; idle += dt; hiU.uTime.value = t; cloudU.uTime.value = t; uT.value = t; filU.t.value = t;
     let u, p;
     if (fly) {
       // survol : la caméra suit le cycliste, un peu en arrière et au-dessus, et regarde la route devant lui
@@ -724,16 +919,26 @@ export async function start(host, opts) {
       camera.position.copy(fly.cam); camera.lookAt(fly.look);
       if (near) { proche.update(p, fly.dir); fitShadow(p); }
       else if (!vegC || Math.hypot(p.x - vegC.x, p.z - vegC.z) > (light ? 0.5 : 0.8)) populate(p.x + fly.dir.x * 0.8, p.z + fly.dir.z * 0.8);
+      if (!near) proche.loin(p, fly.dir);
       fly.tick -= dt;
       if (fly.tick <= 0) { fly.tick = 0.35; const w = fly.wxAt(u); if (w) setWeather(w); fly.onStep && fly.onStep(u); }
       if (fly && fly.u >= 0.9999) stopFly(true);
     } else {
       if (!dragging && idle > 2.5 && !reduced) az += dt * 0.05;
-      camera.position.set(target.x + dist * Math.cos(el) * Math.sin(az), target.y + dist * Math.sin(el), target.z + dist * Math.cos(el) * Math.cos(az));
+      // arrivée en plongée : de haut et de loin jusqu'au parcours, en quatre secondes
+      let dd = dist, ee = el, aa = az;
+      if (arrivee < 1) { arrivee = Math.min(1, arrivee + anim / 4.2); const r = Math.pow(1 - arrivee, 3); dd = dist * (1 + 1.5 * r); ee = el + (rad(80) - el) * r; aa = az - 1.1 * r; }
+      camera.position.set(target.x + dd * Math.cos(ee) * Math.sin(aa), target.y + dd * Math.sin(ee), target.z + dd * Math.cos(ee) * Math.cos(aa));
       camera.lookAt(target);
       u = MathUtils.clamp((t / 40) % 1, 0, 0.9999); p = curve.getPointAt(u);
     }
-    sky.position.copy(camera.position); phys.position.copy(camera.position);
+    sky.position.copy(camera.position);
+    // filets de vent : sur tout le relief, ou resserrés autour du cycliste pendant le survol
+    const av = (0.5 + (wx.speed + wx.gust) / 16) * anim * (fly ? 0.3 : 0.8);
+    filU.adv.value.x += wind.x * av; filU.adv.value.y += wind.z * av;
+    skyU.derive.value.x -= wind.x * anim * 0.0012; skyU.derive.value.y -= wind.z * anim * 0.0012;
+    if (fly) { filU.k.value = 0.22; filU.o.value = 0.4; filU.R.value.set(13, 13); filU.ctr.value.set(p.x + fly.dir.x * 3, p.z + fly.dir.z * 3); }
+    else { filU.k.value = 1; filU.o.value = 0.75; filU.R.value.set(W, D); filU.ctr.value.set(0, 0); }
     rider.position.copy(p); rider.position.y += near ? 0.004 : 0.1;
     mists.forEach(({ tex, k }) => { if (tex.offset) { tex.offset.x += wind.x * anim * 0.004 * (k + 1); tex.offset.y -= wind.z * anim * 0.004 * (k + 1); } });
     halo.scale.setScalar(1 + 0.25 * Math.sin(t * 4));
@@ -794,7 +999,8 @@ export async function start(host, opts) {
     }
 
     declT -= dt; if (declT <= 0) { declT = 0.25; declutter(); }
-    if (post && !postOff) post.render(); else renderer.render(scene, camera);
+    preparer();
+    if (post) post.render(); else renderer.render(scene, camera);
     if (visible && !document.hidden && !dead) raf = requestAnimationFrame(frame);
   }
   const kick = () => { if (!raf && visible && !document.hidden && !dead) { last = performance.now(); raf = requestAnimationFrame(frame); } };
@@ -806,14 +1012,17 @@ export async function start(host, opts) {
     dead = true; if (raf) cancelAnimationFrame(raf);
     io.disconnect(); ro.disconnect(); document.removeEventListener("visibilitychange", kick);
     scene.traverse(o => { if (o.geometry) o.geometry.dispose(); const m = o.material; if (m) [].concat(m).forEach(x => { if (x.map) x.map.dispose(); x.dispose(); }); });
+    for (const x of sols) { x.visRT.dispose(); x.cuit.dispose(); for (const i of Object.values(x.tex)) i.dispose(); }
+    cloudRT.dispose(); if (post) { post.dispose(); passes.forEach(p => p.dispose()); }
     renderer.dispose(); renderer.domElement.remove();
   }
   // --- arbres et maisons en volume autour du cycliste pendant le survol ---
   // La hauteur du sursol (LiDAR/MNS IGN) dit où il y a quelque chose de haut ; la couleur de la photo aérienne
   // dit si c'est un arbre (vert ou sombre) ou un toit (gris, tuile). En hiver, les feuillus sont nus.
-  let sampler = null;
+  let sampler = null, fines = false;
   function buildSampler() {
-    sampler = tileImgs.map(({ t, photo, sur }) => {
+    sampler = sols.map(({ t, tex }) => {
+      const photo = tex.photo.image, sur = tex.sursol.image;
       const w = sur.width, h = sur.height, cv = document.createElement("canvas"); cv.width = w; cv.height = h;
       const g = cv.getContext("2d", { willReadFrequently: true });
       g.drawImage(sur, 0, 0, w, h); const S = g.getImageData(0, 0, w, h).data;
@@ -821,64 +1030,6 @@ export async function start(host, opts) {
       return { t, w, h, S, P: Pp };
     });
   }
-  const MAXV = light ? 4000 : 12000;
-  const treeMat = new MeshStandardMaterial({ roughness: 1, metalness: 0 }), houseMat = new MeshStandardMaterial({ roughness: 0.9, metalness: 0 });
-  const treeGeo = new IcosahedronGeometry(0.5, 0); treeGeo.translate(0, 0.5, 0);
-  const houseGeo = new BoxGeometry(1, 1, 1); houseGeo.translate(0, 0.5, 0);
-  const trees = new InstancedMesh(treeGeo, treeMat, MAXV), houses = new InstancedMesh(houseGeo, houseMat, MAXV / 2);
-  trees.count = houses.count = 0; trees.visible = houses.visible = false; trees.frustumCulled = houses.frustumCulled = false;
-  scene.add(trees, houses);
-  for (let i = 0; i < MAXV; i++) trees.setColorAt(i, aCol.set(0x335533));
-  for (let i = 0; i < MAXV / 2; i++) houses.setColorAt(i, aCol.set(0x999999));
-  let vegC = null;
-  const _d = new Object3D(), _c = new Color(), bare = new Color(0x8b7f74);
-  function populate(cx0, cz0) {
-    if (!sampler) buildSampler();
-    vegC = { x: cx0, z: cz0 };
-    const R = light ? 1.5 : 2.4, month = new Date(wx.time || Date.now()).getMonth(), winter = month >= 10 || month <= 2;
-    const can = (M.canopee || 3) / 1000;
-    let nt = 0, nh = 0;
-    for (const T of sampler) {
-      const { t, w, h, S, P } = T;
-      const lonA = (cx0 - R + cx) / kx + M.lonc, lonB = (cx0 + R + cx) / kx + M.lonc;
-      const latA = M.latc - (cz0 + R + cz) / KM_LAT, latB = M.latc - (cz0 - R + cz) / KM_LAT;
-      if (lonB < t.lo0 || lonA > t.lo1 || latB < t.la0 || latA > t.la1) continue;
-      const i0 = Math.max(0, Math.floor((lonA - t.lo0) / (t.lo1 - t.lo0) * w)), i1 = Math.min(w - 1, Math.ceil((lonB - t.lo0) / (t.lo1 - t.lo0) * w));
-      const j0 = Math.max(0, Math.floor((t.la1 - latB) / (t.la1 - t.la0) * h)), j1 = Math.min(h - 1, Math.ceil((t.la1 - latA) / (t.la1 - t.la0) * h));
-      const pw = (t.lo1 - t.lo0) / w * kx;                                     // taille d'un pixel (km)
-      // pas d'échantillonnage : assez large pour couvrir tout le disque sans dépasser MAXV
-      const st = Math.max(1, Math.ceil(Math.sqrt(Math.PI * R * R * 0.32 / (MAXV * 0.85)) / pw)), cell = pw * st;
-      for (let j = j0; j <= j1; j += st) for (let i = i0; i <= i1; i += st) {
-        const k = (j * w + i) * 4, hm = S[k] / 255 * 40;
-        if (hm < 4) continue;
-        const lon = t.lo0 + (i + 0.5) / w * (t.lo1 - t.lo0), lat = t.la1 - (j + 0.5) / h * (t.la1 - t.la0);
-        const x = toX(lon), z = toZ(lat);
-        if ((x - cx0) ** 2 + (z - cz0) ** 2 > R * R) continue;
-        const r = P[k] / 255, g = P[k + 1] / 255, b = P[k + 2] / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b), lum = (r + g + b) / 3;
-        const roof = (mx - mn < 0.07 && lum > 0.33) || (r > g * 1.12 && r > 0.32);
-        const jx = (Math.sin(i * 12.9898 + j * 78.233) * 43758.5453 % 1) * cell * 0.5, jz = (Math.sin(i * 39.346 + j * 11.135) * 24634.6345 % 1) * cell * 0.5;
-        const y = hy(elevXZ(x + jx, z + jz));
-        if (roof && hm < 25 && nh < MAXV / 2) {
-          _d.position.set(x + jx * 0.3, y, z + jz * 0.3); _d.rotation.set(0, (i * 7 + j * 3) % 4 * 0.4, 0);
-          _d.scale.set(Math.min(cell, 0.03) * 0.8, Math.max(hm, 5) * can, Math.min(cell, 0.03) * 0.65); _d.updateMatrix(); houses.setMatrixAt(nh, _d.matrix);
-          houses.setColorAt(nh, _c.setRGB(Math.min(1, r * 1.15), Math.min(1, g * 1.1), Math.min(1, b * 1.1), SRGBColorSpace)); nh++;
-        } else if (!roof && nt < MAXV) {
-          const conifer = g > r * 1.15 && lum < 0.22;
-          _d.position.set(x + jx, y, z + jz); _d.rotation.set(0, i + j, 0);
-          const wd = cell * (1.1 + ((i * 31 + j * 17) % 10) / 20);
-          _d.scale.set(wd, hm * can * (conifer ? 1.3 : 1), wd); _d.updateMatrix(); trees.setMatrixAt(nt, _d.matrix);
-          _c.setRGB(r, g, b, SRGBColorSpace);
-          if (winter && !conifer) _c.lerp(bare, 0.55);
-          trees.setColorAt(nt, _c); nt++;
-        }
-      }
-    }
-    trees.count = nt; houses.count = nh;
-    trees.instanceMatrix.needsUpdate = houses.instanceMatrix.needsUpdate = true;
-    if (trees.instanceColor) trees.instanceColor.needsUpdate = true;
-    if (houses.instanceColor) houses.instanceColor.needsUpdate = true;
-  }
-
   // radar : image (canvas) couvrant l'emprise des tuiles, ou null pour l'enlever
   function setRadar(cv, k = 1) {
     if (!cv) { radarU.uRadarK.value = 0; return; }
@@ -908,19 +1059,86 @@ export async function start(host, opts) {
     for (const q of opts.trace) { const v = new Vector3(toX(q[1]), 0, toZ(q[0])); if (!rp.length || v.distanceTo(rp[rp.length - 1]) > 0.004) rp.push(v); }
     roadCurve = new CatmullRomCurve3(rp, mainR.loop && rp[0].distanceTo(rp[rp.length - 1]) < 0.4, "centripetal");
   }
-  proche = makeProche({ scene, light, gpu, shadows, hiU, kx, toX, toZ, hy, elevXZ: elevMesh, surAt, kick: () => kick(), route: road, colors: C, windFrom: () => wx.from,
+  proche = makeProche({ bruit, scene, light, gpu, shadows, hiU, kx, toX, toZ, hy, elevXZ: elevMesh, surAt, kick: () => kick(), route: road, colors: C, windFrom: () => wx.from,
     toLon: x => (x + cx) / kx + M.lonc, toLat: z => M.latc - (z + cz) / KM_LAT, time: () => wx.time || Date.now() });
+  const MAXV = light ? 5000 : 18000;
+  const treeMat = new MeshStandardNodeMaterial({ roughness: 1, metalness: 0 }), houseMat = new MeshStandardMaterial({ roughness: 0.9, metalness: 0 });
+  const treeGeo = new IcosahedronGeometry(0.5, 0); treeGeo.translate(0, 0.5, 0);
+  const houseGeo = new BoxGeometry(1, 1, 1); houseGeo.translate(0, 0.5, 0);
+  const trees = new InstancedMesh(treeGeo, treeMat, MAXV), houses = new InstancedMesh(houseGeo, houseMat, MAXV / 2);
+  // arbres nus de l'hiver : branches dessinées sur deux plans croisés (les mêmes qu'en vue rapprochée)
+  const { feuillu, bareGeo, bareMat, leafGeo } = proche.modeles;
+  const bareTrees = new InstancedMesh(bareGeo, bareMat, MAXV);
+  if (!light) { trees.geometry = leafGeo.clone().scale(0.62, 0.5, 0.62).translate(0, 0.5, 0); }
+  feuillu(treeMat, 160);
+  const volumes = [trees, houses, bareTrees];
+  for (const m of volumes) { m.count = 0; m.visible = false; m.frustumCulled = false; scene.add(m); }
+  for (let i = 0; i < MAXV; i++) { trees.setColorAt(i, aCol.set(0x335533)); bareTrees.setColorAt(i, aCol); }
+  for (let i = 0; i < MAXV / 2; i++) houses.setColorAt(i, aCol.set(0x999999));
+  let vegC = null;
+  const _d = new Object3D(), _c = new Color(), bare = new Color(0x877a5c);
+  // même traitement de couleur que la photo du sol (voir photo())
+  const teinte = (c, k = 1) => {
+    const l = c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722, f = v => Math.pow(Math.max(0, l + (v - l) * 1.55), 1.24);
+    return c.setRGB(f(c.r) * 1.14 * k, f(c.g) * 1.18 * k, f(c.b) * k);
+  };
+  function populate(cx0, cz0) {
+    if (!sampler) buildSampler();
+    vegC = { x: cx0, z: cz0 };
+    const R = light ? 1.5 : 2.4, month = new Date(wx.time || Date.now()).getMonth(), winter = month >= 10 || month <= 2;
+    const can = (M.canopee || 3) / 1000;
+    let nt = 0, nh = 0, nb = 0;
+    for (const T of sampler) {
+      const { t, w, h, S, P } = T;
+      const lonA = (cx0 - R + cx) / kx + M.lonc, lonB = (cx0 + R + cx) / kx + M.lonc;
+      const latA = M.latc - (cz0 + R + cz) / KM_LAT, latB = M.latc - (cz0 - R + cz) / KM_LAT;
+      if (lonB < t.lo0 || lonA > t.lo1 || latB < t.la0 || latA > t.la1) continue;
+      const i0 = Math.max(0, Math.floor((lonA - t.lo0) / (t.lo1 - t.lo0) * w)), i1 = Math.min(w - 1, Math.ceil((lonB - t.lo0) / (t.lo1 - t.lo0) * w));
+      const j0 = Math.max(0, Math.floor((t.la1 - latB) / (t.la1 - t.la0) * h)), j1 = Math.min(h - 1, Math.ceil((t.la1 - latA) / (t.la1 - t.la0) * h));
+      const pw = (t.lo1 - t.lo0) / w * kx;                                     // taille d'un pixel (km)
+      // pas d'échantillonnage : assez large pour couvrir tout le disque sans dépasser MAXV
+      const st = Math.max(1, Math.ceil(Math.sqrt(Math.PI * R * R * 0.32 / (MAXV * 0.85)) / pw)), cell = pw * st;
+      for (let j = j0; j <= j1; j += st) for (let i = i0; i <= i1; i += st) {
+        const k = (j * w + i) * 4, hm = S[k] / 255 * 40;
+        if (hm < 4) continue;
+        const lon = t.lo0 + (i + 0.5) / w * (t.lo1 - t.lo0), lat = t.la1 - (j + 0.5) / h * (t.la1 - t.la0);
+        const x = toX(lon), z = toZ(lat);
+        if ((x - cx0) ** 2 + (z - cz0) ** 2 > R * R) continue;
+        const r = P[k] / 255, g = P[k + 1] / 255, b = P[k + 2] / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b), lum = (r + g + b) / 3;
+        const roof = (mx - mn < 0.07 && lum > 0.33) || (r > g * 1.12 && r > 0.32);
+        const jx = (Math.sin(i * 12.9898 + j * 78.233) * 43758.5453 % 1) * cell * 0.5, jz = (Math.sin(i * 39.346 + j * 11.135) * 24634.6345 % 1) * cell * 0.5;
+        const y = hy(elevXZ(x + jx, z + jz));
+        if (roof && hm < 25 && nh < MAXV / 2) {
+          _d.position.set(x + jx * 0.3, y, z + jz * 0.3); _d.rotation.set(0, (i * 7 + j * 3) % 4 * 0.4, 0);
+          _d.scale.set(Math.min(cell, 0.03) * 0.8, Math.max(hm, 5) * can, Math.min(cell, 0.03) * 0.65); _d.updateMatrix(); houses.setMatrixAt(nh, _d.matrix);
+          houses.setColorAt(nh, teinte(_c.setRGB(Math.min(1, r * 1.1), Math.min(1, g * 1.08), Math.min(1, b * 1.08), SRGBColorSpace), 0.85 + ((i * 13 + j * 7) % 10) / 25)); nh++;
+        } else if (!roof && nt + nb < MAXV) {
+          const conifer = g > r * 1.15 && lum < 0.22;
+          _d.position.set(x + jx, y, z + jz); _d.rotation.set(0, i + j, 0);
+          const wd = cell * (1.1 + ((i * 31 + j * 17) % 10) / 20), nu = winter && !conifer;
+          _d.scale.set(nu ? wd * 1.5 : wd, hm * can * (conifer ? 1.3 : 1), nu ? wd * 1.5 : wd); _d.updateMatrix();
+          teinte(_c.setRGB(r, g, b, SRGBColorSpace), 1.15);
+          if (nu) { _c.lerp(bare, 0.75); bareTrees.setMatrixAt(nb, _d.matrix); bareTrees.setColorAt(nb++, _c); }
+          else { trees.setMatrixAt(nt, _d.matrix); trees.setColorAt(nt++, _c); }
+        }
+      }
+    }
+    trees.count = nt; houses.count = nh; bareTrees.count = nb;
+    for (const m of volumes) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
+  }
+
   function fitShadow(p) {
     if (!sunL.castShadow) return;
     sunL.position.copy(p).addScaledVector(sunDir, 20); sunL.target.position.copy(p);
     const sc = sunL.shadow.camera, half = 1.3;
     sc.left = -half; sc.right = half; sc.top = half; sc.bottom = -half; sc.near = 1; sc.far = 40; sc.updateProjectionMatrix();
+    sunL.shadow.needsUpdate = true;
   }
   function setNear(v) {
     v = !!v && !!fly;
     if (v === near) return near;
     near = v; proche.setOn(v);
-    trees.visible = houses.visible = !v; arrows.visible = !v;
+    for (const m of volumes) m.visible = !v; arrows.visible = filU.mesh.visible = !v; ombreLoin = false;
     thinMesh.visible = !v;                       // en vue rapprochée, le tracé est peint sur la photo, au sol
     rider.scale.setScalar(0.35); rider.visible = !v;          // en vue rapprochée, un vrai cycliste (proche.js) remplace la boule
     camera.near = v ? 0.004 : 0.1; camera.far = v ? 60 : 500; camera.updateProjectionMatrix();
@@ -934,20 +1152,38 @@ export async function start(host, opts) {
   function flyover(opts) {
     fly = { u: 0, seconds: opts.seconds || 50, wxAt: opts.wxAt || (() => null), onStep: opts.onStep, onEnd: opts.onEnd,
       cam: camera.position.clone(), look: target.clone(), dir: new Vector3(0, 0, -1), tick: 0, first: false };
-    vegC = null; trees.visible = houses.visible = true;
-    fogBase = 9; camera.fov = 55; tubeMesh.visible = false; thinMesh.visible = true; rider.scale.setScalar(0.35); camera.updateProjectionMatrix(); applyFog(); kick();
+    vegC = null; for (const m of volumes) m.visible = true;
+    arrivee = 1; fogBase = 9; camera.fov = 55; tubeMesh.visible = false; thinMesh.visible = true; rider.scale.setScalar(0.35); camera.updateProjectionMatrix(); applyFog(); kick();
   }
   function stopFly(done) {
     if (!fly) return;
     if (near) setNear(false);
-    const f = fly; fly = null; idle = 0; resize();
-    tubeMesh.visible = true; thinMesh.visible = false; rider.scale.setScalar(1); trees.visible = houses.visible = false;
+    const f = fly; fly = null; idle = 0; proche.loin(null); resize();
+    tubeMesh.visible = true; thinMesh.visible = false; rider.scale.setScalar(1); for (const m of volumes) m.visible = false;
     // les gouttes regagnent les nuages
     for (const d of drops) d[1] = -99;
     f.onEnd && f.onEnd(!!done);
   }
+  // tuiles fines, l'une après l'autre, les plus proches du parcours d'abord : elles remplacent la basse définition
+  (async () => {
+    const mid = t => Math.hypot((t.lo0 + t.lo1) / 2 - (rb.lo0 + rb.lo1) / 2, ((t.la0 + t.la1) / 2 - (rb.la0 + rb.la1) / 2) * 1.5);
+    const file = sols.slice().sort((a, b) => mid(a.t) - mid(b.t));
+    const suite = async () => {
+      for (let sol; !dead && (sol = file.shift());) try {
+        const f = base + sol.t.fichiers[V];
+        if (!paquets.has(f)) paquets.set(f, await lire(f));
+        const n = await images(await ouvrir(paquets.get(f)), "");
+        if (dead) return Object.values(n).forEach(x => x.dispose());
+        sol.mettre(n); sampler = null; vegC = null; kick();
+      } catch (e) { console.warn("Tuile restée en basse définition", sol.t.nom, e); }
+    };
+    await Promise.all([suite(), suite()]);
+    fines = true;
+  })();
+
   // pause : le cycliste s'arrête, la scène reste animée (nuages, pluie, eau) ; reprise au même endroit
   function setSpeed(k) { speedK = k; kick(); return speedK; }
   function pauseFly(v) { if (fly) { fly.paused = !!v; kick(); } return !!(fly && fly.paused); }
-  return { setWeather, destroy, flyover, stopFly, pauseFly, setSpeed, paused: () => !!(fly && fly.paused), flying: () => !!fly, setNear, near: () => near, addMarkers, setRadar, extent: () => ({ ...ext }) };
+  return { setWeather, destroy, flyover, stopFly, pauseFly, setSpeed, paused: () => !!(fly && fly.paused), flying: () => !!fly, setNear, near: () => near, addMarkers, setRadar, extent: () => ({ ...ext }),
+    interne: { renderer, scene, camera, chaine, echelle, clouds, filets: filU.mesh, world, fines: () => fines, ech: () => ech, aller: u => { if (fly) { fly.u = u; fly.first = true; } }, plonge: v => { arrivee = v; } } };   // pour les tests
 }

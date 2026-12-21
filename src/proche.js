@@ -8,7 +8,7 @@ import {
   IcosahedronGeometry, ConeGeometry, CylinderGeometry, PlaneGeometry, CanvasTexture, SRGBColorSpace, DoubleSide,
   Color, Object3D, ShapeUtils, Vector2, Vector3, MathUtils, Group, SphereGeometry, TorusGeometry, Quaternion
 } from "three/webgpu";
-import { attribute, uniform, vertexColor, vec2, vec3, vec4, float, floor, fract, step, sin, dot, mix, smoothstep, clamp, fwidth, max, select, positionView, length } from "three/tsl";
+import { attribute, uniform, vertexColor, vec2, vec3, vec4, float, floor, fract, step, sin, dot, mix, smoothstep, clamp, fwidth, max, select, positionView, length, normalize, normalViewGeometry, positionViewDirection, positionWorld, texture3D } from "three/tsl";
 import { mergeGeometries, mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 const GEO = "https://data.geopf.fr";
@@ -196,6 +196,27 @@ export function makeProche(E) {
         E.hiU.detTex.needsUpdate = true;
         E.hiU.uDetBox.value.set(E.toX(lo0), E.toZ(la1), E.toX(lo1), E.toZ(la0)); E.hiU.uDetK.value = 1; E.kick();
       }).catch(() => {}).finally(() => { detBusy = false; });
+  }
+
+  // --- survol d'ensemble : photo d'environ 8 km de côté (~4 m par pixel) autour et en avant du cycliste ---
+  const LLO = 0.11, LLA = 0.0725, LN = E.hiU.farCv.width;
+  let loinAt = null, loinBusy = false, loinOn = false;
+  function loin(p, dir) {
+    if (!p) { loinOn = false; loinAt = null; if (!on) E.hiU.uDetK.value = 0; return; }
+    if (!loinOn) { loinOn = true; loinAt = null; E.hiU.detNode.value = E.hiU.farTex; E.hiU.uDetK.value = 0; }
+    const i = Math.round(E.toLon(p.x + dir.x * 2.4) / (LLO / 4)), j = Math.round(E.toLat(p.z + dir.z * 2.4) / (LLA / 4));
+    if (loinBusy || (loinAt && loinAt.i === i && loinAt.j === j)) return;
+    const lo0 = i * LLO / 4 - LLO / 2, la0 = j * LLA / 4 - LLA / 2, lo1 = lo0 + LLO, la1 = la0 + LLA;
+    loinBusy = true;
+    fetch(`${GEO}/wms-r?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=ORTHOIMAGERY.ORTHOPHOTOS&STYLES=&CRS=EPSG:4326&BBOX=${la0},${lo0},${la1},${lo1}&WIDTH=${LN}&HEIGHT=${LN}&FORMAT=image/jpeg`)
+      .then(r => { if (!r.ok) throw r.status; return r.blob(); }).then(createImageBitmap).then(img => {
+        loinAt = { i, j };
+        if (loinOn && !on) {
+          E.hiU.farCv.getContext("2d").drawImage(img, 0, 0, LN, LN); E.hiU.farTex.needsUpdate = true;
+          E.hiU.uDetBox.value.set(E.toX(lo0), E.toZ(la1), E.toX(lo1), E.toZ(la0)); E.hiU.uDetK.value = 1; E.kick();
+        }
+        img.close && img.close();
+      }).catch(() => { loinAt = { i, j }; }).finally(() => { loinBusy = false; });
   }
 
   // --- chargement d'une case : photo, bâtiments, végétation ---
@@ -441,20 +462,30 @@ export function makeProche(E) {
   const pl1 = new PlaneGeometry(1, 1); pl1.translate(0, 0.5, 0);
   const pl2 = pl1.clone(); pl2.rotateY(Math.PI / 2);
   const bareGeo = mergeGeometries([pl1, pl2]);
+  // éclairage doux d'un houppier rond, au lieu d'un plan éclairé d'un côté et noir de l'autre
+  { const p = bareGeo.attributes.position, n = bareGeo.attributes.normal, q = new Vector3(); for (let i = 0; i < p.count; i++) { q.set(p.getX(i) * 0.8, 1, p.getZ(i) * 0.8).normalize(); n.setXYZ(i, q.x, q.y, q.z); } }
   const bTex = branchTexture();
   const mk = (geo, mat, n, shadow) => { const m = new InstancedMesh(geo, mat, n); m.count = 0; m.frustumCulled = false; m.visible = false; m.castShadow = shadow && CS; m.receiveShadow = CS; scene.add(m); return m; };
   // arbres : effacés tout près de la caméra (sinon une couronne traversée remplit l'écran)
-  const treeMat = o => { const m = new MeshStandardNodeMaterial({ alphaTest: 0.45, ...o }); m.opacityNode = smoothstep(0.018, 0.04, length(positionView)); return m; };
+  const treeMat = o => { const m = new MeshStandardNodeMaterial({ alphaTest: 0.45, ...o }); m.opacityNode = smoothstep(0.018, 0.04, length(positionView)); if (o.side) m.normalNode = normalize(normalViewGeometry); return m; };
   const trunks = mk(trunkGeo, treeMat({ color: 0x4d4136, roughness: 1 }), MAXT, true);
   leafGeo.scale(0.8, 0.8, 0.8);                          // cœur plein, un peu plus petit, sous les touffes
-  const leaves = mk(leafGeo, treeMat({ roughness: 0.95 }), MAXT, true);
-  const cards = mk(cardsGeometry(), treeMat({ map: leafTexture(), side: DoubleSide, roughness: 0.85 }), MAXT, true);
+  // feuillage : le bruit 3D des nuages, à l'échelle des branches, creuse la couronne (clair-obscur) et déchire son contour
+  const feuillu = (m, taille) => {
+    const n = texture3D(E.bruit, positionWorld.mul(1000 / taille), 0).r;
+    m.colorNode = vec4(vec3(1).mul(smoothstep(0.2, 0.85, n).mul(1.25).add(0.4)), 1);
+    const face = clamp(dot(normalize(normalViewGeometry), positionViewDirection), 0, 1);
+    m.opacityNode = (m.opacityNode || float(1)).mul(step(n.oneMinus().mul(0.75), face.add(0.12)));
+    m.alphaTest = 0.45; return m;
+  };
+  const leaves = mk(leafGeo, feuillu(treeMat({ roughness: 0.95 }), 13), MAXT, true);
+  const cards = mk(cardsGeometry(), treeMat({ map: leafTexture(), side: DoubleSide, alphaTest: 0.28, roughness: 0.85 }), MAXT, true);
   const cones = mk(coneGeo, treeMat({ roughness: 0.95, flatShading: true }), MAXT, true);
   const bareMat = treeMat({ map: bTex, alphaTest: 0.35, side: DoubleSide, roughness: 1 });
   const bare = mk(bareGeo, bareMat, MAXT, true);
   for (const m of [leaves, cards, cones, bare]) m.setColorAt(0, _c.set(0x557744));
   const all = [trunks, leaves, cards, cones, bare];
-  const _o = new Object3D(), tc = new Color(), green = new Color(0x4f6b35), dark = new Color(0x2c4430), barec = new Color(0x67625c);
+  const _o = new Object3D(), tc = new Color(), green = new Color(0x4f6b35), dark = new Color(0x2c4430), barec = new Color(0x6e6450);
 
   function sampleCell(lon, lat) {
     const c = cells.get(Math.floor(lon / CLO) + "," + Math.floor(lat / CLA));
@@ -601,7 +632,8 @@ export function makeProche(E) {
     detail(E.toLon(p.x + dir.x * 0.12), E.toLat(p.z + dir.z * 0.12));
   }
   function setOn(v) {
-    on = !!v;
+    on = !!v; loinOn = false; E.hiU.uDetK.value = 0;
+    if (on) E.hiU.detNode.value = E.hiU.detTex;
     E.hiU.uHiK.value = on ? 1 : 0;
     for (const m of all) m.visible = on;
     bike.visible = on; lastP = null;
@@ -610,5 +642,5 @@ export function makeProche(E) {
     E.kick();
   }
   function setNight(k) { night.value = k; }
-  return { setOn, update, setNight, isOn: () => on, routeChanged: () => { if (on) { drawPatch(); detAt = null; } } };
+  return { modeles: { feuillu, bareGeo, bareMat, leafGeo }, setOn, update, loin, setNight, isOn: () => on, routeChanged: () => { if (on) { drawPatch(); detAt = null; } } };
 }
