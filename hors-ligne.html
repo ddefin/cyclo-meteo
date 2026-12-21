@@ -14,8 +14,476 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Météo cyclo">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;800;900&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
-<script src="js/i18n.js?v=30d0547947"></script>
-<link rel="stylesheet" href="css/site.css?v=99d107da9c">
+<!-- <inclus js/i18n.js> --><script>
+/* La météo du cyclo · langues du site (français, anglais, espagnol).
+   Le site est écrit en français. Pour l'anglais et l'espagnol, ce script charge un dictionnaire
+   (js/i18n/en.js ou js/i18n/es.js) et traduit la page au fil de l'eau : textes, attributs
+   (placeholder, title, aria-label, alt), titre de la page, y compris tout ce que les scripts
+   ajoutent ensuite (MutationObserver). Les clés du dictionnaire sont les phrases françaises,
+   espaces réduites et nombres remplacés par « # » : « Pluie à 9 h » → « Pluie à # h ».
+   Si une phrase entière manque, les morceaux connus qu'elle contient sont traduits.
+   Les zones marquées translate="no" (noms de lieux, textes officiels, saisies) ne sont pas touchées.
+   À charger tôt dans <head>, avant les autres scripts. Choix mémorisé (localStorage « langue »),
+   ou ?lang=en|es|fr dans l'adresse, sinon la langue du navigateur.
+   I18N.t(texte) traduit une chaîne pour ce qui n'est pas dans la page (partage WhatsApp, 3D).
+   DICT_V est réécrit par « node tools/version.mjs » : ne pas le modifier à la main. */
+(function(){
+  "use strict";
+  // <dict-v>
+  const DICT_V = {"en":"45cf66ab9a","es":"0a24cb18da"};
+  // </dict-v>
+  const LANGS = ["fr","en","es"];
+  const NAMES = {fr:"Français",en:"English",es:"Español"};
+  const LOC = {fr:"fr-FR",en:"en-GB",es:"es-ES"};
+  const root = document.documentElement;
+
+  let lang = null;
+  try{
+    const q = new URLSearchParams(location.search).get("lang");
+    if(q && LANGS.includes(q)){ lang = q; localStorage.setItem("langue", q); }
+    else { const s = localStorage.getItem("langue"); if(LANGS.includes(s)) lang = s; }
+  }catch(e){}
+  if(!lang){
+    const nav = (navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || "fr"]).map(x=>String(x).slice(0,2).toLowerCase());
+    lang = nav.find(x=>LANGS.includes(x)) || (nav[0] === "fr" ? "fr" : "en");
+  }
+  root.lang = lang === "en" ? "en-GB" : lang;
+
+  const NUM = /\d+(?:[.,]\d+)?/g;
+  const dict = Object.create(null);
+  let rules = [], patterns = [], phraseRe = null, phraseMap = null;
+  const cache = new Map(), outs = new Set();
+  const collect = (()=>{ try{ return localStorage.getItem("i18n-collect") === "1"; }catch(e){ return false; } })();
+  const miss = new Map(), residue = new Map();
+  const FR = /(?<![\p{L}])(le|la|les|des|du|de|et|pour|avec|sur|dans|une?|à|au|aux|est|pas|vous|votre|vers|sous|ou)(?![\p{L}])|[éèêàçùûôœ]/iu;
+  const noteResidue = s => { if(collect && FR.test(s)) residue.set(norm(s), (residue.get(norm(s))||0) + 1); };
+
+  function norm(s){ return s.replace(/\s+/g," ").trim(); }
+  function fill(v, nums){
+    let k = 0;
+    return v.replace(/#(\d{1,2})?/g, (m, i) => { const n = i ? nums[+i-1] : nums[k++]; return n === undefined ? "" : n; });
+  }
+  function buildPhrases(){
+    const keys = Object.keys(dict).filter(k => k.length >= 3 && /\p{L}{2}/u.test(k)).sort((a,b)=>b.length-a.length);
+    phraseMap = new Map(keys.map(k=>[k.toLowerCase(), k]));
+    const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    // bornes de mot seulement du côté où la clé commence ou finit par une lettre, un chiffre ou « # »
+    const W = /[\p{L}\p{N}#]/u;
+    const alt = keys.map(k => (W.test(k[0]) ? "(?<![\\p{L}\\p{N}#'’-])" : "") + esc(k) + (W.test(k[k.length-1]) ? "(?![\\p{L}\\p{N}'’-]|\\.\\p{L})" : ""));
+    phraseRe = keys.length ? new RegExp("(?:" + alt.join("|") + ")", "giu") : null;
+  }
+  function applyRules(s){ for(const [re, r] of rules) s = s.replace(re, r); return s; }
+  function caseLike(src, out){
+    if(src && out && src[0] !== src[0].toLowerCase() && out[0] === out[0].toLowerCase()) return out[0].toUpperCase() + out.slice(1);
+    return out;
+  }
+  // Remplace les morceaux connus d'une phrase (clé avec « # ») ; les « # » deviennent des indices explicites
+  // pour que l'ordre des nombres reste juste même si une traduction les déplace.
+  function phrases(key){
+    let out = "", last = 0, g = 0, hit = false, m;
+    const plain = s => s.replace(/#/g, () => "#" + (++g));
+    phraseRe.lastIndex = 0;
+    while((m = phraseRe.exec(key))){
+      const k = dict[m[0]] !== undefined ? m[0] : phraseMap.get(m[0].toLowerCase());
+      if(k === undefined) continue;
+      out += plain(key.slice(last, m.index));
+      const base = g, cnt = (m[0].match(/#/g) || []).length;
+      let seq = 0;
+      let val = caseLike(m[0], dict[k]);
+      if(m[0][0] !== k[0] && m[0][0] === m[0][0].toLowerCase()) val = val.charAt(0).toLowerCase() + val.slice(1);
+      out += val.replace(/#(\d{1,2})?/g, (x, i) => "#" + (base + (i ? +i : ++seq)));
+      g = base + cnt; last = m.index + m[0].length; hit = true;
+    }
+    if(!hit) return null;
+    return out + plain(key.slice(last));
+  }
+  // Traduit une phrase (sans les espaces de bord). Renvoie null si rien n'est connu.
+  function tr(s){
+    if(cache.has(s)) return cache.get(s);
+    const n = norm(s), nums = [];
+    const key = n.replace(NUM, m => { nums.push(m); return "#"; });
+    let v = dict[key], out = null;
+    if(v === undefined){
+      const lc = key.charAt(0).toLowerCase() + key.slice(1), uc = key.charAt(0).toUpperCase() + key.slice(1);
+      if(dict[lc] !== undefined) v = caseLike(key, dict[lc]);
+      else if(dict[uc] !== undefined) v = dict[uc].charAt(0).toLowerCase() + dict[uc].slice(1);
+    }
+    if(v !== undefined) out = applyRules(fill(v, nums));
+    else {
+      if(collect && /\p{L}{2}/u.test(key)) miss.set(key, (miss.get(key)||0) + 1);
+      // motifs (phrases avec un nom propre ou une date au milieu), puis morceaux connus
+      const r = phraseRe ? phrases(key) : null;
+      let n2 = r !== null ? fill(r, nums) : n;
+      for(const [re, f] of patterns) n2 = n2.replace(re, (...a) => f(a, t));
+      if(n2 !== n) out = applyRules(n2);
+      else if(rules.length){ const r2 = applyRules(n); if(r2 !== n) out = r2; }
+    }
+    if(cache.size > 5000) cache.clear();
+    cache.set(s, out);
+    if(out !== null) outs.add(out);
+    return out;
+  }
+  function t(s){
+    if(lang === "fr" || s == null) return s;
+    s = String(s);
+    return s.split("\n").map(line => {
+      const m = line.match(/^(\s*)([\s\S]*?)(\s*)$/);
+      if(!m[2] || !/\p{L}/u.test(m[2])) return line;
+      const o = tr(m[2]); return o === null ? line : m[1] + o + m[3];
+    }).join("\n");
+  }
+
+  const SKIP = new Set(["SCRIPT","STYLE","NOSCRIPT","TEXTAREA","CODE","PRE"]);
+  const ATTRS = ["placeholder","title","aria-label","alt","label","data-tip"];
+  function blocked(el){ return !el || SKIP.has(el.nodeName) || (el.closest && el.closest('[translate="no"],.notranslate')); }
+  function doText(node){
+    const v = node.nodeValue;
+    if(!v || outs.has(v) || !/\p{L}/u.test(v)) return;
+    if(blocked(node.parentElement)) return;
+    const m = v.match(/^(\s*)([\s\S]*?)(\s*)$/);
+    if(outs.has(m[2])) return;
+    const o = tr(m[2]);
+    // pas d'espace avant « : » en anglais et en espagnol, même quand le « : » commence un morceau de texte
+    if(o !== null && o !== m[2]){ const nv = (/^[:;]/.test(o) ? "" : m[1]) + o + m[3]; outs.add(nv); node.nodeValue = nv; noteResidue(o); }
+    else noteResidue(m[2]);
+  }
+  function doAttr(el, a){
+    const v = el.getAttribute(a);
+    if(!v || outs.has(v) || !/\p{L}/u.test(v) || blocked(el)) return;
+    const o = tr(v);
+    if(o !== null && o !== v){ outs.add(o); el.setAttribute(a, o); noteResidue(o); }
+    else noteResidue(v);
+  }
+  function doEl(el){
+    if(el.nodeType === 3){ doText(el); return; }
+    if(el.nodeType !== 1 || blocked(el)) return;
+    for(const a of ATTRS) if(el.hasAttribute(a)) doAttr(el, a);
+    if(el.nodeName === "INPUT" && /^(button|submit|reset)$/i.test(el.type) && el.value) { const o = tr(el.value); if(o) el.value = o; }
+    const w = document.createTreeWalker(el, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {acceptNode: n => n.nodeType === 1 && blocked(n) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT});
+    let n = w.nextNode();
+    while(n){
+      if(n.nodeType === 3) doText(n);
+      else { for(const a of ATTRS) if(n.hasAttribute(a)) doAttr(n, a);
+        if(n.nodeName === "INPUT" && /^(button|submit|reset)$/i.test(n.type) && n.value){ const o = tr(n.value); if(o) n.value = o; } }
+      n = w.nextNode();
+    }
+  }
+  function doHead(){
+    if(document.title){ const o = tr(document.title); if(o) document.title = o; }
+    document.querySelectorAll('meta[name="description"],meta[property="og:title"],meta[property="og:description"],meta[name="apple-mobile-web-app-title"]').forEach(m => { const o = tr(m.content || ""); if(o) m.content = o; });
+    const og = document.querySelector('meta[property="og:locale"]'); if(og) og.content = LOC[lang].replace("-","_");
+  }
+
+  let observer = null;
+  function start(){
+    doHead();
+    if(document.body) doEl(document.body);
+    observer = new MutationObserver(list => {
+      for(const m of list){
+        if(m.type === "characterData") doText(m.target);
+        else if(m.type === "attributes") doAttr(m.target, m.attributeName);
+        else for(const n of m.addedNodes) doEl(n);
+      }
+    });
+    observer.observe(root, {subtree:true, childList:true, characterData:true, attributes:true, attributeFilter:ATTRS});
+    const tt = document.querySelector("title");
+    if(tt) new MutationObserver(()=>{ if(!outs.has(document.title)){ const o = tr(document.title); if(o) document.title = o; } }).observe(tt, {childList:true, characterData:true, subtree:true});
+  }
+
+  // Petits drapeaux (SVG, pour qu'ils s'affichent partout, Windows compris).
+  const FLAG = {
+    fr:'<svg viewBox="0 0 30 20" aria-hidden="true"><rect width="10" height="20" fill="#002654"/><rect x="10" width="10" height="20" fill="#fff"/><rect x="20" width="10" height="20" fill="#ce1126"/></svg>',
+    en:'<svg viewBox="0 0 60 40" aria-hidden="true"><clipPath id="i18nUk"><rect width="60" height="40"/></clipPath><g clip-path="url(#i18nUk)"><rect width="60" height="40" fill="#012169"/><path d="M0 0l60 40M60 0L0 40" stroke="#fff" stroke-width="8"/><path d="M0 0l60 40M60 0L0 40" stroke="#c8102e" stroke-width="3"/><path d="M30 0v40M0 20h60" stroke="#fff" stroke-width="12"/><path d="M30 0v40M0 20h60" stroke="#c8102e" stroke-width="7"/></g></svg>',
+    es:'<svg viewBox="0 0 30 20" aria-hidden="true"><rect width="30" height="20" fill="#aa151b"/><rect y="5" width="30" height="10" fill="#f1bf00"/></svg>'
+  };
+  const LABEL = {fr:"Langue", en:"Language", es:"Idioma"};
+
+  function setLang(l){
+    if(!LANGS.includes(l)) return;
+    try{ localStorage.setItem("langue", l); }catch(e){}
+    // Recharger la page : location.replace() vers la même adresse ne recharge pas quand elle a une ancre
+    // (#radar, #express…), d'où un rechargement explicite si l'adresse ne change pas.
+    const u = new URL(location.href);
+    if(u.searchParams.has("lang") && u.searchParams.get("lang") !== l){ u.searchParams.set("lang", l); location.replace(u.toString()); }
+    else location.reload();
+  }
+  function picker(){
+    if(document.querySelector(".lang-pick")) return;
+    const anchor = document.getElementById("themeBtn");
+    const wrap = document.createElement("div");
+    wrap.className = "lang-pick"; wrap.setAttribute("translate","no");
+    wrap.innerHTML = '<button class="icon-btn lang-btn" type="button" aria-haspopup="true" aria-expanded="false" aria-label="'+LABEL[lang]+' : '+NAMES[lang]+'" title="'+LABEL[lang]+'">'+FLAG[lang]+'</button>'+
+      '<ul class="lang-menu" role="menu" hidden>'+LANGS.map(l=>'<li role="none"><button type="button" role="menuitemradio" aria-checked="'+(l===lang)+'" lang="'+l+'" data-lang="'+l+'">'+FLAG[l]+'<span>'+NAMES[l]+'</span></button></li>').join("")+'</ul>';
+    if(anchor) anchor.parentNode.insertBefore(wrap, anchor);
+    else { wrap.classList.add("lang-float"); document.body.appendChild(wrap); }
+    const b = wrap.querySelector(".lang-btn"), menu = wrap.querySelector(".lang-menu");
+    const set = o => { menu.hidden = !o; b.setAttribute("aria-expanded", String(o)); };
+    b.addEventListener("click", e => { e.stopPropagation(); set(menu.hidden); if(!menu.hidden) menu.querySelector('[aria-checked="true"]').focus(); });
+    menu.addEventListener("click", e => { const x = e.target.closest("[data-lang]"); if(!x) return; set(false); if(x.dataset.lang !== lang) setLang(x.dataset.lang); });
+    document.addEventListener("click", e => { if(!wrap.contains(e.target)) set(false); });
+    document.addEventListener("keydown", e => { if(e.key === "Escape" && !menu.hidden){ set(false); b.focus(); } });
+  }
+
+  let readyOk; const ready = new Promise(r => readyOk = r);
+  window.I18N = {
+    lang, loc: LOC[lang], langs: LANGS, names: NAMES, ready, t, set: setLang,
+    add(d, r, p){ Object.assign(dict, d); if(r) rules = rules.concat(r); if(p) patterns = patterns.concat(p); cache.clear(); buildPhrases(); },
+    missing(){ return [...miss.entries()].sort((a,b)=>b[1]-a[1]).map(x=>x[0]); },
+    residue(){ return [...residue.keys()]; }
+  };
+
+  const onDom = f => document.readyState === "loading" ? document.addEventListener("DOMContentLoaded", f) : f();
+  onDom(picker);
+  if(lang === "fr"){ readyOk(); return; }
+
+  // Masque la page le temps de charger le dictionnaire (2,5 s au plus), pour éviter le mélange des langues.
+  const st = document.createElement("style");
+  st.textContent = "html.i18n-wait body{visibility:hidden}";
+  document.head.appendChild(st);
+  root.classList.add("i18n-wait");
+  const show = () => root.classList.remove("i18n-wait");
+  const guard = setTimeout(show, 2500);
+  const s = document.createElement("script");
+  const base = (document.currentScript && document.currentScript.src) ? new URL("i18n/", document.currentScript.src).href : "/js/i18n/";
+  s.src = base + lang + ".js?v=" + (DICT_V[lang] || "0");
+  s.onload = () => onDom(() => { start(); clearTimeout(guard); show(); readyOk(); });
+  s.onerror = () => { clearTimeout(guard); show(); readyOk(); };
+  document.head.appendChild(s);
+})();
+</script><!-- </inclus> -->
+<!-- <inclus css/site.css> --><style>
+/* La météo du cyclo · feuille commune (accueil + analyse)
+   Direction : « compteur de vélo la nuit sur le bitume ». Fond asphalte, jaune fluo de gilet,
+   chiffres condensés façon écran de compteur, bornes kilométriques pour numéroter les sections.
+   Les zones « scène » (.dark) restent sombres quel que soit le thème ; le reste suit le thème. */
+
+:root{
+  --f-display:"Big Shoulders Display","Barlow Condensed","Arial Narrow",system-ui,sans-serif;
+  --f-body:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --f-mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+  --fluo:#d7ff3d; --fluo-ink:#0b0d0c;
+  --r-s:8px; --r-m:14px; --r-l:22px;
+  --ease:cubic-bezier(.2,.7,.2,1);
+  --wrap:1180px;
+
+  /* thème clair (par défaut si le système est clair) */
+  --bg:#f3f2ec; --bg-2:#e9e8e0; --surface:#ffffff; --surface-2:#f8f7f2;
+  --fg:#121512; --muted:#596159; --line:#d9d8ce; --line-strong:#bcbbb0;
+  --accent:#4b6a00; --accent-soft:#eef7c9;
+  --head:#b52e10; --tail:#0e7140; --cross:#855f00; --rain:#1d6bd0; --night:#232a33;
+  --shadow:0 1px 0 rgba(0,0,0,.04),0 18px 40px -24px rgba(20,30,10,.35);
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0b0d0c; --bg-2:#101311; --surface:#151916; --surface-2:#1b201c;
+  --fg:#eef1ea; --muted:#99a299; --line:#262c27; --line-strong:#39413a;
+  --accent:#d7ff3d; --accent-soft:#232c10;
+  --head:#ff5d3a; --tail:#3bdb8b; --cross:#ffc531; --rain:#52b9ff; --night:#05070a;
+  --shadow:0 1px 0 rgba(255,255,255,.03),0 24px 50px -28px rgba(0,0,0,.8);
+  color-scheme:dark}}
+:root[data-theme="dark"],.dark{
+  --bg:#0b0d0c; --bg-2:#101311; --surface:#151916; --surface-2:#1b201c;
+  --fg:#eef1ea; --muted:#99a299; --line:#262c27; --line-strong:#39413a;
+  --accent:#d7ff3d; --accent-soft:#232c10;
+  --head:#ff5d3a; --tail:#3bdb8b; --cross:#ffc531; --rain:#52b9ff; --night:#05070a;
+  --shadow:0 1px 0 rgba(255,255,255,.03),0 24px 50px -28px rgba(0,0,0,.8);
+  color-scheme:dark}
+.dark{background:var(--bg);color:var(--fg)}
+
+*,*::before,*::after{box-sizing:border-box}
+[hidden]{display:none!important}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%;scroll-padding-top:76px}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important}}
+body{margin:0;background:var(--bg);color:var(--fg);font:400 16px/1.6 var(--f-body);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+img,svg,canvas{max-width:100%}
+p{margin:0}
+h1,h2,h3{font-family:var(--f-display);font-weight:800;margin:0;line-height:.95;letter-spacing:.005em;text-wrap:balance;text-transform:uppercase}
+a{color:var(--accent);text-underline-offset:3px}
+::selection{background:var(--fluo);color:var(--fluo-ink)}
+.wrap{max-width:var(--wrap);margin:0 auto;padding-left:max(20px,env(safe-area-inset-left,0px));padding-right:max(20px,env(safe-area-inset-right,0px))}
+.num,.mono{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+.sr{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.skip{position:absolute;left:12px;top:-60px;z-index:100;background:var(--fluo);color:var(--fluo-ink);padding:10px 14px;border-radius:var(--r-s);font-weight:700;text-decoration:none}
+.skip:focus{top:12px}
+:focus-visible{outline:3px solid var(--fluo);outline-offset:2px;border-radius:4px}
+
+/* --- étiquettes --- */
+.eyebrow{font:500 .72rem/1.3 var(--f-mono);text-transform:uppercase;letter-spacing:.14em;color:var(--muted)}
+.pill{display:inline-flex;align-items:center;gap:6px;font:600 .72rem/1 var(--f-mono);letter-spacing:.04em;padding:6px 10px;border-radius:99px;background:color-mix(in srgb,currentColor 14%,transparent);white-space:nowrap}
+.pill::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+.pill.ok{color:var(--tail)} .pill.warn{color:var(--cross)} .pill.bad{color:var(--head)}
+
+/* borne kilométrique : numéro de section */
+.borne{display:inline-grid;grid-template-rows:auto 1fr;width:46px;height:56px;border-radius:23px 23px 6px 6px;overflow:hidden;background:#f6f5ef;color:#111;box-shadow:inset 0 0 0 1px rgba(0,0,0,.12),0 6px 14px -6px rgba(0,0,0,.4);flex:none;text-align:center}
+.borne::before{content:"";height:20px;background:#e0301e}
+.borne b{font:800 1.25rem/1 var(--f-display);display:grid;place-items:center}
+.sh{display:flex;gap:18px;align-items:flex-start;margin-bottom:32px}
+.sh>div{display:grid;gap:10px;max-width:48rem}
+.sh h2{font-size:clamp(2.3rem,5.4vw,4rem)}
+.sh p{color:var(--muted);font-size:1.06rem;max-width:42rem}
+
+/* --- boutons --- */
+.btn{--b:var(--fg);display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:46px;padding:12px 20px;border-radius:99px;border:1.5px solid transparent;font:700 .95rem/1 var(--f-body);text-decoration:none;cursor:pointer;transition:transform .2s var(--ease),background .2s,border-color .2s,color .2s;white-space:nowrap}
+.btn:active{transform:translateY(1px) scale(.98)}
+.btn.primary{background:var(--fluo);color:var(--fluo-ink)}
+.btn.primary:hover{background:#e6ff7a}
+.btn.ghost{border-color:var(--line-strong);color:var(--fg);background:transparent}
+.btn.ghost:hover{border-color:var(--fg)}
+.btn:disabled{opacity:.45;cursor:not-allowed;transform:none}
+.btn svg{width:18px;height:18px;flex:none}
+.btn .arr{transition:transform .2s var(--ease)}
+.btn:hover .arr{transform:translateX(3px)}
+
+/* --- panneaux --- */
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-m);padding:20px;min-width:0;box-shadow:var(--shadow)}
+.legend{display:flex;gap:6px 16px;flex-wrap:wrap;font-size:.78rem;color:var(--muted)}
+.legend i{display:inline-block;width:18px;height:5px;border-radius:3px;vertical-align:middle;margin-right:6px}
+.note{font-size:.84rem;color:var(--muted)}
+
+/* --- en-tête du site --- */
+.site{position:sticky;top:0;z-index:50;background:color-mix(in srgb,var(--bg) 78%,transparent);backdrop-filter:saturate(1.4) blur(14px);-webkit-backdrop-filter:saturate(1.4) blur(14px);border-bottom:1px solid var(--line);color:var(--fg)}
+.site{padding-top:env(safe-area-inset-top,0px)}
+.site .wrap{display:flex;align-items:center;gap:20px;height:64px}
+.brand{display:flex;align-items:center;gap:10px;color:var(--fg);text-decoration:none;font:800 1.35rem/1 var(--f-display);text-transform:uppercase;letter-spacing:.02em;white-space:nowrap}
+.brand .logo{width:34px;height:34px;border-radius:10px;background:var(--fluo);color:var(--fluo-ink);display:grid;place-items:center;flex:none}
+.brand .logo svg{width:24px;height:24px}
+.site nav{margin-left:auto}
+.site nav ul{list-style:none;display:flex;gap:4px;margin:0;padding:0}
+.site nav a{display:block;padding:8px 12px;border-radius:99px;color:var(--muted);text-decoration:none;font-size:.9rem;font-weight:500;transition:color .2s,background .2s}
+.site nav a:hover,.site nav a[aria-current="page"]{color:var(--fg);background:var(--surface-2)}
+.site nav a.cta{background:var(--fluo);color:var(--fluo-ink);font-weight:700}
+.icon-btn{width:40px;height:40px;border-radius:50%;border:1px solid var(--line);background:transparent;color:var(--fg);display:grid;place-items:center;cursor:pointer;flex:none}
+.icon-btn:hover{border-color:var(--line-strong)}
+.icon-btn svg{width:18px;height:18px}
+.menu-btn{display:none}
+@media (max-width:900px){
+  .menu-btn{display:grid}
+  .site nav{position:fixed;inset:calc(64px + env(safe-area-inset-top,0px)) 0 auto 0;background:var(--bg);border-bottom:1px solid var(--line);padding:12px 20px 20px;transform:translateY(-8px);opacity:0;pointer-events:none;transition:opacity .2s,transform .2s var(--ease)}
+  .site nav.open{opacity:1;transform:none;pointer-events:auto}
+  .site nav ul{flex-direction:column;gap:2px}
+  .site nav a{padding:14px 12px;font-size:1.05rem}
+  .site .wrap{gap:10px}
+}
+
+/* --- choix de la langue (js/i18n.js) : petit drapeau dans l'en-tête --- */
+.lang-pick{position:relative;flex:none}
+.lang-btn{overflow:hidden;padding:0}
+.lang-btn svg,.lang-menu svg{display:block}
+.lang-btn svg{width:22px!important;height:22px!important;border-radius:50%;transform:scale(1.5)}
+.lang-menu{position:absolute;right:0;top:calc(100% + 8px);z-index:70;list-style:none;margin:0;padding:6px;min-width:168px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-m,14px);box-shadow:0 14px 40px rgba(0,0,0,.28)}
+.lang-menu button{display:flex;align-items:center;gap:12px;width:100%;padding:10px 12px;border:0;border-radius:10px;background:transparent;color:var(--fg);font:500 .95rem/1 var(--f-body);cursor:pointer;text-align:left}
+.lang-menu button:hover,.lang-menu button:focus-visible{background:var(--surface-2)}
+.lang-menu button[aria-checked="true"]{font-weight:700}
+.lang-menu button[aria-checked="true"]::after{content:"✓";margin-left:auto;color:var(--accent,var(--fluo))}
+.lang-menu svg{width:26px;height:17px;border-radius:3px;box-shadow:0 0 0 1px var(--line)}
+.lang-float{position:fixed;top:calc(12px + env(safe-area-inset-top,0px));right:12px;z-index:60}
+@media (max-width:900px){.lang-pick{margin-left:auto}}
+@media (max-width:480px){.site .wrap{gap:6px}.brand{font-size:1.08rem;gap:8px}.brand .logo{width:30px;height:30px}.brand .logo svg{width:21px;height:21px}.site .icon-btn{width:36px;height:36px}}
+.app .lang-pick{margin-left:auto}
+
+/* --- pied de page --- */
+.foot{border-top:1px solid var(--line);color:var(--muted);font-size:.86rem}
+.foot .wrap{display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:28px;padding-block:44px 36px}
+.foot h3{font:500 .72rem/1 var(--f-mono);letter-spacing:.14em;color:var(--fg);margin-bottom:12px}
+.foot ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.foot a{color:var(--muted);text-decoration:none}
+.foot a:hover{color:var(--fg)}
+.foot .big{font:800 clamp(2.4rem,6vw,4.2rem)/.9 var(--f-display);text-transform:uppercase;color:var(--fg);margin-bottom:14px}
+.foot .big span{color:var(--accent)}
+@media (max-width:760px){.foot .wrap{grid-template-columns:1fr 1fr}.foot .wrap>:first-child{grid-column:1/-1}}
+
+/* --- formulaires --- */
+.field{display:grid;gap:6px;min-width:0}
+.field label,.field .lab{font-size:.8rem;font-weight:600;color:var(--muted)}
+.input,.field input,.field select{font:500 1rem/1.2 var(--f-body);padding:12px 14px;border-radius:var(--r-s);border:1.5px solid var(--line);background:var(--surface-2);color:var(--fg);width:100%;min-height:46px;transition:border-color .2s}
+.field input:hover,.field select:hover{border-color:var(--line-strong)}
+.field input:focus,.field select:focus{border-color:var(--accent);outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 25%,transparent)}
+.hm{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.hm-u{position:relative;display:block}
+.hm-u input{padding:12px 34px 12px 12px;-moz-appearance:textfield;appearance:textfield}
+.hm-u input::-webkit-inner-spin-button,.hm-u input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.hm-u span{position:absolute;right:10px;top:50%;transform:translateY(-50%);font-size:.85rem;color:var(--muted);pointer-events:none}
+
+/* apparition au défilement (désactivée si mouvement réduit) */
+.reveal{opacity:0;transform:translateY(18px);transition:opacity .7s var(--ease),transform .7s var(--ease)}
+.reveal.in{opacity:1;transform:none}
+@media (prefers-reduced-motion:reduce){.reveal{opacity:1;transform:none}}
+.no-js .reveal{opacity:1;transform:none}
+
+/* --- vigilance Météo-France (couleurs officielles : jaune, orange, rouge) --- */
+.vg{display:inline-flex;align-items:center;gap:7px;font:700 .72rem/1.15 var(--f-mono);letter-spacing:.03em;padding:6px 10px 6px 8px;border-radius:99px;background:color-mix(in srgb,var(--fg) 8%,transparent);color:var(--fg);text-transform:none}
+.vg::before{content:"";flex:none;width:9px;height:9px;border-radius:50%;background:var(--vg,#2fb15b);box-shadow:0 0 0 2px color-mix(in srgb,var(--vg,#2fb15b) 30%,transparent)}
+.vg.l2{--vg:#ffd400}.vg.l3{--vg:#ff8a00}.vg.l4{--vg:#e3001b}
+.vg.l3,.vg.l4{background:var(--vg);color:#140c00}.vg.l4{color:#fff}
+.vg.l3::before,.vg.l4::before{background:currentColor;box-shadow:none}
+.vg-list{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}
+.vg-list li{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;align-items:baseline;padding-left:12px;border-left:4px solid var(--vg,#2fb15b);font-size:.9rem}
+.vg-list li.l2{--vg:#ffd400}.vg-list li.l3{--vg:#ff8a00}.vg-list li.l4{--vg:#e3001b}
+.vg-list li span{font:500 .76rem/1.3 var(--f-mono);color:var(--muted)}
+.vg-list li small{grid-column:1/-1;color:var(--muted);font-size:.8rem;line-height:1.4}
+.vg-day{display:grid;gap:4px;padding:10px 0;border-top:1px dashed var(--line-strong)}
+.vg-day:first-of-type{border-top:0;padding-top:2px}
+.vg-day>b{font:800 1.05rem/1 var(--f-display);text-transform:uppercase;letter-spacing:.02em}
+
+/* --- radar de pluie --- */
+.radar{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:16px;align-items:stretch}
+@media (max-width:860px){.radar{grid-template-columns:1fr}}
+.radar-map{position:relative;border-radius:var(--r-m);overflow:hidden;border:1px solid var(--line);min-height:420px;background:var(--surface-2)}
+@media (max-width:600px){.radar-map{min-height:340px}}
+.radar-map>.map{position:absolute;inset:0}
+.radar-map .msg{position:absolute;inset:0;display:grid;place-items:center;color:var(--muted);font:500 .85rem/1.4 var(--f-mono);text-align:center;padding:20px}
+.radar-bar{position:absolute;left:10px;right:10px;bottom:10px;z-index:500;display:flex;align-items:center;gap:10px;background:color-mix(in srgb,#0b0d0c 82%,transparent);color:#eef1ea;border-radius:12px;padding:8px 12px;backdrop-filter:blur(6px)}
+.radar-bar button{flex:none;width:36px;height:36px;border-radius:50%;border:0;background:var(--fluo);color:var(--fluo-ink);display:grid;place-items:center;cursor:pointer}
+.radar-bar button svg{width:16px;height:16px}
+.radar-bar input[type=range]{flex:1;min-width:0;accent-color:var(--fluo)}
+.radar-bar output{flex:none;font:700 .8rem/1 var(--f-mono);min-width:7.5em;text-align:right}
+.radar-scale{display:flex;align-items:center;gap:8px;font:500 .7rem/1 var(--f-mono);color:var(--muted);margin-top:10px}
+.radar-scale i{flex:1;max-width:220px;height:8px;border-radius:4px;background:linear-gradient(90deg,#88ddee,#0099cc,#0077aa,#ffee00,#ffaa00,#ff4400,#c10000,#ff99ff)}
+.nowcast{display:grid;grid-template-columns:repeat(8,1fr);gap:4px;align-items:end;height:110px;margin:12px 0 6px}
+.nowcast span{position:relative;display:block;height:100%;background:color-mix(in srgb,var(--fg) 6%,transparent);border-radius:6px 6px 3px 3px;overflow:hidden}
+.nowcast span i{position:absolute;left:0;right:0;bottom:0;background:var(--rain);border-radius:6px 6px 0 0}
+.nowcast-lab{display:grid;grid-template-columns:repeat(8,1fr);gap:4px;font:500 .66rem/1 var(--f-mono);color:var(--muted);text-align:center}
+.leaflet-pane.leaflet-radar-pane{pointer-events:none}
+.radar-toggle{background:var(--surface);color:var(--fg);border:2px solid rgba(0,0,0,.2);border-radius:8px;padding:6px 10px;font:700 .74rem/1 var(--f-mono);cursor:pointer}
+.radar-toggle[aria-pressed="true"]{background:var(--fluo);color:var(--fluo-ink)}
+
+/* --- application installée (PWA) : js/site.js ajoute .app sur <html> quand le site est ouvert depuis l'écran d'accueil --- */
+.app .site::before{content:"";position:absolute;left:0;right:0;top:0;height:env(safe-area-inset-top,0px);background:#0b0d0c}
+.tabbar{display:none}
+@media (max-width:900px){
+  .app .tabbar{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;left:0;right:0;bottom:0;z-index:60;padding:6px max(6px,env(safe-area-inset-right,0px)) calc(6px + env(safe-area-inset-bottom,0px)) max(6px,env(safe-area-inset-left,0px));background:color-mix(in srgb,var(--bg) 86%,transparent);backdrop-filter:saturate(1.4) blur(16px);-webkit-backdrop-filter:saturate(1.4) blur(16px);border-top:1px solid var(--line)}
+  .app .tabbar a{display:grid;justify-items:center;gap:3px;padding:6px 2px;border-radius:12px;color:var(--muted);text-decoration:none;font:600 .68rem/1 var(--f-body);-webkit-tap-highlight-color:transparent}
+  .app .tabbar svg{width:23px;height:23px}
+  .app .tabbar a[aria-current]{color:var(--fg)}
+  .app .tabbar a[aria-current] svg{color:var(--fluo-ink);background:var(--fluo);border-radius:99px;padding:3px 12px;width:47px;height:29px;margin:-3px 0}
+  .app body{padding-bottom:calc(70px + env(safe-area-inset-bottom,0px))}
+  .app .site .menu-btn{display:none}
+  .app .site nav{display:none}
+}
+.app body{overscroll-behavior-y:none}
+.app a,.app button{-webkit-touch-callout:none}
+
+.offline-strip{position:fixed;left:50%;top:calc(72px + env(safe-area-inset-top,0px));transform:translate(-50%,-12px);z-index:70;padding:8px 14px;border-radius:99px;background:var(--fg);color:var(--bg);font:500 .74rem/1 var(--f-mono);letter-spacing:.06em;opacity:0;pointer-events:none;transition:opacity .25s,transform .25s var(--ease);white-space:nowrap}
+.is-offline .offline-strip{opacity:1;transform:translate(-50%,0)}
+
+.install-sheet{position:fixed;inset:0;z-index:90;display:flex;align-items:flex-end;justify-content:center;background:rgba(5,7,6,.55);opacity:0;transition:opacity .25s}
+.install-sheet.on{opacity:1}
+.install-sheet[hidden]{display:none}
+.install-card{position:relative;width:min(560px,100%);margin:0 10px calc(10px + env(safe-area-inset-bottom,0px));padding:24px 22px 22px;border-radius:var(--r-l);background:var(--surface);color:var(--fg);border:1px solid var(--line);box-shadow:var(--shadow);transform:translateY(30px);transition:transform .3s var(--ease)}
+.install-sheet.on .install-card{transform:none}
+@media (min-width:901px){.install-sheet{align-items:center}}
+.install-x{position:absolute;top:14px;right:14px}
+.install-head{display:flex;align-items:center;gap:14px;margin:0 44px 14px 0}
+.install-head img{border-radius:14px;flex:none}
+.install-k{font:500 .7rem/1 var(--f-mono);letter-spacing:.16em;color:var(--accent);margin-bottom:6px}
+.install-head h2{font:800 1.3rem/1.02 var(--f-display);text-transform:uppercase;margin:0}
+.install-card>p,.install-alt{color:var(--muted);font-size:.92rem;line-height:1.5;margin:0 0 14px}
+.install-body ol{margin:0;padding:0;list-style:none;counter-reset:e;display:grid;gap:10px}
+.install-body li{counter-increment:e;display:block;padding:12px 14px 12px 50px;position:relative;border-radius:var(--r-m);background:var(--surface-2);font-size:.92rem;line-height:1.45}
+.install-body li::before{content:counter(e);position:absolute;left:14px;top:11px;width:24px;height:24px;border-radius:50%;background:var(--fluo);color:var(--fluo-ink);display:grid;place-items:center;font:700 .8rem/1 var(--f-mono)}
+.install-body li svg{width:18px;height:18px;vertical-align:-3px;color:var(--accent)}
+.install-go{width:100%}
+</style><!-- </inclus> -->
 <style>
   body{min-height:100vh;min-height:100dvh;display:grid;place-items:center;background:var(--bg);color:var(--fg)}
   .hl{max-width:520px;padding:calc(40px + env(safe-area-inset-top,0px)) 24px calc(40px + env(safe-area-inset-bottom,0px))}

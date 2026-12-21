@@ -15,7 +15,7 @@ Site statique : `index.html` et `analyse.html`, servis tels quels.
   3. la sortie du club en 3D (inchangée côté fonctionnement) ;
   4. l'exemple d'analyse GPX, l'espace Entre cyclos, PBP 2027 et la FAQ.
 - Analyse (`analyse.html`) : GPX déposé n'importe où dans la page, réglages mémorisés, verdict, frise, carte (fond assombri en thème sombre), tronçons, profil coloré selon le vent et lié à la carte au survol, tenue, partage WhatsApp. `analyse.html#demo` lance directement l'exemple.
-- `npm run build` (ou seulement `node tools/version.mjs`) met aussi à jour l'empreinte `?v=` de `js/i18n.js`, `css/site.css`, `js/site.js` et `js/vigilance.js` dans les pages : à relancer après chaque modification de ces fichiers.
+- `npm run build` (ou seulement `node tools/version.mjs`) recopie aussi `css/site.css`, `js/i18n.js`, `js/site.js`, `js/vigilance.js`… dans les pages, entre les marques `<inclus …>` : à relancer après chaque modification de ces fichiers, sans jamais modifier les copies. L'hébergement laisse parfois un fichier sans réponse : ainsi, la page s'affiche dès que son HTML est arrivé.
 
 ## Langues : français, anglais, espagnol
 
