@@ -188,14 +188,14 @@ export async function start(host, opts) {
     const [photo, normales, sursol, eau] = await Promise.all([image(lit(pre + "photo"), true, aniso), image(lit(pre + "normales"), false, 2), image(lit(pre + "sursol")), image(lit(pre + "eau"))]);
     return { photo, normales, sursol, eau };
   };
-  const world = new Group();
+  const world = new Group(), bruit = noise3D();
   const sols = [];                                 // une entrée par tuile : textures, matériau, ombres précalculées
   const sunU = { uSunH: uniform(new Vector2(0, 1)), uSunTan: uniform(0.3), uShare: uniform(0.5) };
   // radar : un canevas fixe, redessiné à chaque image de l'animation
   const radCv = document.createElement("canvas"); radCv.width = radCv.height = 512;
   const radTex = new CanvasTexture(radCv); radTex.colorSpace = SRGBColorSpace;
   const radarU = { uRadarK: uniform(0), uRadBox: uniform(new Vector4()) };
-  const roadU = { uWet: uniform(0), uFrost: uniform(0), uNuit: uniform(0), uSkyCol: uniform(new Color(0xcfe2f2)) };
+  const roadU = { uWet: uniform(0), uFrost: uniform(0), uNuit: uniform(0), uHiver: uniform(0), uSkyCol: uniform(new Color(0xcfe2f2)) };
   // photo HD et masque de l'eau de la vue rapprochée (remplis par proche.js)
   const HS = light ? 768 : 1024;
   const hiCv = document.createElement("canvas"); hiCv.width = hiCv.height = 3 * HS;
@@ -204,7 +204,7 @@ export async function start(host, opts) {
   const watTex = new CanvasTexture(watCv);
   // un canevas jamais dessiné ne peut pas être copié vers le GPU : on les initialise
   radCv.getContext("2d"); hiCv.getContext("2d"); { const g = watCv.getContext("2d"); g.fillStyle = "#000"; g.fillRect(0, 0, watCv.width, watCv.height); }
-  const detCv = document.createElement("canvas"); detCv.width = detCv.height = light ? 768 : 1024; detCv.getContext("2d");
+  const detCv = document.createElement("canvas"); detCv.width = detCv.height = light ? 1536 : 2048; detCv.getContext("2d");
   const detTex = new CanvasTexture(detCv); detTex.colorSpace = SRGBColorSpace; detTex.anisotropy = aniso;
   // photo du sol pendant le survol d'ensemble : ~8 km autour du cycliste (proche.js, function loin)
   const farCv = document.createElement("canvas"); farCv.width = farCv.height = light ? 1024 : 2048; farCv.getContext("2d");
@@ -248,7 +248,7 @@ export async function start(host, opts) {
     const m = new MeshStandardNodeMaterial({ roughness: 1, metalness: 0 });
     const vUv = uv(), wp = positionWorld;
     const nPhoto = texture(tex.photo, vUv), nNorm = texture(tex.normales, vUv), nSur = texture(tex.sursol, vUv), nEau = texture(tex.eau, vUv);
-    const { uShare } = sunU, { uWet, uFrost, uNuit, uSkyCol } = roadU, { uHiK, uHiBox, uTime } = hiU;
+    const { uShare } = sunU, { uWet, uFrost, uNuit, uHiver, uSkyCol } = roadU, { uHiK, uHiBox, uTime } = hiU;
     // photo HD et eau
     const huv = boxUv(uHiBox);
     const e = smoothstep(0, 0.05, min(min(huv.x, huv.x.oneMinus()), min(huv.y, huv.y.oneMinus()))).mul(uHiK);
@@ -260,6 +260,21 @@ export async function start(host, opts) {
     const de = smoothstep(0, 0.12, min(min(duv.x, duv.x.oneMinus()), min(duv.y, duv.y.oneMinus()))).mul(uDetK);
     const dc = detNode.sample(duv);
     col = photo(mix(col, dc.rgb, dc.a.mul(de)));
+    // l'hiver, les feuillus de la photo (prise en été) sont nus : les bois virent au gris-brun
+    const lc = luminance(col), bois = smoothstep(3, 8, nSur.r.mul(40)).mul(smoothstep(0, 0.012, col.g.sub(col.r.mul(0.95)))).mul(smoothstep(0.12, 0.25, lc).oneMinus());
+    col = mix(col, vec3(0.15, 0.125, 0.1).mul(lc.mul(8).add(0.6)), bois.mul(uHiver));
+    // grain du sol vu de près (herbe, labours) : la photo seule est floue à quelques dizaines de mètres
+    // deux trames tournées l'une par rapport à l'autre (aucun motif ne se répète à l'œil), lues seulement près de la caméra
+    col = Fn(([c]) => {
+      const dv = length(wp.sub(cameraPosition)), k = float(1).toVar();
+      If(uHiK.greaterThan(0.5).and(dv.lessThan(0.5)), () => {
+        const fin1 = smoothstep(0.03, 0.16, dv).oneMinus(), fin2 = smoothstep(0.12, 0.5, dv).oneMinus(), veg = smoothstep(0, 0.02, c.g.sub(c.b)).mul(0.7).add(0.3);
+        const g1 = texture3D(bruit, vec3(wp.x.mul(410).add(wp.z.mul(190)), 0.2, wp.z.mul(410).sub(wp.x.mul(190))), 0).r.sub(texture3D(bruit, vec3(wp.x.mul(170).sub(wp.z.mul(230)), 0.8, wp.z.mul(170).add(wp.x.mul(230))), 0).r);
+        const g2 = texture3D(bruit, vec3(wp.z.mul(43), 0.6, wp.x.mul(43)), 0).r.sub(0.45);
+        k.addAssign(g1.mul(fin1).mul(0.6).add(g2.mul(fin2).mul(0.6)).mul(veg));
+      });
+      return c.mul(k);
+    })(col);
     // eau : masque de la tuile (tout le secteur), plus fin près du cycliste
     const gWat = max(smoothstep(0.3, 0.7, texture(watTex, huv).r).mul(e), smoothstep(0.12, 0.5, nEau.r).mul(e.oneMinus()));
     col = mix(col, vec3(0.012, 0.035, 0.05), gWat.mul(0.88));
@@ -292,7 +307,7 @@ export async function start(host, opts) {
       .mul(point.mul(alea.mul(3)).add(0.12)).mul(uNuit));
     // reflet du ciel : sol mouillé en lumière rasante, eau ; radar un peu lumineux pour rester lisible
     const fres = pow(clamp(dot(normalView, positionViewDirection), 0, 1).oneMinus(), 4);
-    m.emissiveNode = uSkyCol.mul(uWet.mul(fres).mul(0.45).add(gWat.mul(fres.mul(0.7).add(0.18)).mul(0.8)))
+    m.emissiveNode = uSkyCol.mul(uWet.mul(fres).mul(open.mul(0.85).add(0.15)).mul(0.4).add(gWat.mul(fres.mul(0.7).add(0.18)).mul(0.8)))
       .add(rc.rgb.mul(rk).mul(0.5)).add(lampes);
     // ombre des arbres et des toits : on remonte vers le soleil dans la hauteur du sursol, une fois pour toute la
     // tuile (et de nouveau quand le soleil a bougé), au lieu de le refaire pour chaque pixel de chaque image
@@ -380,7 +395,6 @@ export async function start(host, opts) {
   // le relief se fond ainsi dans le lointain, et les bords des tuiles disparaissent dans la brume
   const skyU = { top: uniform(new Color()), horizon: uniform(new Color()), glow: uniform(new Color()), disc: uniform(new Color()),
     sunDir: uniform(new Vector3(0, 0.2, 1).normalize()), voile: uniform(0), nuit: uniform(0), derive: uniform(new Vector2()) };
-  const bruit = noise3D();
   const brume = Fn(([d0]) => {
     const d = normalize(d0), h = normalize(vec3(d.x, 0.0001, d.z)), s = normalize(vec3(skyU.sunDir.x, 0.0001, skyU.sunDir.z));
     const k = dot(h, s).mul(0.5).add(0.5);
@@ -512,7 +526,8 @@ export async function start(host, opts) {
       _v.copy(L.sp.position).project(camera);
       const x = (_v.x + 1) / 2 * Wp, y = (1 - _v.y) / 2 * Hp, w = L.sp.scale.x * k, h = L.sp.scale.y * k;
       const r = [x - w / 2 - 4, y - h / 2 - 3, x + w / 2 + 4, y + h / 2 + 3];
-      const ok = _v.z < 1 && !placed.some(q => r[0] < q[2] && r[2] > q[0] && r[1] < q[3] && r[3] > q[1]);
+      const pres = fly && L.sp.position.distanceTo(camera.position) < (near ? 0.35 : 4.2);   // la caméra le traverserait
+      const ok = _v.z < 1 && !pres && !placed.some(q => r[0] < q[2] && r[2] > q[0] && r[1] < q[3] && r[3] > q[1]);
       L.sp.visible = L.pin.visible = ok;
       if (ok) placed.push(r);
     });
@@ -783,6 +798,7 @@ export async function start(host, opts) {
       mat.color.setScalar(night ? 0.35 : 1 - grey * 0.15);
     });
     // état du sol : mouillé (reflets, plus sombre, moins rugueux) ; givre, verglas ou neige (blanchi)
+    { const m = new Date(wx.time || Date.now()).getMonth(); roadU.uHiver.value = m >= 10 || m <= 2 ? 0.75 : 0; }
     roadU.uWet.value = MathUtils.clamp(wx.wet || 0, 0, 1); roadU.uFrost.value = MathUtils.clamp(wx.frost || 0, 0, 1);
     roadU.uSkyCol.value.copy(hor).multiplyScalar(night ? 0.5 : 1.05);
     const brumeC = hor.clone();
@@ -900,26 +916,30 @@ export async function start(host, opts) {
     let u, p;
     if (fly) {
       // survol : la caméra suit le cycliste, un peu en arrière et au-dessus, et regarde la route devant lui
-      // vue rapprochée : on avance à ~300 m/s (soit ~1 000 km/h) pour laisser charger photo, bâtiments et arbres
-      if (!fly.paused) fly.u = Math.min(0.9999, fly.u + (near ? dt * (light ? 0.24 : 0.3) * speedK / routeLen : dt / fly.seconds));
+      // vue rapprochée : on avance à ~190 m/s (soit ~680 km/h) pour laisser charger photo, bâtiments et arbres
+      if (!fly.paused) fly.u = Math.min(0.9999, fly.u + (near ? dt * (light ? 0.16 : 0.19) * speedK / routeLen : dt / fly.seconds));
       // en vue rapprochée, le cycliste suit le tracé calé sur les routes, posé au sol (le tracé du survol passe 70 m au-dessus)
       const cv = near && roadCurve ? roadCurve : curve;
       u = fly.u; p = cv.getPointAt(u);
       if (near) p.y = hy(elevMesh(p.x, p.z));
       const ahead = cv.getPointAt(Math.min(0.9999, u + (near ? 0.25 / routeLen : 0.012))), tg = ahead.clone().sub(p); tg.y = 0; tg.normalize();
       fly.dir.lerp(tg, 1 - Math.exp(-dt * 1.5)).normalize();
-      const back = near ? 0.21 : 3.2, up = near ? 0.062 : 1.5, look = near ? 0.28 : 2.2;
-      const want = p.clone().addScaledVector(fly.dir, -back);
+      // vue rapprochée : la caméra tourne lentement autour du peloton, comme un drone
+      const back = near ? 0.05 : 3.2, up = near ? 0.021 + 0.006 * Math.sin(t * 0.13) : 1.5, look = near ? 0.02 : 2.2;
+      const an = near ? 0.55 * Math.sin(t * 0.11) : 0, ca = Math.cos(an), sa = Math.sin(an);
+      const want = p.clone(); want.x -= (fly.dir.x * ca - fly.dir.z * sa) * back; want.z -= (fly.dir.z * ca + fly.dir.x * sa) * back;
       // la caméra reste au-dessus du relief sur toute la ligne de visée vers le cycliste (un talus ne la masque pas)
       let gy = p.y;
       for (let q = 0; q <= 4; q++) { const f = q / 4; gy = Math.max(gy, hy(elevXZ(want.x + (p.x - want.x) * f, want.z + (p.z - want.z) * f)) + (near ? 0.01 * (1 - f) : 0)); }
       want.y = gy + up;
-      const k = fly.first ? 1 : 1 - Math.exp(-dt * 2.5); fly.first = false;
+      const k = fly.first ? 1 : 1 - Math.exp(-dt * (near ? 7 : 2.5)); fly.first = false;
       fly.cam.lerp(want, k); fly.look.lerp(p.clone().addScaledVector(fly.dir, look), k);
       camera.position.copy(fly.cam); camera.lookAt(fly.look);
-      if (near) { proche.update(p, fly.dir); fitShadow(p); }
+      if (near) { proche.update(p, fly.dir, d => {
+        const v = MathUtils.clamp(u + d / routeLen, 0, 0.9999), q = cv.getPointAt(v), e = cv.getTangentAt(v); q.y = hy(elevMesh(q.x, q.z)); e.y = 0; return { p: q, dir: e.normalize() };
+      }); fitShadow(p); }
       else if (!vegC || Math.hypot(p.x - vegC.x, p.z - vegC.z) > (light ? 0.5 : 0.8)) populate(p.x + fly.dir.x * 0.8, p.z + fly.dir.z * 0.8);
-      if (!near) proche.loin(p, fly.dir);
+      if (!near) { proche.loin(p, fly.dir); foret.c.value.set(p.x + fly.dir.x * 0.8, p.z + fly.dir.z * 0.8); foret.r.value = light ? 1.1 : 1.75; }
       fly.tick -= dt;
       if (fly.tick <= 0) { fly.tick = 0.35; const w = fly.wxAt(u); if (w) setWeather(w); fly.onStep && fly.onStep(u); }
       if (fly && fly.u >= 0.9999) stopFly(true);
@@ -1010,6 +1030,7 @@ export async function start(host, opts) {
 
   function destroy() {
     dead = true; if (raf) cancelAnimationFrame(raf);
+    proche.destroy();
     io.disconnect(); ro.disconnect(); document.removeEventListener("visibilitychange", kick);
     scene.traverse(o => { if (o.geometry) o.geometry.dispose(); const m = o.material; if (m) [].concat(m).forEach(x => { if (x.map) x.map.dispose(); x.dispose(); }); });
     for (const x of sols) { x.visRT.dispose(); x.cuit.dispose(); for (const i of Object.values(x.tex)) i.dispose(); }
@@ -1052,31 +1073,44 @@ export async function start(host, opts) {
     return 0;
   };
   // tracé calé sur les routes IGN (tools/vcve/caler.py), sinon le GPX
-  const road = opts.trace && opts.trace.length > 10 ? opts.trace : route;
+  // sans les petits allers-retours (moins de 80 m) du calage : le peloton ferait demi-tour dans une impasse
+  const net = tr => {
+    const o = [], m = (a, b) => Math.hypot((a[1] - b[1]) * kx, (a[0] - b[0]) * KM_LAT);
+    for (const q of tr) { while (o.length > 1 && m(o[o.length - 2], q) < 0.012 && m(o[o.length - 1], q) < 0.08) o.pop(); if (!o.length || m(o[o.length - 1], q) > 0.001) o.push(q); }
+    return o;
+  };
+  const road = opts.trace && opts.trace.length > 10 ? net(opts.trace) : route;
   let roadCurve = null;
   if (opts.trace && opts.trace.length > 10) {
     const rp = [];
-    for (const q of opts.trace) { const v = new Vector3(toX(q[1]), 0, toZ(q[0])); if (!rp.length || v.distanceTo(rp[rp.length - 1]) > 0.004) rp.push(v); }
-    roadCurve = new CatmullRomCurve3(rp, mainR.loop && rp[0].distanceTo(rp[rp.length - 1]) < 0.4, "centripetal");
+    for (const q of road) { const v = new Vector3(toX(q[1]), 0, toZ(q[0])); if (!rp.length || v.distanceTo(rp[rp.length - 1]) > 0.004) rp.push(v); }
+    // ligne brisée parcourue à la distance : une courbe lissée s'écarterait de la route dans les longues lignes droites,
+    // où le tracé n'a qu'un point à chaque bout
+    const cum = [0]; for (let i = 1; i < rp.length; i++) cum.push(cum[i - 1] + rp[i].distanceTo(rp[i - 1]));
+    const L = cum[cum.length - 1];
+    const at = d => { let a = 0, b = cum.length - 1; d = MathUtils.clamp(d, 0, L); while (b - a > 1) { const m = (a + b) >> 1; if (cum[m] <= d) a = m; else b = m; } return rp[a].clone().lerp(rp[b], (d - cum[a]) / (cum[b] - cum[a] || 1)); };
+    // virages arrondis sur une dizaine de mètres
+    const doux = d => at(d - 0.006).add(at(d + 0.006)).multiplyScalar(0.5);
+    roadCurve = { getPointAt: u => doux(u * L), getTangentAt: u => at(u * L + 0.008).sub(at(u * L - 0.008)).normalize() };
   }
-  proche = makeProche({ bruit, scene, light, gpu, shadows, hiU, kx, toX, toZ, hy, elevXZ: elevMesh, surAt, kick: () => kick(), route: road, colors: C, windFrom: () => wx.from,
+  proche = makeProche({ bruit, msaa: fsr, ciel: roadU.uSkyCol, scene, light, gpu, shadows, hiU, kx, toX, toZ, hy, elevXZ: elevMesh, surAt, kick: () => kick(), route: road, colors: C, windFrom: () => wx.from,
     toLon: x => (x + cx) / kx + M.lonc, toLat: z => M.latc - (z + cz) / KM_LAT, time: () => wx.time || Date.now() });
   const MAXV = light ? 5000 : 18000;
-  const treeMat = new MeshStandardNodeMaterial({ roughness: 1, metalness: 0 }), houseMat = new MeshStandardMaterial({ roughness: 0.9, metalness: 0 });
+  const treeMat = new MeshStandardNodeMaterial({ roughness: 1, metalness: 0 }), houseMat = new MeshStandardNodeMaterial({ roughness: 0.9, metalness: 0, alphaTest: 0.5 });
   const treeGeo = new IcosahedronGeometry(0.5, 0); treeGeo.translate(0, 0.5, 0);
   const houseGeo = new BoxGeometry(1, 1, 1); houseGeo.translate(0, 0.5, 0);
   const trees = new InstancedMesh(treeGeo, treeMat, MAXV), houses = new InstancedMesh(houseGeo, houseMat, MAXV / 2);
   // arbres nus de l'hiver : branches dessinées sur deux plans croisés (les mêmes qu'en vue rapprochée)
-  const { feuillu, bareGeo, bareMat, leafGeo } = proche.modeles;
-  const bareTrees = new InstancedMesh(bareGeo, bareMat, MAXV);
+  const { feuillu, bareGeo, bareMat, leafGeo, avecEspece, lisiere, foret, ESP, pousser } = proche.modeles;
+  const bareTrees = new InstancedMesh(avecEspece(bareGeo, MAXV), bareMat, MAXV);
   if (!light) { trees.geometry = leafGeo.clone().scale(0.62, 0.5, 0.62).translate(0, 0.5, 0); }
-  feuillu(treeMat, 160);
+  treeMat.opacityNode = houseMat.opacityNode = lisiere; feuillu(treeMat, 160); treeMat.alphaToCoverage = fsr;
   const volumes = [trees, houses, bareTrees];
   for (const m of volumes) { m.count = 0; m.visible = false; m.frustumCulled = false; scene.add(m); }
   for (let i = 0; i < MAXV; i++) { trees.setColorAt(i, aCol.set(0x335533)); bareTrees.setColorAt(i, aCol); }
   for (let i = 0; i < MAXV / 2; i++) houses.setColorAt(i, aCol.set(0x999999));
   let vegC = null;
-  const _d = new Object3D(), _c = new Color(), bare = new Color(0x877a5c);
+  const _d = new Object3D(), _c = new Color(), bare = new Color(0x968876);
   // même traitement de couleur que la photo du sol (voir photo())
   const teinte = (c, k = 1) => {
     const l = c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722, f = v => Math.pow(Math.max(0, l + (v - l) * 1.55), 1.24);
@@ -1084,7 +1118,7 @@ export async function start(host, opts) {
   };
   function populate(cx0, cz0) {
     if (!sampler) buildSampler();
-    vegC = { x: cx0, z: cz0 };
+    vegC = { x: cx0, z: cz0 }; pousser();
     const R = light ? 1.5 : 2.4, month = new Date(wx.time || Date.now()).getMonth(), winter = month >= 10 || month <= 2;
     const can = (M.canopee || 3) / 1000;
     let nt = 0, nh = 0, nb = 0;
@@ -1118,11 +1152,12 @@ export async function start(host, opts) {
           const wd = cell * (1.1 + ((i * 31 + j * 17) % 10) / 20), nu = winter && !conifer;
           _d.scale.set(nu ? wd * 1.5 : wd, hm * can * (conifer ? 1.3 : 1), nu ? wd * 1.5 : wd); _d.updateMatrix();
           teinte(_c.setRGB(r, g, b, SRGBColorSpace), 1.15);
-          if (nu) { _c.lerp(bare, 0.75); bareTrees.setMatrixAt(nb, _d.matrix); bareTrees.setColorAt(nb++, _c); }
+          if (nu) { _c.lerp(bare, 0.75); bareTrees.setMatrixAt(nb, _d.matrix); bareTrees.geometry.attributes.espece.array[nb] = (i * 5 + j * 3) % ESP; bareTrees.setColorAt(nb++, _c); }
           else { trees.setMatrixAt(nt, _d.matrix); trees.setColorAt(nt++, _c); }
         }
       }
     }
+    bareTrees.geometry.attributes.espece.needsUpdate = true;
     trees.count = nt; houses.count = nh; bareTrees.count = nb;
     for (const m of volumes) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
   }
@@ -1130,8 +1165,8 @@ export async function start(host, opts) {
   function fitShadow(p) {
     if (!sunL.castShadow) return;
     sunL.position.copy(p).addScaledVector(sunDir, 20); sunL.target.position.copy(p);
-    const sc = sunL.shadow.camera, half = 1.3;
-    sc.left = -half; sc.right = half; sc.top = half; sc.bottom = -half; sc.near = 1; sc.far = 40; sc.updateProjectionMatrix();
+    const sc = sunL.shadow.camera, half = 0.75;
+    sc.left = -half; sc.right = half; sc.top = half; sc.bottom = -half; sc.near = 10; sc.far = 30; sc.updateProjectionMatrix();
     sunL.shadow.needsUpdate = true;
   }
   function setNear(v) {
