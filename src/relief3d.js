@@ -60,19 +60,6 @@ function sunPos(date, lat, lon) {
 }
 
 // voile de brume : taches douces répétables, dessinées une fois
-function mistTexture() {
-  const s = 256, cv = document.createElement("canvas"); cv.width = cv.height = s;
-  const g = cv.getContext("2d");
-  for (let k = 0; k < 60; k++) {
-    const x = Math.random() * s, y = Math.random() * s, r = s * (0.08 + Math.random() * 0.18);
-    for (const dx of [-s, 0, s]) for (const dy of [-s, 0, s]) {
-      const gr = g.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, r);
-      gr.addColorStop(0, "rgba(255,255,255,.32)"); gr.addColorStop(1, "rgba(255,255,255,0)");
-      g.fillStyle = gr; g.beginPath(); g.arc(x + dx, y + dy, r, 0, 7); g.fill();
-    }
-  }
-  const t = new CanvasTexture(cv); t.colorSpace = SRGBColorSpace; t.wrapS = t.wrapT = RepeatWrapping; return t;
-}
 
 // texture douce d'un flocon de nuage, dessinée une fois
 function puffTexture() {
@@ -477,7 +464,7 @@ export async function start(host, opts) {
     sunL.shadow.bias = -0.0004; sunL.shadow.normalBias = 0.04; sunL.shadow.camera.layers.mask = 3;
   }
   // brume : perspective aérienne, plus dense par temps couvert et au ras du sol ; opaque aux bords du relief
-  const uBrume = uniform(0.012);
+  const uBrume = uniform(0.012), uNap = uniform(new Vector4(0, 0, 1, 1)), uNapD = uniform(new Vector2()), uNapC = uniform(new Color());   // brouillard : densité, altitude, épaisseur, oblique au plus
   {
     const v = positionWorld.sub(cameraPosition), dist = length(v);
     // l'air efface d'abord le bleu : les lointains bleuissent dans l'ombre et pâlissent au soleil
@@ -487,10 +474,25 @@ export async function start(host, opts) {
     // le paysage lointain s'efface avant sa limite, à 200 km
     const lim = smoothstep(105, 185, length(positionWorld.xz));
     const k = max(max(f, vec3(lim)), vec3(smoothstep(0.3, 6, b.add(n.mul(4)).sub(2)).oneMinus().mul(uBord)));
-    scene.fogNode = Fn(() => vec4(mix(output.rgb, brume(v), k), output.a))();
+    // brouillard : une nappe plus dense au fond des vallées (Marne, Grand Morin), d'où sortent les coteaux et les bois.
+    // Épaisseur optique d'une couche dont la densité diminue avec l'altitude, le long du regard (calcul exact)
+    const nappe = Fn(() => {
+      const c = output.rgb.toVar();
+      If(uNap.x.greaterThan(0), () => {
+        const q = positionWorld.xz.sub(uNapD), n2 = texture3D(bruit, vec3(q.x.mul(0.21), 0.3, q.y.mul(0.21)), 0).r, n3 = texture3D(bruit, vec3(q.y.mul(0.9), 0.6, q.x.mul(0.9)), 0).r;
+        const h = uNap.z, haut = uNap.y.add(n.sub(0.46).mul(0.09)).add(n2.sub(0.46).mul(0.07)).add(n3.sub(0.46).mul(0.02));
+        const e = y => exp(clamp(haut.sub(y).div(h), -30, 5)), dy = max(abs(v.y), 1e-4);
+        const od = uNap.x.mul(h).mul(min(dist.div(dy), uNap.w)).mul(abs(e(positionWorld.y).sub(e(cameraPosition.y))).max(dy.div(h).mul(min(e(positionWorld.y), e(cameraPosition.y)))));
+        c.assign(mix(c, uNapC.mul(n2.mul(0.35).add(n3.mul(0.25)).add(0.72)), exp(od.negate()).oneMinus()));
+      });
+      return c;
+    });
+    scene.fogNode = Fn(() => vec4(mix(nappe(), brume(v), k), output.a))();
   }
   let fogK = 1, fogBase = 30, snow = false;
-  const applyFog = () => { uBrume.value = (near ? 0.85 : fly ? 0.55 : 1) / (fogBase * 3.4 * fogK) + fogAmt * (fly ? 0.09 : 0.012); };
+  const applyFog = () => { uBrume.value = (near ? 0.85 : fly ? 0.55 : 1) / (fogBase * 3.4 * fogK) + (near ? fogAmt * 0.25 : 0);
+    if (near) uNap.value.set(fogAmt * 4.5, 0.05, 0.25, 1e4); else uNap.value.set(fogAmt * 85, hy(M.min + 8 + 56 * fogAmt), 0.03, fly ? 5 : 3);
+  };
   let fly = null, near = false, proche = null, speedK = 1;
   const sunDir = new Vector3(0, 1, 0);
 
@@ -808,15 +810,6 @@ export async function start(host, opts) {
   snowPts.visible = false; scene.add(snowPts);
   const drops = []; for (let i = 0; i < nDrops; i++) drops.push([(Math.random() - 0.5) * W, Math.random() * 5, (Math.random() - 0.5) * D]);
 
-  // --- brouillard : nappes posées au fond des vallées (Marne, Grand Morin), les plateaux en émergent ---
-  const mistTex = mistTexture();
-  const mists = [30, 55, 85, 130].map((m, k) => {
-    const tex = mistTex.clone(); tex.needsUpdate = true; tex.repeat.set(W / 9, D / 9);
-    const mat = new MeshBasicMaterial({ map: tex, color: 0xffffff, transparent: true, opacity: 0, depthWrite: false });
-    const pl = new Mesh(new PlaneGeometry(W, D), mat); pl.rotation.x = -Math.PI / 2;
-    pl.position.y = hy(M.min + m); pl.renderOrder = 4; pl.visible = false; scene.add(pl);
-    return { pl, mat, tex, k };
-  });
   let fogAmt = 0, ombreLoin = false; const ombreDir = new Vector3(0, -1, 0);
   sunL.shadow.autoUpdate = false;
 
@@ -886,16 +879,12 @@ export async function start(host, opts) {
     if (night) cloudU.uLit.value.setRGB(0.05, 0.065, 0.095);
     cloudU.uShade.value.copy(hemi.color).lerp(new Color(1, 1, 1).multiplyScalar(lum(hemi.color)), 0.55).multiplyScalar(night ? 0.06 : 0.36);
     cloudU.uDens.value = wx.rain > 0 ? 11 : 6 + grey * 4;
+    { const l = cloudU.uLit.value; l.lerp(new Color(1, 1, 1.02).multiplyScalar(lum(l)), Math.min(1, grey * 1.1)); }
     skyU.lit.value.copy(cloudU.uLit.value).multiplyScalar(0.8); skyU.ombre.value.copy(cloudU.uShade.value).multiplyScalar(1.15);
     // brouillard : code météo 45/48, ou visibilité réduite
     const vis = wx.vis ?? 30;
     fogAmt = wx.code === 45 || wx.code === 48 ? Math.max(0.8, MathUtils.clamp((3 - vis) / 2.5, 0, 1)) : MathUtils.clamp((6 - vis) / 5, 0, 1) * 0.8;
     skyU.cum.value = MathUtils.clamp(wx.cloud / 55, 0, 1) * (1 - fogAmt);
-    mists.forEach(({ pl, mat, k }) => {
-      const need = k < 2 ? fogAmt : k === 2 ? fogAmt - 0.3 : fogAmt - 0.6;      // nappes hautes seulement par brouillard épais
-      mat.opacity = MathUtils.clamp(need, 0, 1) * (k < 2 ? 0.9 : 0.7); pl.visible = mat.opacity > 0.01;
-      mat.color.setScalar(night ? 0.35 : 1 - grey * 0.15);
-    });
     // état du sol : mouillé (reflets, plus sombre, moins rugueux) ; givre, verglas ou neige (blanchi)
     if (saison.setDate(wx.time || Date.now()) && !premiere) reteindre();
     roadU.uHiver.value = saison.uHiver.value * 0.75;
@@ -903,6 +892,7 @@ export async function start(host, opts) {
     roadU.uSkyCol.value.copy(night ? hor : air.horizon).multiplyScalar(night ? 0.5 : E0).lerp(hor, night ? 0 : grey);
     const brumeC = hor.clone();
     if (fogAmt > 0) { if (!night) brumeC.multiplyScalar(1 + fogAmt * 0.25); skyU.gris.value = MathUtils.lerp(skyU.gris.value, 1, fogAmt * 0.95); }
+    uNapC.value.copy(uSoleil.value).multiplyScalar(haut * 0.8).add(hemi.color).multiplyScalar(0.85 / Math.PI); if (night) uNapC.value.multiplyScalar(0.12);
     skyU.top.value.copy(top).lerp(brumeC, fogAmt * 0.8); skyU.horizon.value.copy(brumeC);
     const clair = night || sun.el < rad(-1) ? 0 : (1 - veil) * (1 - fogAmt * 0.7) * MathUtils.clamp(sun.el / rad(3) + 0.35, 0, 1);
     skyU.disc.value.copy(sunCol).multiplyScalar(clair * 4);
@@ -1087,12 +1077,12 @@ export async function start(host, opts) {
     // filets de vent : sur tout le relief, ou resserrés autour du cycliste pendant le survol
     const av = (0.5 + (wx.speed + wx.gust) / 16) * anim * (fly ? 0.3 : 0.8);
     filU.adv.value.x += wind.x * av; filU.adv.value.y += wind.z * av;
+    uNapD.value.x += wind.x * anim * 0.02; uNapD.value.y += wind.z * anim * 0.02;
     tacheU.glisse.value.x += wind.x * (0.12 + wx.speed / 60) * anim; tacheU.glisse.value.y += wind.z * (0.12 + wx.speed / 60) * anim;
     skyU.derive.value.x -= wind.x * anim * 0.0012; skyU.derive.value.y -= wind.z * anim * 0.0012;
     if (fly) { filU.k.value = 0.22; filU.o.value = 0.26; uFleche.value = 0.6; filU.R.value.set(13, 13); filU.ctr.value.set(p.x + fly.dir.x * 3, p.z + fly.dir.z * 3); }
     else { filU.k.value = 0.6; filU.o.value = 0.6; uFleche.value = 0.95; filU.R.value.set(Math.min(W, AW + 14), Math.min(D, AD + 14)); filU.ctr.value.set(AX, AZ); }
     rider.position.copy(p); rider.position.y += near ? 0.004 : 0.1;
-    mists.forEach(({ tex, k }) => { if (tex.offset) { tex.offset.x += wind.x * anim * 0.004 * (k + 1); tex.offset.y -= wind.z * anim * 0.004 * (k + 1); } });
     halo.scale.setScalar(1 + 0.25 * Math.sin(t * 4));
 
     const gx2 = -wind.z, gz2 = wind.x;
