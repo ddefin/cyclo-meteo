@@ -25,7 +25,7 @@ export function makeSurface(E) {
   const tVide = new Texture(vide); tVide.needsUpdate = true;
   const rt = (format, type) => new RenderTarget(RES, RES, { depthBuffer: false, generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, ...(format ? { format } : {}), ...(type ? { type } : {}) });
 
-  const { uCult, couleurBois, bruit2 } = E.saison;
+  const { uCult, uHiver, couleurBois, bruit2 } = E.saison;
 
   // --- texture des houppiers : un pavé de 256 m de côté qui se répète, dômes serrés de 6 à 11 m ---
   const cimes = new RenderTarget(512, 512, { depthBuffer: false, generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter });
