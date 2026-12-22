@@ -344,7 +344,7 @@ export function makeDecor(E, VS) {
     const lisse = [];
     for (let i = 0; i < pts.length; i++) {
       const p = pts[Math.max(0, i - 3)], q = pts[Math.min(pts.length - 1, i + 3)], h = Math.cos(wf - Math.atan2(q.x - p.x, -(q.z - p.z)));
-      lisse.push(h > 0.4 ? E.colors.head : h < -0.4 ? E.colors.tail : E.colors.cross);
+      lisse.push(E.teinte ? E.teinte(i / (pts.length - 1)) : h > 0.4 ? E.colors.head : h < -0.4 ? E.colors.tail : E.colors.cross);
     }
     lisse.forEach((k, i) => { k.toArray(c); a.array.set(c, i * 6); a.array.set(c, i * 6 + 3); });
     a.needsUpdate = true;

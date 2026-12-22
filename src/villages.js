@@ -44,8 +44,8 @@ export function makeVillages(E) {
     if (tuiles.has(t.nom)) return;
     const T = { t, cases: null }; tuiles.set(t.nom, T);
     try {
-      const flux = (await E.lire(E.base + t.fichiers.bati)).stream().pipeThrough(new DecompressionStream("gzip"));
-      const buf = await new Response(flux).arrayBuffer(), dv = new DataView(buf), n = dv.getUint32(0, true), pal = new Uint8Array(buf, 4, 768);
+      const lu = await E.lire(E.base + t.fichiers.bati), NC = t.nc || 16;
+      const buf = E.direct ? await lu.arrayBuffer() : await new Response(lu.stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer(), dv = new DataView(buf), n = dv.getUint32(0, true), pal = new Uint8Array(buf, 4, 768);
       let o = 4 + 768 + NC * NC * 4;
       const c16 = () => { const r = o; o += n * 2; return r; }, c8 = () => { const r = new Uint8Array(buf, o, n); o += n; return r; };
       T.n = n; T.dv = dv; T.pal = pal; T.x = c16(); T.z = c16(); T.w = c8(); T.l = c8(); T.an = c8(); T.h = c8(); T.c = c8(); T.cases = [];
@@ -53,6 +53,15 @@ export function makeVillages(E) {
       for (let k = 0, d = 0; k < NC * NC; k++) { const nb = dv.getUint32(4 + 768 + k * 4, true); T.cases.push({ d, nb, x: ox + sx * (k % NC + 0.5), z: oz + sz * ((k / NC | 0) + 0.5), mesh: null }); d += nb; }
       T.boite = [ox, oz, sx * NC, sz * NC]; kick();
     } catch (e) { console.warn("Bâtiments absents", t.nom, e); }
+  }
+  // parcours chargé : blocs de ~4 km fabriqués à la demande, les plus proches de la caméra d'abord
+  let attente = [], enCours = 0;
+  const file = l => { if (!attente.length) attente = l.filter(t => !tuiles.has(t.nom)); };
+  function suivants(x, z) {
+    while (attente.length && enCours < 3) {
+      let b = 0, m = 1e9; attente.forEach((t, k) => { const d = Math.hypot(E.toX((t.lo0 + t.lo1) / 2) - x, E.toZ((t.la0 + t.la1) / 2) - z); if (d < m) { m = d; b = k; } });
+      enCours++; charger(attente.splice(b, 1)[0]).finally(() => { enCours--; });
+    }
   }
   const cote = v => (v / 255) ** 2 * 0.22;                               // km
   function creer(T, q) {
@@ -73,7 +82,7 @@ export function makeVillages(E) {
   let actif = false, nb = 0;
   function maj(camera) {
     uCam.value.copy(camera.position); uCam.value.y = Math.max(0, camera.position.y - E.hy(E.elevXZ(camera.position.x, camera.position.z)));
-    const R = uR.value, { x, y, z } = uCam.value; let neuf = 0; nb = 0;
+    const R = uR.value, { x, y, z } = uCam.value; if (actif) suivants(x, z); let neuf = 0; nb = 0;
     for (const T of tuiles.values()) if (T.cases) for (const q of T.cases) {
       if (!q.nb) continue;
       const d = Math.hypot(Math.max(0, Math.abs(q.x - x) - 0.8), Math.max(0, Math.abs(q.z - z) - 0.8), y);
@@ -82,5 +91,5 @@ export function makeVillages(E) {
       if (q.mesh) { q.mesh.visible = v; if (v) nb += q.nb; else if (d > R * 1.6 || !actif && d > R) { scene.remove(q.mesh); q.mesh.geometry.dispose(); q.mesh = null; } }
     }
   }
-  return { charger, maj, montrer: v => { actif = v; }, uR, nombre: () => nb };
+  return { file, charger, maj, montrer: v => { actif = v; }, uR, nombre: () => nb };
 }

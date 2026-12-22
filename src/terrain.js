@@ -5,8 +5,9 @@
 // Le maillage est découpé en morceaux, de plus en plus simples avec la distance.
 import { BufferGeometry, BufferAttribute, Mesh, Sphere, Vector3, DataTexture, RedFormat, NearestFilter } from "three/webgpu";
 import { texture, vec2, positionWorld } from "three/tsl";
+import { altitudes } from "./mnt.js";
 
-const GEO = "https://data.geopf.fr", CLO = 0.02, CLA = 0.0135;          // mêmes cases que proche.js
+const CLO = 0.02, CLA = 0.0135;          // mêmes cases que proche.js
 const PENTE = 0.06;                                // près d'un pont, la route ne s'écarte pas de son tablier plus vite que ça
 const lisse = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
 const cle = p => p[0].toFixed(6) + "," + p[1].toFixed(6);
@@ -28,6 +29,7 @@ export function makeTerrain(E) {
   const DX = toX(CLO) - toX(0), DZ = toZ(0) - toZ(CLA);                       // une case, en unités de la scène
   const PM = DX * 1000 / N;                                                  // pas de la grille (m)
   const cases = new Map();
+  const relief = altitudes(async u => { const r = await fetch(u, { signal: AbortSignal.timeout(12000) }); if (!r.ok) throw r.status; return r.arrayBuffer(); }, light ? 12 : 24);
   const no = (ci, cj) => ci * 1e5 + cj;
   let on = false, der = null;
 
@@ -130,9 +132,17 @@ export function makeTerrain(E) {
         const P = r.pts, n = P.length - 1, A = P[0], B = P[n], ea = N0.get(A.k)[0] - A.h, eb = N0.get(B.k)[0] - B.h; for (const q of P) q.h += ea + (eb - ea) * q.s / (B.s || 1);
         for (let it = 0; it < 12; it++) { const H = P.map(q => q.h); for (let i = 1; i < n; i++) P[i].h = (H[i - 1] + 2 * H[i] + H[i + 1]) / 4; }       // sans à-coup aux deux bouts
       }
-      // la contrainte se propage le long des routes qui partent du pont
+      // distance au pont le plus proche, en suivant les routes
+      const Dp = new Map(); for (const k of N0.keys()) Dp.set(k, 0);
       for (let n = 0; n < 6; n++) for (const r of L) if (!r.pont) {
-        const P = r.pts, tirer = (q, p) => { const d = Math.abs(q.s - p.s) * PENTE; q.lo = Math.max(q.lo, p.lo - d); q.hi = Math.min(q.hi, p.hi + d); };
+        const P = r.pts, B = P[P.length - 1], a = Dp.get(P[0].k) ?? 1e9, b = Dp.get(B.k) ?? 1e9;
+        for (const q of P) q.d = Math.min(q.d ?? 1e9, a + q.s, b + B.s - q.s);
+        for (const q of [P[0], B]) if (q.d < (Dp.get(q.k) ?? 1e9)) Dp.set(q.k, q.d);
+      }
+      // la contrainte se propage le long des routes qui partent du pont, et se relâche passé une cinquantaine de mètres :
+      // une route de montagne, plus raide que PENTE, doit retrouver son relief
+      for (let n = 0; n < 6; n++) for (const r of L) if (!r.pont) {
+        const P = r.pts, tirer = (q, p) => { const d = Math.abs(q.s - p.s) * (PENTE + lisse(50, 120, Math.max(q.d, p.d))); q.lo = Math.max(q.lo, p.lo - d); q.hi = Math.min(q.hi, p.hi + d); };
         for (const q of [P[0], P[P.length - 1]]) { const v = N0.get(q.k); if (v) { q.lo = Math.max(q.lo, v[0]); q.hi = Math.min(q.hi, v[1]); } }
         for (let i = 1; i < P.length; i++) tirer(P[i], P[i - 1]);
         for (let i = P.length - 2; i >= 0; i--) tirer(P[i], P[i + 1]);
@@ -235,12 +245,9 @@ export function makeTerrain(E) {
   async function charger(c, rues) {
     const e = c.sol = { ci: c.ci, cj: c.cj, x0: toX(c.lo0), z0: toZ(c.la1), z: null, ponts: [] }; cases.set(no(c.ci, c.cj), e);
     const mx = (MG + 0.5) * CLO / N, my = (MG + 0.5) * CLA / N;
-    const u = `${GEO}/wms-r?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=ELEVATION.ELEVATIONGRIDCOVERAGE.HIGHRES&STYLES=&CRS=EPSG:4326&BBOX=${c.la0 - my},${c.lo0 - mx},${c.la1 + my},${c.lo1 + mx}&WIDTH=${NX}&HEIGHT=${NX}&FORMAT=image/x-bil;bits=32`;
     const releve = async (essai = 0) => {
-      try {
-        const r = await fetch(u, { signal: AbortSignal.timeout(9000) }); if (!r.ok) throw r.status;
-        const b = await r.arrayBuffer(); if (b.byteLength !== NX * NX * 4) throw "taille"; return new Float32Array(b);
-      } catch (x) { if (essai || c.dead) throw x; await new Promise(ok => setTimeout(ok, 900)); return releve(1); }
+      try { return await relief({ la0: c.la0 - my, la1: c.la1 + my, lo0: c.lo0 - mx, lo1: c.lo1 + mx }, NX, NX, 14); }
+      catch (x) { if (essai || c.dead) throw x; await new Promise(ok => setTimeout(ok, 900)); return releve(1); }
     };
     try {
       const [Z, feats] = await Promise.all([releve(), rues.catch(() => [])]); if (c.dead) return;

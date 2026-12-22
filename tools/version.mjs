@@ -23,7 +23,7 @@ html = html.replace(bm, () => `/*<tuiles>*/${JSON.stringify(man)}/*</tuiles>*/`)
 writeFileSync("index.html", html);
 // vue 3D de l'analyse GPX : empreintes de ses deux scripts, que la page charge à la demande
 let ana = readFileSync("analyse.html", "utf8");
-for (const f of ["carte3d", "carte3d-calcul"]) {
+for (const f of ["carte3d", "carte3d-calcul", "parcours3d", "parcours3d-calcul", "relief3d"]) {
   const x = new RegExp(`js/${f}\\.js\\?v=[0-9a-f]+`, "g");
   if (!ana.match(x)) throw new Error(f + ".js?v=… absent de analyse.html");
   ana = ana.replace(x, `js/${f}.js?v=${h("js/" + f + ".js")}`);
