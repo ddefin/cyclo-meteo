@@ -959,6 +959,7 @@ export async function start(host, opts) {
   let plongee = 0;
   const jalons = Array.from({ length: 80 }, (_, i) => allPts[Math.floor(i / 80 * allPts.length)]).map(p => new Vector3(toX(p[1]), hy(elevAt(p[1], p[0])), toZ(p[0])));
   const _f = new Vector3(), _r = new Vector3(), _u = new Vector3(), _m4 = new Matrix4();
+  let leve = 0;                                    // de combien le relief oblige la caméra à monter (le cadrage en souffre)
   function cadrer(a, inclin, recul, out) {
     const port = camera.aspect < 1, tv = Math.tan(rad(camera.fov / 2)), th = tv * camera.aspect;
     const p = MathUtils.clamp(cadre.creux + Math.atan((port ? cadre.hzP : cadre.hz) * tv) + inclin, rad(10), rad(84));
@@ -975,7 +976,9 @@ export async function start(host, opts) {
     let ym = 0; for (const q of jalons) ym += q.dot(_u) / jalons.length;
     const y = ym + (y0 - ym) * (bm - b) / (bm - b0);         // en s'éloignant, le parcours garde sa place dans l'image
     out.position.set(0, 0, 0).addScaledVector(_r, x).addScaledVector(_f, b).addScaledVector(_u, y);
+    leve = -out.position.y;
     out.position.y = Math.max(out.position.y, 2.5, hy(elevXZ(out.position.x, out.position.z)) + 1.2);
+    leve += out.position.y;
     out.up.set(0, 1, 0); out.lookAt(_f.add(out.position));
     return bm - b0;
   }
@@ -1013,7 +1016,9 @@ export async function start(host, opts) {
   let loinTout = 0;
   function azTout() {
     const faux = { position: new Vector3(), up: new Vector3(), lookAt() { } }; let best = rad(-18), bd = 1e9;
-    for (let d = -180; d < 180; d += 12) { const a = rad(d - 18), l = cadrer(a, 0, 1, faux), n = l * (1 + 0.16 * (1 - Math.cos(rad(d)))); if (n < bd) { bd = n; best = a; loinTout = l; } }
+    // points du tracé masqués par une montagne, vus de la caméra
+    const caches = () => { let n = 0; const c = faux.position; for (let i = 0; i < jalons.length; i += 4) { const q = jalons[i]; for (let k = 1; k < 24; k++) { const f = k / 24, x = c.x + (q.x - c.x) * f, z = c.z + (q.z - c.z) * f; if (hy(elevXZ(x, z)) > c.y + (q.y - c.y) * f + 0.04) { n++; break; } } } return n / (jalons.length / 4); };
+    for (let d = -180; d < 180; d += 12) { const a = rad(d - 18), l = cadrer(a, 0, 1, faux), n = l * (1 + 0.16 * (1 - Math.cos(rad(d)))) * (1 + 2.5 * caches() + 4 * leve / l); if (n < bd) { bd = n; best = a; loinTout = l; } }
     return best;
   }
   const ro = new ResizeObserver(resize); ro.observe(host); resize();
