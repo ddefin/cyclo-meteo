@@ -1,0 +1,58 @@
+// Paysage lointain : 400 × 400 km autour des tuiles, jusqu'à l'horizon (tools/relief/lointain.py).
+// Une seule image et une seule grille, resserrées au centre : le pixel u (-1…1) montre le point situé à T·tan(K·u) km.
+import { BufferAttribute, BufferGeometry, Mesh, MeshStandardNodeMaterial, SRGBColorSpace, Texture } from "three/webgpu";
+import { positionWorld, vec2, vec3, vec4, float, atan, texture, luminance, smoothstep, mix, max, fract, sin, dot, floor, length } from "three/tsl";
+
+const R = 200, T = 45, K = Math.atan(R / T);
+
+export function makeLointain({ light, W, D, cx, cz, hy, photo, hiver, couvert, uCouvert, uShare, uWet, uFrost, uNuit }) {
+  // une image d'un pixel en attendant la vraie : le matériau du sol est déjà prêt à s'y fondre
+  const vide = document.createElement("canvas"); vide.width = vide.height = 1; { const g = vide.getContext("2d"); g.fillStyle = "#5a5f45"; g.fillRect(0, 0, 1, 1); }
+  const t0 = new Texture(vide); t0.colorSpace = SRGBColorSpace; t0.needsUpdate = true;
+  const nPhoto = texture(t0);
+  const uvDe = xz => vec2(atan(xz.x.add(cx).div(T)).div(2 * K).add(0.5), float(0.5).sub(atan(xz.y.add(cz).div(T)).div(2 * K)));
+  // couleur du paysage lointain au point xz (km, repère de la scène), sans la lumière
+  const couleur = xz => {
+    const c = photo(nPhoto.sample(uvDe(xz)).rgb), l = luminance(c);
+    // forêts : vert sombre sur la photo ; l'hiver, elles virent au gris-brun comme celles des tuiles
+    const bois = smoothstep(0, 0.012, c.g.sub(c.r.mul(0.95))).mul(smoothstep(0.02, 0.07, l).oneMinus()).mul(smoothstep(0, 0.004, c.g.sub(c.b)));
+    return mix(hiver(c, l, bois, xz), vec3(0.88, 0.91, 0.95), uFrost.mul(0.7).mul(smoothstep(0.01, 0.03, c.r))).mul(uWet.mul(0.28).oneMinus());
+  };
+
+  let mesh = null, tex = t0;
+  async function poser(lit) {
+    const im = async (n, opt) => createImageBitmap(new Blob([lit(n)], { type: "image/webp" }), { premultiplyAlpha: "none", colorSpaceConversion: "none", ...opt });
+    const [ph, al] = await Promise.all([im("photo", { imageOrientation: "flipY" }), im("alti")]);
+    const n = al.width, cv = document.createElement("canvas"); cv.width = cv.height = n;
+    const g2 = cv.getContext("2d", { willReadFrequently: true }); g2.drawImage(al, 0, 0); const A = g2.getImageData(0, 0, n, n).data; al.close();
+    // altitude (m) au point (u, v) de l'image, lissée entre les pixels
+    const alt = (u, v) => {
+      const x = Math.max(0, Math.min(n - 1.001, (u + 1) / 2 * n - 0.5)), y = Math.max(0, Math.min(n - 1.001, (v + 1) / 2 * n - 0.5)), i = x | 0, j = y | 0, a = x - i, b = y - j;
+      const p = (j, i) => A[(j * n + i) * 4] * 2;
+      return (p(j, i) * (1 - a) + p(j, i + 1) * a) * (1 - b) + (p(j + 1, i) * (1 - a) + p(j + 1, i + 1) * a) * b;
+    };
+    const N = light ? 110 : 210, pos = new Float32Array((N + 1) * (N + 1) * 3), idx = [], dedans = new Uint8Array((N + 1) * (N + 1));
+    for (let j = 0, k = 0; j <= N; j++) for (let i = 0; i <= N; i++, k++) {
+      const u = i / N * 2 - 1, v = j / N * 2 - 1, x = T * Math.tan(K * u) - cx, z = T * Math.tan(K * v) - cz;
+      // sous les tuiles : juste en dessous, pour ne jamais les percer
+      const b = Math.min(W / 2 - Math.abs(x), D / 2 - Math.abs(z)); dedans[k] = b > 0.4 ? 1 : 0;
+      pos.set([x, hy(alt(u, v)) - (b > 0 ? 0.3 : 0.03), z], k * 3);
+      if (i && j) { const a = k - N - 2, c = k - N - 1, d = k - 1; idx.push(a, d, c, c, d, k); }
+    }
+    const garde = []; for (let q = 0; q < idx.length; q += 3) if (!(dedans[idx[q]] && dedans[idx[q + 1]] && dedans[idx[q + 2]])) garde.push(idx[q], idx[q + 1], idx[q + 2]);
+    const geo = new BufferGeometry(); geo.setAttribute("position", new BufferAttribute(pos, 3)); geo.setIndex(garde); geo.computeVertexNormals();
+    const t = new Texture(ph); t.colorSpace = SRGBColorSpace; t.flipY = false; t.anisotropy = light ? 4 : 8; t.needsUpdate = true;
+    tex.dispose(); tex = t; nPhoto.value = t;
+    const m = new MeshStandardNodeMaterial({ roughness: 1, metalness: 0 });
+    const w = positionWorld;
+    m.colorNode = vec4(couleur(w.xz).mul(mix(1, uCouvert.mul(couvert(w.xz)).oneMinus(), uShare)), 1);
+    // la nuit, Paris, Meaux et les autres villes (gris de la photo) s'allument à l'horizon
+    const p = nPhoto.sample(uvDe(w.xz)).rgb, l = luminance(p), bv = p.b.div(max(p.g, 1e-3)), br = p.b.div(max(p.r, 1e-3));
+    const ville = smoothstep(0.86, 1, bv).mul(smoothstep(0.72, 0.9, br)).mul(smoothstep(1.3, 1.6, br).oneMinus()).mul(smoothstep(0.045, 0.09, l)).mul(smoothstep(0.35, 0.5, l).oneMinus());
+    const q = w.xz.mul(7), alea = fract(sin(dot(floor(q), vec2(12.99, 78.23))).mul(43758.55)), point = smoothstep(0.45, 0.05, length(fract(q).sub(0.5)));
+    m.emissiveNode = vec3(1, 0.6, 0.27).mul(ville).mul(point.mul(alea.mul(alea).mul(alea)).mul(2.6).add(0.05)).mul(uNuit);
+    mesh = new Mesh(geo, m); mesh.frustumCulled = false; mesh.layers.set(1);          // hors de l'occlusion ambiante
+    return mesh;
+  }
+  return { couleur, poser, mesh: () => mesh, dispose: () => tex.dispose() };
+}

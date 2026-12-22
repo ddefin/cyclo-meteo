@@ -103,5 +103,12 @@
  "fichiers": {
   "bureau": "apercu-bureau.bin?v=ccc11a14da",
   "mobile": "apercu-mobile.bin?v=0fdcef93e3"
+ },
+ "lointain": {
+  "paquet": "lointain-%s.bin",
+  "fichiers": {
+   "bureau": "lointain-bureau.bin?v=5c3d5c93ea",
+   "mobile": "lointain-mobile.bin?v=3181044c0f"
+  }
  }
 }
