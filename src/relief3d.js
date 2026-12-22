@@ -137,6 +137,9 @@ export async function start(host, opts) {
   const M = opts.manifest, base = opts.base;       // manifeste des tuiles (js/relief/tuiles.json, recopié dans la page)
   const A = M.alti[V], EXAG = M.exag;
   const kx = Math.cos(rad(M.latc)) * KM_LAT;
+  // le moteur s'initialise pendant que le premier fichier arrive
+  const renderer = new WebGPURenderer({ antialias: false, powerPreference: light ? "low-power" : "high-performance" });
+  const moteurPret = renderer.init(); moteurPret.catch(() => {});
   // premier fichier : altitudes et toutes les tuiles en basse définition ; il suffit pour afficher le relief
   const apercu = await ouvrir(await (opts.apercu || lire(base + M.fichiers[V])));
   const z16 = altitudes(apercu("alti"), A.nx, A.ny);
@@ -334,8 +337,7 @@ export async function start(host, opts) {
   }
 
   // --- moteur ---
-  const renderer = new WebGPURenderer({ antialias: false, powerPreference: light ? "low-power" : "high-performance" });
-  await renderer.init();
+  await moteurPret;
   if (opts.moteur) opts.moteur(renderer);                    // pour les tests
   const gpu = !!renderer.backend.isWebGPUBackend;           // sinon : repli WebGL 2
   // la scène est calculée à une fraction (ech) de la définition de l'écran, puis agrandie avec FSR 1 ; cette fraction
