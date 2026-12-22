@@ -250,7 +250,7 @@ export function makeTerrain(E) {
   function maj(p) {
     const rx = NQ * DX / N / 2, rz = NQ * DZ / N / 2, k = light ? 0.75 : 1;
     for (const c of cases.values()) for (const q of c.mor || []) {
-      const d = Math.hypot(Math.max(0, Math.abs(p.x - q.cx) - rx), Math.max(0, Math.abs(p.z - q.cz) - rz)), n = d < 0.32 * k ? 0 : d < 0.85 * k ? 1 : d < 1.7 * k ? 2 : 3;
+      const d = Math.hypot(Math.max(0, Math.abs(p.x - q.cx) - rx), Math.max(0, Math.abs(p.z - q.cz) - rz)), n = d < 0.22 * k ? 0 : d < 0.6 * k ? 1 : d < 1.3 * k ? 2 : 3;
       if (q.n !== n) { q.n = n; q.g.setDrawRange(...niveaux[n]); }
     }
   }

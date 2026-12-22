@@ -354,13 +354,10 @@ export function makeDecor(E, VS) {
     if (n) a.needsUpdate = true;
   }
   function tracer() {
-    if (ruban || !E.route) return;
-    const pts = []; let S = 0;
-    for (const p of E.route) {
-      const x = E.toX(p[1]), z = E.toZ(p[0]), a = pts[pts.length - 1];
-      if (a) { const d = Math.hypot(x - a.x, z - a.z) * 1000, n = Math.ceil(d / 6); if (d < 0.5) continue; for (let k = 1; k < n; k++) pts.push({ x: a.x + (x - a.x) * k / n, z: a.z + (z - a.z) * k / n, s: S + d * k / n }); S += d; }
-      pts.push({ x, z, s: S });
-    }
+    if (ruban || !E.courbe) return;
+    // la même courbe que celle du cycliste, un point tous les 6 m
+    const C = E.courbe, pts = [], nb = Math.ceil(C.L * 1000 / 6);
+    for (let k = 0; k <= nb; k++) { const p = C.getPointAt(k / nb); pts.push({ x: p.x, z: p.z, s: C.L * 1000 * k / nb }); }
     const n = pts.length, pos = new Float32Array(n * 6), cote = new Float32Array(n * 6), dist = new Float32Array(n * 2), idx = [];
     pts.forEach((q, i) => {
       const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)], d = Math.hypot(b.x - a.x, b.z - a.z) || 1e-9, y = route(q.x, q.z, b.x - a.x, b.z - a.z);
