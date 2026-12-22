@@ -46,6 +46,7 @@ jobs:
             src/**
             blender/**
             tools/**
+            supabase/**
             package.json
             package-lock.json
             node_modules/**

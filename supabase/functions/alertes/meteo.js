@@ -1,0 +1,143 @@
+// Météo d'une sortie surveillée : résumé pendant le passage, comparaison avec la dernière situation annoncée, texte.
+// Mêmes sources et mêmes règles que le site (js/parcours.js, js/chaussee.js).
+import "./chaussee.js";
+const Chaussee = globalThis.Chaussee;
+
+const enFrance = p => p.lat > 41 && p.lat < 51.6 && p.lon > -5.6 && p.lon < 9.9;
+const plusJours = (jour, n) => new Date(Date.parse(jour + "T00:00Z") + n * 864e5).toISOString().slice(0, 10);
+
+export function urlMeteo(s, maintenant = Date.now()) {
+  const fin = plusJours(s.jour, Math.floor((s.depart_min + s.duree_min) / 1440 + 0.05));
+  const dans = (Date.parse(fin + "T00:00Z") - maintenant) / 864e5;
+  const u = new URL("https://api.open-meteo.com/v1/forecast");
+  u.searchParams.set("latitude", s.points.map(p => p.lat.toFixed(4)).join(","));
+  u.searchParams.set("longitude", s.points.map(p => p.lon.toFixed(4)).join(","));
+  u.searchParams.set("hourly", "temperature_2m,precipitation,wind_gusts_10m,relative_humidity_2m,dew_point_2m,is_day");
+  u.searchParams.set("models", s.points.every(enFrance) && dans <= 3 ? "meteofrance_seamless" : "best_match");
+  u.searchParams.set("timezone", "auto");
+  u.searchParams.set("start_date", plusJours(s.jour, -1)); // la veille dit si la route est mouillée
+  u.searchParams.set("end_date", plusJours(fin, 1));       // la pluie de 23 h à minuit est notée le lendemain
+  return u;
+}
+
+export async function lireMeteo(s) {
+  let err;
+  for (let k = 0; k < 3; k++) {
+    if (k) await new Promise(r => setTimeout(r, 1200 * k));
+    try {
+      const r = await fetch(urlMeteo(s), { signal: AbortSignal.timeout(10000) });
+      if (!r.ok) { await r.body?.cancel(); throw new Error("Open-Meteo " + r.status); }
+      const j = await r.json();
+      return Array.isArray(j) ? j : [j];
+    } catch (e) { err = e; }
+  }
+  throw err;
+}
+
+// Instant UTC d'une heure locale « jour + minutes » dans un fuseau, changement d'heure compris.
+export function instant(jour, min, fuseau) {
+  const voulu = Date.parse(jour + "T00:00Z") + min * 6e4;
+  const local = t => {
+    const p = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: fuseau, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).formatToParts(t).map(x => [x.type, x.value]));
+    return Date.parse(`${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}Z`);
+  };
+  let t = voulu; for (let k = 0; k < 2; k++) t += voulu - local(t);
+  return t;
+}
+
+// Cumul de pluie, rafale la plus forte et pire état de la route, par pas de 10 min le long du parcours.
+export function resumer(s, meteo) {
+  let pluie = 0, rafale = 0, froid = 99, route = 0, manque = 0, n = 0, tPluie = null, tRafale = null, tRoute = null;
+  const debut = meteo[0].hourly.time.indexOf(s.jour + "T00:00");
+  if (debut < 0) throw new Error("prévision incomplète");
+  for (let t = 0; t < s.duree_min; t += 10) {
+    let k = 0; s.points.forEach((p, i) => { if (Math.abs(p.t - t) < Math.abs(s.points[k].t - t)) k = i; });
+    const h = meteo[k].hourly, i = debut + Math.floor((s.depart_min + t) / 60), quand = s.depart_min + t;
+    n++;
+    // Open-Meteo note à 15 h la pluie tombée entre 14 h et 15 h
+    const p = h.precipitation[i + 1], g = h.wind_gusts_10m[i], T = h.temperature_2m[i];
+    if (p == null || g == null || T == null) { manque++; continue; }
+    const pas = Math.min(10, s.duree_min - t);
+    pluie += p * pas / 60; if (p >= 0.1 && tPluie == null) tPluie = quand;
+    if (g > rafale) { rafale = g; tRafale = quand; }
+    froid = Math.min(froid, T);
+    const e = Chaussee.etat(h, i), r = e && e.l >= 3 ? e.l - 2 : 0; // 1 givre, 2 verglas
+    if (r > route) { route = r; tRoute = quand; }
+  }
+  if (!n || manque > n / 4) throw new Error("prévision incomplète");
+  return { pluie: Math.round(pluie * 10) / 10, rafale: Math.round(rafale), froid: Math.round(froid), route, tPluie, tRafale, tRoute };
+}
+
+const palier = (v, seuils) => seuils.filter(x => v >= x).length;
+// Un changement compte s'il franchit un palier ET s'il est assez net pour ne pas osciller autour du seuil.
+export function comparer(avant, apres) {
+  const out = [];
+  const dp = apres.pluie - avant.pluie, np = palier(apres.pluie, [0.3, 2, 6]) - palier(avant.pluie, [0.3, 2, 6]);
+  if (np && Math.abs(dp) >= 0.5) out.push({ quoi: "pluie", pire: dp > 0 });
+  const dg = apres.rafale - avant.rafale, ng = palier(apres.rafale, [45, 60, 75]) - palier(avant.rafale, [45, 60, 75]);
+  if (ng && Math.abs(dg) >= 8) out.push({ quoi: "vent", pire: dg > 0 });
+  if (apres.route !== avant.route) out.push({ quoi: "route", pire: apres.route > avant.route });
+  return out;
+}
+
+const T = {
+  fr: {
+    pire: "La météo se dégrade", mieux: "La météo s'améliore", change: "La météo change", ok: "Alertes activées",
+    pluie: (a, b, h) => b < 0.3 ? `Pluie : plus rien d'annoncé (${nb(a, "fr")} mm avant).` : `Pluie : ${nb(b, "fr")} mm au lieu de ${nb(a, "fr")}${h ? `, dès ${h}` : ""}.`,
+    vent: (a, b, h) => `Rafales : ${b} km/h au lieu de ${a}${h ? `, vers ${h}` : ""}.`,
+    route: (r, h) => r === 2 ? `Risque de verglas${h ? ` vers ${h}` : ""}.` : r === 1 ? `Givre possible${h ? ` vers ${h}` : ""}.` : "Plus de risque de verglas ni de givre.",
+    etat: s => `${s.pluie < 0.3 ? "Au sec" : `${nb(s.pluie, "fr")} mm de pluie`}, rafales ${s.rafale} km/h${s.route === 2 ? ", risque de verglas" : s.route === 1 ? ", givre possible" : ""}. Vous serez prévenu si ça change.`,
+    attente: "Vous serez prévenu si la pluie, le vent ou le verglas changent la donne.", jour: "fr-FR", h: m => heure(m, " h ")
+  },
+  en: {
+    pire: "The weather is getting worse", mieux: "The weather is improving", change: "The weather is changing", ok: "Alerts on",
+    pluie: (a, b, h) => b < 0.3 ? `Rain: none forecast any more (was ${nb(a, "en")} mm).` : `Rain: ${nb(b, "en")} mm instead of ${nb(a, "en")}${h ? `, from ${h}` : ""}.`,
+    vent: (a, b, h) => `Gusts: ${b} km/h instead of ${a}${h ? `, around ${h}` : ""}.`,
+    route: (r, h) => r === 2 ? `Risk of black ice${h ? ` around ${h}` : ""}.` : r === 1 ? `Frost possible${h ? ` around ${h}` : ""}.` : "No more risk of ice or frost.",
+    etat: s => `${s.pluie < 0.3 ? "Dry" : `${nb(s.pluie, "en")} mm of rain`}, gusts ${s.rafale} km/h${s.route === 2 ? ", risk of black ice" : s.route === 1 ? ", frost possible" : ""}. You will be told if this changes.`,
+    attente: "You will be told if rain, wind or ice change the picture.", jour: "en-GB", h: m => heure(m, ":")
+  },
+  es: {
+    pire: "El tiempo empeora", mieux: "El tiempo mejora", change: "El tiempo cambia", ok: "Alertas activadas",
+    pluie: (a, b, h) => b < 0.3 ? `Lluvia: ya no se prevé (antes ${nb(a, "es")} mm).` : `Lluvia: ${nb(b, "es")} mm en lugar de ${nb(a, "es")}${h ? `, desde las ${h}` : ""}.`,
+    vent: (a, b, h) => `Rachas: ${b} km/h en lugar de ${a}${h ? `, hacia las ${h}` : ""}.`,
+    route: (r, h) => r === 2 ? `Riesgo de hielo${h ? ` hacia las ${h}` : ""}.` : r === 1 ? `Posible escarcha${h ? ` hacia las ${h}` : ""}.` : "Ya no hay riesgo de hielo ni escarcha.",
+    etat: s => `${s.pluie < 0.3 ? "Seco" : `${nb(s.pluie, "es")} mm de lluvia`}, rachas ${s.rafale} km/h${s.route === 2 ? ", riesgo de hielo" : s.route === 1 ? ", posible escarcha" : ""}. Recibirás un aviso si cambia.`,
+    attente: "Recibirás un aviso si la lluvia, el viento o el hielo cambian la situación.", jour: "es-ES", h: m => heure(m, ":")
+  }
+};
+const nb = (x, l) => x.toLocaleString(l, { maximumFractionDigits: 1 });
+const heure = (m, sep) => { m = ((m % 1440) + 1440) % 1440; return Math.floor(m / 60) + sep + String(m % 60).padStart(2, "0"); };
+export const LANGUES = Object.keys(T);
+
+function entete(s, L) {
+  const d = new Date(s.jour + "T12:00Z").toLocaleDateString(L.jour, { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+  return `${s.titre} · ${d}, ${L.h(s.depart_min)}`;
+}
+const lien = s => "/analyse.html#sortie=" + s.id;
+
+export function messageAlerte(s, avant, apres, chg) {
+  const L = T[s.langue] || T.fr, pire = chg.some(c => c.pire), mieux = chg.some(c => !c.pire);
+  const ordre = [...chg].sort((a, b) => b.pire - a.pire);
+  const txt = ordre.map(c => c.quoi === "pluie" ? L.pluie(avant.pluie, apres.pluie, apres.tPluie != null && L.h(apres.tPluie))
+    : c.quoi === "vent" ? L.vent(avant.rafale, apres.rafale, apres.tRafale != null && L.h(apres.tRafale))
+      : L.route(apres.route, apres.tRoute != null && L.h(apres.tRoute)));
+  return { titre: pire && mieux ? L.change : pire ? L.pire : L.mieux, corps: entete(s, L) + "\n" + txt.join(" "), url: lien(s), tag: "sortie-" + s.id };
+}
+export function messageAccueil(s, etat) {
+  const L = T[s.langue] || T.fr;
+  return { titre: L.ok, corps: entete(s, L) + "\n" + (etat ? L.etat(etat) : L.attente), url: lien(s), tag: "sortie-" + s.id };
+}
+
+// Prochaine vérification : de plus en plus souvent à l'approche du départ.
+export function prochaine(depart, t = Date.now()) {
+  const h = (depart - t) / 36e5;
+  return t + (h > 24 ? 180 : h > 6 ? 60 : 30) * 6e4;
+}
+// La nuit (22 h à 6 h, heure du parcours), on attend le matin, sauf départ dans moins de 4 h.
+export function silence(s, t = Date.now()) {
+  const depart = +new Date(s.depart), avant = (depart - t) / 6e4;
+  if (avant < 240) return false;
+  const m = (((s.depart_min - avant) % 1440) + 1440) % 1440;
+  return m >= 1320 || m < 360;
+}

@@ -36,7 +36,7 @@
 (function(){
   "use strict";
   // <dict-v>
-  const DICT_V = {"en":"a1c9c702e0","es":"5578ddd5bc"};
+  const DICT_V = {"en":"af28a5a136","es":"2c9c6c9904"};
   // </dict-v>
   const LANGS = ["fr","en","es"];
   const NAMES = {fr:"Français",en:"English",es:"Español"};
@@ -598,6 +598,15 @@ td.num{font-family:var(--f-mono);font-variant-numeric:tabular-nums;white-space:n
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) #map .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.85) contrast(.9) saturate(.6)}}
 .leaflet-container{font-family:var(--f-body)}
 #map .leaflet-surf-pane svg{max-width:none!important;max-height:none!important}
+.alerte{margin-top:14px;padding:14px 16px;border-radius:var(--r-m);background:var(--surface-2);display:grid;gap:10px;justify-items:start}
+.alerte[hidden],.al-liste[hidden]{display:none}
+.alerte p{margin:0;font-size:.92rem} .alerte p:empty,.al-liste p:empty{display:none} .alerte .note{font-size:.8rem} .alerte .err{color:var(--head)}
+.al-liste{grid-column:1/-1}
+.al-liste h2{font-size:1.3rem;margin-bottom:8px}
+.al-liste ul{list-style:none;margin:0;padding:0}
+.al-liste li{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;padding:10px 0;border-top:1px solid var(--line)}
+.al-liste li>span:first-child{min-width:0;overflow-wrap:anywhere} .al-liste small{display:block;color:var(--muted)}
+.al-b{display:flex;gap:8px}
 .conf{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:12px 0}
 .conf[hidden]{display:none}
 .conf small{flex-basis:100%;color:var(--muted);font-size:.85rem}
@@ -705,6 +714,7 @@ ul.kit li::before{content:"✓";width:26px;height:26px;border-radius:50%;backgro
     <button class="btn primary" type="submit" id="go" disabled>Analyser la sortie <span class="arr" aria-hidden="true">→</span></button>
     <p class="status" id="status" role="status">Choisissez un fichier GPX pour commencer.</p>
   </form>
+  <div class="panel al-liste" id="alertesListe" hidden></div>
 </section>
 
 <div id="results" hidden>
@@ -728,6 +738,7 @@ ul.kit li::before{content:"✓";width:26px;height:26px;border-radius:50%;backgro
         <button class="btn ghost" type="button" id="shareNative" hidden>Partager…</button>
       </div>
       <p class="note" id="shareMsg" role="status"></p>
+      <div class="alerte" id="alerteBox" hidden></div>
     </div>
     <dl class="fields-grid" id="vKv"></dl>
   </div>
@@ -1560,6 +1571,118 @@ window.Revetement=(function(){
   return {charger,classer,associer,bilan,troncons,humidite,boue,pluiePassee,CATS,ORDRE,ETATS};
 })();
 </script><!-- </inclus> -->
+<!-- <inclus js/alertes.js> --><script>
+/* Alertes de sortie (analyse.html) : le téléphone s'abonne aux notifications et confie la sortie au service
+   d'alertes (supabase/functions/alertes), qui relit la prévision jusqu'au départ.
+   - Alertes.proposer(…) : appelée après chaque analyse, affiche le bloc « Me prévenir » (#alerteBox).
+   - #alertesListe : sorties surveillées depuis cet appareil. Le tracé reste ici (localStorage « alertes ») ;
+     le service ne reçoit que quelques points arrondis à 1 km, l'heure et l'adresse de notification.
+   - analyse.html#sortie=<id> : ouvert par la notification, relance l'analyse de cette sortie. */
+window.Alertes=(function(){
+  "use strict";
+  const SERVICE="https://yqnwmujxpljskdphzykc.supabase.co/functions/v1/alertes",CLE="alertes";
+  const $=id=>document.getElementById(id),esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+  const lire=()=>{try{return JSON.parse(localStorage.getItem(CLE)||"[]").filter(s=>Date.parse(s.depart)>Date.now())}catch(e){return []}};
+  const ecrire=L=>{try{localStorage.setItem(CLE,JSON.stringify(L));return true}catch(e){return false}};
+  const ios=/iPhone|iPad|iPod/.test(navigator.userAgent)||(/Macintosh/.test(navigator.userAgent)&&navigator.maxTouchPoints>1);
+  const installee=()=>matchMedia("(display-mode: standalone)").matches||navigator.standalone===true;
+  const possible=()=>"serviceWorker" in navigator&&"PushManager" in window&&"Notification" in window;
+  const quand=s=>new Date(s.jour+"T12:00").toLocaleDateString(window.I18N?I18N.loc:"fr-FR",{weekday:"short",day:"numeric",month:"short"})+" · "+Math.floor(s.start/60)+" h "+String(s.start%60).padStart(2,"0");
+  let courante=null,occupe=false;
+
+  async function demander(corps){
+    const c=new AbortController(),to=setTimeout(()=>c.abort(),45000);
+    try{
+      const r=await fetch(SERVICE,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(corps),signal:c.signal});
+      const j=await r.json().catch(()=>({}));
+      if(!r.ok){const e=new Error(j.erreur||"service "+r.status);e.code=r.status;throw e}
+      return j;
+    }finally{clearTimeout(to)}
+  }
+  const octets=s=>Uint8Array.from(atob(s.replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0));
+  async function abonnement(){
+    await navigator.serviceWorker.register("/sw.js",{scope:"/"});
+    const reg=await navigator.serviceWorker.ready,cle=octets((await demander({action:"cle"})).cle);
+    let a=await reg.pushManager.getSubscription();
+    const k=a&&a.options&&a.options.applicationServerKey;
+    if(a&&k){const u=new Uint8Array(k);if(u.length!==cle.length||u.some((v,i)=>v!==cle[i])){await a.unsubscribe();a=null}}
+    return (a||await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:cle})).toJSON();
+  }
+
+  function dessinerListe(){
+    const box=$("alertesListe");if(!box)return;
+    const L=lire();box.hidden=!L.length;
+    if(L.length)box.innerHTML='<h2>Sorties surveillées</h2><ul>'+L.map(s=>`<li data-id="${esc(s.id)}"><span><b translate="no">${esc(s.titre)}</b><small>${esc(quand(s))}</small></span><span class="al-b"><button class="btn ghost" type="button" data-al="voir">Revoir</button><button class="btn ghost" type="button" data-al="stop">Arrêter</button></span></li>`).join("")+'</ul><p class="note" role="status" id="alertesMsg"></p>';
+  }
+  const deja=()=>courante&&lire().find(s=>s.jour===courante.jour&&s.start===courante.start&&s.cle===courante.cle);
+  function dessinerBloc(msg,err){
+    const box=$("alerteBox");if(!box)return;
+    if(!courante||Date.parse(courante.jour+"T00:00")+courante.start*6e4<Date.now()+15*6e4){box.hidden=true;return}
+    let h="";const s=deja();
+    if(s)h='<b>Alertes activées pour cette sortie</b><p>Vous recevrez une notification si la pluie, le vent ou le verglas changent la donne, jusqu\'au départ.</p><button class="btn ghost" type="button" data-al="stop" data-id="'+esc(s.id)+'">Arrêter les alertes</button>';
+    else if(!possible())h=ios&&!installee()
+      ?'<b>Me prévenir si la météo change</b><p>Sur iPhone, les alertes marchent depuis l\'appli : ajoutez-la à l\'écran d\'accueil, puis refaites l\'analyse dans l\'appli.</p><button class="btn ghost" type="button" data-install>Installer l\'appli</button>'
+      :'<b>Me prévenir si la météo change</b><p>'+(ios?"Les alertes demandent iOS 16.4 ou plus récent.":"Ce navigateur ne sait pas recevoir de notifications.")+'</p>';
+    else h='<b>Me prévenir si la météo change</b><p>Une notification si la pluie, le vent ou le verglas changent la donne avant le départ.</p><button class="btn primary" type="button" data-al="go"'+(occupe?" disabled":"")+'>Me prévenir</button><p class="note">Quelques points du parcours (à 1 km près), l\'heure et l\'adresse de notification de l\'appareil sont enregistrés, puis effacés au départ.</p>';
+    box.innerHTML=h+'<p class="note'+(err?" err":"")+'" role="status">'+(msg||"")+'</p>';box.hidden=false;
+  }
+
+  async function activer(){
+    if(occupe||!courante)return;
+    const s=courante;
+    // la demande d'autorisation doit suivre directement le toucher (règle d'iOS)
+    let p;try{p=await Notification.requestPermission()}catch(e){p="denied"}
+    if(p!=="granted"){dessinerBloc(p==="denied"?"Les notifications sont bloquées pour ce site : autorisez-les dans les réglages de l'appareil, puis réessayez.":"Autorisation non donnée : aucune alerte ne sera envoyée.",true);return}
+    occupe=true;dessinerBloc("Activation…");
+    let msg="",err=false;
+    try{
+      const a=await abonnement();
+      const r=await demander({action:"enregistrer",abonnement:a,langue:window.I18N?I18N.lang:"fr",titre:s.titre,jour:s.jour,depart_min:s.start,duree_min:s.duree,points:s.points});
+      const L=lire();L.push({id:r.id,depart:r.depart,titre:s.titre,jour:s.jour,start:s.start,cle:s.cle,trace:s.trace,endpoint:a.endpoint});
+      if(!ecrire(L)){await demander({action:"supprimer",id:r.id}).catch(()=>{});throw new Error("stockage plein")}
+      msg="Une notification de confirmation vient de partir.";
+    }catch(e){err=true;msg=e.code===429?"10 sorties sont déjà surveillées sur cet appareil : arrêtez-en une.":"L'activation a échoué. Vérifiez le réseau et réessayez."}
+    occupe=false;dessinerBloc(msg,err);dessinerListe();
+  }
+  async function arreter(id,ou){
+    try{await demander({action:"supprimer",id});ecrire(lire().filter(s=>s.id!==id));dessinerListe();dessinerBloc()}
+    catch(e){const t="L'arrêt a échoué. Vérifiez le réseau et réessayez.";if(ou==="liste"&&$("alertesMsg"))$("alertesMsg").textContent=t;else dessinerBloc(t,true)}
+  }
+
+  /* r : parcours préparé ; T : minutes de passage par point ; date « AAAA-MM-JJ » ; start et dur en minutes. */
+  function proposer(r,T,date,start,dur){
+    const n=Math.max(2,Math.min(6,Math.round(r.total/15000)+1)),points=[];
+    for(let k=0,i=0;k<n;k++){const t=k*T[T.length-1]/(n-1);while(i<T.length-1&&T[i]<t)i++;points.push({lat:+r.pts[i].lat.toFixed(2),lon:+r.pts[i].lon.toFixed(2),t:Math.round(T[i])})}
+    const pas=Math.max(1,Math.ceil(r.pts.length/600)),trace=r.pts.filter((p,i)=>i%pas===0||i===r.pts.length-1).map(p=>[+p.lat.toFixed(5),+p.lon.toFixed(5),r.hasEle?Math.round(p.ele):null]);
+    const titre=String(r.label||"Sortie").replace(/\.gpx$/i,"").slice(0,60),m=r.pts[Math.floor(r.pts.length/4)];
+    courante={titre,jour:date,start:Math.round(start),duree:Math.max(10,Math.min(2880,Math.round(dur))),points,trace,
+      // une sortie rouverte garde sa clé : son tracé allégé n'a pas tout à fait la même longueur
+      cle:r.alerteCle&&!r.reversed?r.alerteCle:[titre,Math.round(r.total),m.lat.toFixed(3),m.lon.toFixed(3)].join("|")};
+    dessinerBloc();
+  }
+
+  document.addEventListener("click",e=>{
+    const b=e.target.closest("[data-al]");if(!b)return;
+    const li=b.closest("li[data-id]"),id=b.dataset.id||(li&&li.dataset.id);
+    if(b.dataset.al==="go")activer();
+    else if(b.dataset.al==="stop"){b.disabled=true;arreter(id,li?"liste":"bloc").finally(()=>{b.disabled=false})}
+    else if(b.dataset.al==="voir")document.dispatchEvent(new CustomEvent("sortie-surveillee",{detail:id}));
+  });
+  // l'adresse de notification du téléphone peut changer : on la remet à jour à l'ouverture
+  (async()=>{
+    const L=lire();ecrire(L);
+    if(!L.length||!possible()||Notification.permission!=="granted")return;
+    try{
+      const reg=await navigator.serviceWorker.getRegistration("/");if(!reg)return;
+      const a=await reg.pushManager.getSubscription(),n=a?a.toJSON():await abonnement();
+      const v=L.filter(s=>s.endpoint!==n.endpoint);
+      if(v.length){await demander({action:"reabonner",abonnement:n,ids:v.map(s=>s.id)});ecrire(lire().map(s=>({...s,endpoint:n.endpoint})))}
+    }catch(e){}
+  })();
+  dessinerListe();
+  return {proposer,trouver:id=>lire().find(s=>s.id===id)};
+})();
+</script><!-- </inclus> -->
 <script>
 "use strict";
 const DEMO=[[48.85352,2.78805,0.0,121],[48.85358,2.79799,0.93,130],[48.8599,2.80592,1.86,127],[48.85957,2.81376,2.78,128],[48.86691,2.817,3.71,105],[48.87414,2.82308,4.63,85],[48.88154,2.82851,5.57,63],[48.88673,2.82839,6.49,51],[48.89287,2.82639,7.42,45],[48.89758,2.83308,8.35,56],[48.89742,2.84457,9.27,78],[48.90007,2.85552,10.2,101],[48.898,2.86484,11.12,123],[48.89833,2.87499,12.05,126],[48.89773,2.88708,12.98,131],[48.89878,2.89939,13.91,106],[48.89416,2.9076,14.83,117],[48.89303,2.91943,15.76,141],[48.8904,2.93138,16.69,152],[48.89197,2.94254,17.61,159],[48.88907,2.95425,18.54,159],[48.88764,2.96472,19.47,158],[48.89061,2.97638,20.39,160],[48.88847,2.98803,21.32,159],[48.88493,2.9993,22.25,157],[48.87912,3.0019,23.17,157],[48.8719,2.99839,24.1,154],[48.867,2.99708,25.02,151],[48.86151,3.00661,25.95,147],[48.85609,3.01608,26.88,144],[48.84836,3.01869,27.81,135],[48.84269,3.02407,28.73,137],[48.84542,3.0332,29.66,142],[48.85202,3.04097,30.59,147],[48.85271,3.05133,31.51,143],[48.85074,3.06311,32.44,143],[48.85076,3.07547,33.37,131],[48.84525,3.08348,34.29,129],[48.84132,3.0944,35.22,129],[48.83433,3.0968,36.15,96],[48.82753,3.09806,37.08,131],[48.82043,3.09982,38.0,129],[48.8147,3.10864,38.93,80],[48.80897,3.10932,39.86,71],[48.80892,3.0974,40.78,78],[48.80497,3.09477,41.71,76],[48.79804,3.09531,42.64,112],[48.79045,3.09722,43.56,152],[48.78295,3.09672,44.49,148],[48.77499,3.09916,45.41,138],[48.7692,3.09289,46.34,133],[48.76394,3.08764,47.27,124],[48.76054,3.07652,48.19,120],[48.75973,3.06523,49.13,115],[48.7589,3.05285,50.05,114],[48.75738,3.04224,50.98,111],[48.75547,3.03127,51.9,107],[48.76153,3.02391,52.83,115],[48.76861,3.01725,53.76,115],[48.77609,3.01162,54.69,114],[48.78369,3.00655,55.61,123],[48.78424,2.9962,56.54,126],[48.78518,2.98667,57.46,128],[48.77764,2.98326,58.39,123],[48.77098,2.97558,59.32,122],[48.76591,2.96805,60.25,120],[48.77258,2.96189,61.17,119],[48.78054,2.95798,62.1,126],[48.78776,2.95233,63.03,127],[48.7943,2.94931,63.95,133],[48.80115,2.9453,64.88,137],[48.80406,2.93778,65.81,139],[48.80687,2.92926,66.74,126],[48.81382,2.9225,67.66,92],[48.81863,2.91236,68.58,60],[48.82308,2.90258,69.51,58],[48.82979,2.89946,70.44,67],[48.82692,2.8883,71.37,112],[48.82258,2.87778,72.3,134],[48.81882,2.86687,73.22,137],[48.81674,2.85468,74.15,134],[48.81529,2.84237,75.07,131],[48.81415,2.82991,76.0,132],[48.81807,2.81939,76.93,131],[48.81672,2.80855,77.85,126],[48.81653,2.79617,78.78,126],[48.81802,2.7856,79.71,130],[48.82238,2.77485,80.63,130],[48.8263,2.76471,81.56,145],[48.83096,2.75535,82.48,135],[48.83904,2.75302,83.42,129],[48.845,2.74562,84.34,123],[48.84927,2.73518,85.26,109],[48.85567,2.73983,86.19,119],[48.85818,2.75108,87.12,124],[48.8648,2.75713,88.05,120],[48.86516,2.765,88.98,123],[48.85989,2.77041,89.9,128],[48.85686,2.77979,90.83,129],[48.85354,2.7878,91.76,130]]; // [lat,lon,km,alt]
@@ -2121,6 +2244,7 @@ $("form").addEventListener("submit",async e=>{
       const rc=fx?run(rr,tm(fx)):pick(rr).reduce((a,b)=>b.score<a.score?b:a);
       CTX.rev={r:rr,c:rc}}
     render(route,chosen.T,W,model,chosen,cands,sun,date,fx?best:null);
+    Alertes.proposer(route,chosen.T,date,chosen.start,chosen.dur);
     status("Analyse prête. Les résultats sont plus bas.");
     $("results").scrollIntoView({behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth",block:"start"});
   }catch(err){status(err.message||"L'analyse a échoué. Réessayez.",true)}
@@ -2129,6 +2253,17 @@ $("form").addEventListener("submit",async e=>{
 
 // lien « Voir un exemple » de l'accueil : charge la boucle et lance l'analyse
 if(location.hash==="#demo"){$("demo").click();$("form").requestSubmit()}
+// arrivée depuis une notification, ou « Revoir » dans les sorties surveillées
+function ouvrirSortie(id){
+  const s=Alertes.trouver(id);if(!s){status("Cette sortie n'est plus surveillée sur cet appareil.",true);return}
+  setRoute(prepare(s.trace.map(p=>({lat:p[0],lon:p[1],ele:p[2]==null?NaN:p[2]}))),s.titre);route.alerteCle=s.cle;
+  const d=document.querySelector(`#dayChips input[value="${String(s.jour).replace(/[^0-9-]/g,"")}"]`);
+  if(!d){status("La sortie est trop loin pour être analysée aujourd'hui.",true);return}
+  d.checked=true;$("day").value=d.value;$("fixed").value=String(Math.floor(s.start/60)).padStart(2,"0")+":"+String(s.start%60).padStart(2,"0");
+  $("form").requestSubmit();
+}
+document.addEventListener("sortie-surveillee",e=>ouvrirSortie(e.detail));
+if(location.hash.startsWith("#sortie="))ouvrirSortie(location.hash.slice(8));
 // arrivée depuis le comparateur : parcours, sens, jour et heure de départ choisis là-bas
 if(location.hash==="#comparateur"){try{
   const c=JSON.parse(sessionStorage.getItem("comparateur-vers-analyse")||"null");

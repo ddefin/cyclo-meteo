@@ -31,7 +31,7 @@ writeFileSync("js/i18n.js",i18n);
 // et la page restait noire. On modifie css/ et js/, jamais les blocs <inclus> des pages.
 const PAGES={
   "index.html":["js/i18n.js","css/site.css","js/site.js","js/vigilance.js","js/scenarios.js","js/chaussee.js"],
-  "analyse.html":["js/i18n.js","css/site.css","js/site.js","js/vigilance.js","js/scenarios.js","js/chaussee.js","js/parcours.js","js/revetement.js"],
+  "analyse.html":["js/i18n.js","css/site.css","js/site.js","js/vigilance.js","js/scenarios.js","js/chaussee.js","js/parcours.js","js/revetement.js","js/alertes.js"],
   "comparer.html":["js/i18n.js","css/site.css","js/site.js","js/chaussee.js","js/parcours.js"],
   "hors-ligne.html":["js/i18n.js","css/site.css"]
 };
@@ -46,6 +46,9 @@ for (const [page, files] of Object.entries(PAGES)) {
   }
   writeFileSync(page, t);
 }
+
+// Le service d'alertes (Supabase) juge l'état de la route avec les mêmes règles que le site.
+writeFileSync("supabase/functions/alertes/chaussee.js","// Copie de js/chaussee.js, faite par « node tools/version.mjs » : ne pas modifier ici.\nglobalThis.window ??= globalThis;\n"+readFileSync("js/chaussee.js","utf8"));
 
 // Application installée : liste des fichiers mis en cache à l'installation du service worker (sw.js),
 // avec leur empreinte, et une VERSION qui change dès qu'une page ou un fichier commun change.
