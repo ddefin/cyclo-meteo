@@ -43,7 +43,7 @@ export function makeSurface(E) {
       }));
       return vec2(h, id);
     });
-    matCimes.colorNode = Fn(() => {
+    matCimes.fog = false; matCimes.fragmentNode = Fn(() => {
       const q = uv().mul(N), e = 0.06, a = dome(q).toVar(), b = dome(q.add(vec2(e, 0))), c = dome(q.add(vec2(0, e)));
       const n = normalize(vec3(a.x.sub(b.x).div(e).mul(0.8), 1, a.x.sub(c.x).div(e).mul(0.8)));
       return vec4(n.x.mul(0.5).add(0.5), n.z.mul(0.5).add(0.5), a.x, a.y);
@@ -57,7 +57,8 @@ export function makeSurface(E) {
   const uAlt = uniform(new Vector4());                                   // coordonnées de tuile → grille d'altitude
   const altAt = u => texture(altTex, u.mul(uAlt.zw).add(uAlt.xy)).level(0).r;
   const bords = u => { const b = min(min(u.x, u.x.oneMinus()), min(u.y, u.y.oneMinus())); return smoothstep(0, 1.5 / RES, b); };
-  const mat = (nom, f) => { const m = new NodeMaterial(); m.name = nom; m.colorNode = Fn(f)(); return m; };
+  // « fragmentNode » : avec « colorNode », une matière opaque écrirait 1 dans le canal alpha
+  const mat = (nom, f) => { const m = new NodeMaterial(); m.name = nom; m.fog = false; m.fragmentNode = Fn(f)(); return m; };
   // hauteur totale (arbres et bâtiments), /40 m : ombres portées et occlusion
   const matSur = mat("sursol", () => vec4(nomme("sursol").r, 0, 0, 1));
   // volume affiché (unités de la scène) : petit relief et arbres ; les bâtiments sont dessinés à part
