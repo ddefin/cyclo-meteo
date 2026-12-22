@@ -25,7 +25,7 @@ let N = 256;                     // finesse des tuiles d'altitude (128 sur tél�
 let dehors = () => { };              // appelé dès qu'une tuile sort du pays : la photo satellite prend le relais
 const sonde = toile(16, 16).getContext("2d", { willReadFrequently: true });
 const blancs = new Set();             // tuiles sans photo IGN
-const sansPhoto = (lon, lat) => { for (let z = 11; z < 18; z++) if (blancs.has([z, Math.floor(mercX(lon) * 2 ** z), Math.floor(mercY(lat) * 2 ** z)].join("/"))) return true; return false; };
+const sansPhoto = (lon, lat) => { for (let z = 11; z < 20; z++) if (blancs.has([z, Math.floor(mercX(lon) * 2 ** z), Math.floor(mercY(lat) * 2 ** z)].join("/"))) return true; return false; };
 async function photo(p, ctl) {
   const [z, x, y] = p.url.split("/").slice(-3).map(Number);
   const rien = async () => (dehors(), blancs.add(z + "/" + x + "/" + y), { data: await createImageBitmap(new ImageData(1, 1)) });
