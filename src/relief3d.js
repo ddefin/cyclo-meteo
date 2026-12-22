@@ -288,7 +288,7 @@ export async function start(host, opts) {
   // plus petits qu'un pixel, il n'en reste que la lueur
   const lampes = (wp, bati) => Fn(() => {
     const r = vec3(0).toVar(), px = max(length(dFdx(wp.xz)), length(dFdy(wp.xz))).toVar();
-    If(roadU.uNuit.greaterThan(0.002), () => { r.assign(semis(wp.xz, 24, px).add(vec3(0.06, 0.036, 0.016)).mul(smoothstep(0.25, 0.7, bati)).mul(roadU.uNuit)); });
+    If(roadU.uNuit.greaterThan(0.002), () => { r.assign(semis(wp.xz, 24, px).add(vec3(0.02, 0.011, 0.005)).mul(smoothstep(0.25, 0.7, bati)).mul(roadU.uNuit)); });
     return r;
   })();
   await moteurPret;
@@ -837,7 +837,7 @@ export async function start(host, opts) {
     // garde sa force entre elles tant que le ciel n'est pas bouché ; au ras du sol, un voile uniforme
     const ens = near ? 0 : 1, bouche = MathUtils.clamp((wx.cloud - 80) / 20, 0, 1);
     // au ras de l'horizon, les rayons traversent la couche de nuages en longueur : il en passe bien moins
-    const rasant = MathUtils.clamp(1 - sun.el / rad(13), 0, 1), biais = rasant * MathUtils.clamp(wx.cloud / 75, 0, 1) * 0.88;
+    const rasant = MathUtils.clamp(1 - sun.el / rad(13), 0, 1), biais = rasant * MathUtils.clamp(wx.cloud / 75, 0, 1) * 0.95;
     const veil = Math.max(ens ? bouche : MathUtils.clamp((wx.cloud - 25) / 70, 0, 1), biais) * 0.85 + (wx.rain > 0 ? 0.13 : 0);
     tacheU.k.value = night || !ens || wx.cloud < 8 ? 0 : 0.88 - bouche * 0.45;
     tacheU.seuil.value = tirages[Math.round((1 - MathUtils.clamp(wx.cloud / 100, 0.05, 0.9) * 0.85) * (tirages.length - 1))];

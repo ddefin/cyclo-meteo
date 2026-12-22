@@ -58,7 +58,7 @@ export function makeLointain({ light, W, D, cx, cz, hy, photo, saison, couvert, 
     // la nuit, Paris, Meaux et les autres villes (gris de la photo) s'allument à l'horizon
     const p = nPhoto.sample(uvDe(w.xz)).rgb, l = luminance(p), bv = p.b.div(max(p.g, 1e-3)), br = p.b.div(max(p.r, 1e-3));
     const ville = smoothstep(0.86, 1, bv).mul(smoothstep(0.72, 0.9, br)).mul(smoothstep(1.3, 1.6, br).oneMinus()).mul(smoothstep(0.045, 0.09, l)).mul(smoothstep(0.35, 0.5, l).oneMinus());
-    m.emissiveNode = semis(w.xz, 9, max(length(dFdx(w.xz)), length(dFdy(w.xz)))).mul(1.6).add(vec3(0.05, 0.03, 0.014)).mul(ville).mul(uNuit);
+    m.emissiveNode = semis(w.xz, 9, max(length(dFdx(w.xz)), length(dFdy(w.xz)))).mul(1.3).add(vec3(0.03, 0.017, 0.007)).mul(ville).mul(uNuit);
     mesh = new Mesh(geo, m); mesh.frustumCulled = false; mesh.layers.set(1);          // hors de l'occlusion ambiante
     return mesh;
   }
