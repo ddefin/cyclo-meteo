@@ -1982,7 +1982,7 @@ function brg(p,q){const a=rad(p[0]),b=rad(q[0]),dl=rad(q[1]-p[1]);return(Math.at
       const pl=S=>S.h.precipitation[Math.min(71,hi+1)],p0=pl(P),p1=pl(Q),pluie=p0==null?p1:p1==null?p0:p0*(1-a)+p1*a;
       const near=a<.5?P:Q,hn=Math.min(71,Math.round(hr));
       const c={time:near.h.time[hn],temperature_2m:m("temperature_2m"),apparent_temperature:m("apparent_temperature"),precipitation:pluie,cloud_cover:m("cloud_cover"),
-        weather_code:near.h.weather_code[hn],wind_speed_10m:m("wind_speed_10m"),wind_direction_10m:near.h.wind_direction_10m[hn],wind_gusts_10m:m("wind_gusts_10m"),is_day:near.h.is_day[hn],visibility:m("visibility"),route:window.Chaussee?Chaussee.etat(near.h,hn):null};
+        weather_code:near.h.weather_code[hn],wind_speed_10m:m("wind_speed_10m"),wind_direction_10m:near.h.wind_direction_10m[hn],wind_gusts_10m:m("wind_gusts_10m"),is_day:near.h.is_day[hn],visibility:m("visibility"),route:window.Chaussee?Chaussee.etat(near.h,hi):null};
       if(c.wind_direction_10m==null)return null;
       const t=new Date(depart+km/speed*3600e3).toLocaleTimeString("fr-FR",{hour:"numeric",minute:"2-digit",timeZone:"Europe/Paris"}).replace(":"," h ");
       c.quand="Au km "+Math.round(km)+", passage vers "+t+" (moyenne "+speed+" km/h)";
