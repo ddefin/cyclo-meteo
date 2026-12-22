@@ -362,7 +362,7 @@ async function noms({ trace }) {
   const [v, c] = await Promise.all([q("BDTOPO_V3:zone_d_habitation", "geometrie,toponyme,importance", "importance IN ('1','2','3','4') AND nature='Lieu-dit habité' OR (BBOX(geometrie," + bb + ") AND importance IN ('1','2','3'))"), q("BDTOPO_V3:detail_orographique", "geometrie,toponyme,importance", "nature='Col'")]);
   const pt = g => { let p = g.coordinates; while (Array.isArray(p[0])) p = p[0]; return p; };
   const dist = (x, y) => { let d = 1e9, k = 0; trace.forEach((p, i) => { const e = Math.hypot((p[1] - x) * kx, (p[0] - y) * KM); if (e < d) { d = e; k = i; } }); return [d, k]; };
-  const liste = (fs, r, kind) => fs.filter(f => f.geometry && f.properties.toponyme).map(f => { const [x, y] = pt(f.geometry), [d, k] = dist(x, y); return { text: f.properties.toponyme, lon: kind === "col" ? trace[k][1] : x, lat: kind === "col" ? trace[k][0] : y, d, k, imp: +f.properties.importance || 9, kind }; }).filter(e => e.d < r);
+  const liste = (fs, r, kind) => fs.filter(f => f.geometry && f.properties.toponyme).map(f => { const [x, y] = pt(f.geometry), [d, k] = dist(x, y); return { text: f.properties.toponyme.replace(/^(commune|ville) (de |d.)(?=\S)/i, "").replace(/^\S/, c => c.toUpperCase()), lon: kind === "col" ? trace[k][1] : x, lat: kind === "col" ? trace[k][0] : y, d, k, imp: +f.properties.importance || 9, kind }; }).filter(e => e.d < r);
   return { villes: liste(v, 1.8, "ville").sort((a, b) => a.imp - b.imp || a.d - b.d).slice(0, 24), cols: liste(c, 0.15, "col") };
 }
 
