@@ -858,18 +858,23 @@ export async function start(host, opts) {
     const fort = Math.max(air.soleil.r, air.soleil.g, air.soleil.b, 1e-3), sunCol = air.soleil.clone().multiplyScalar(1 / fort);
     sunCol.lerp(new Color(1, 1, 1).multiplyScalar(lum(sunCol)), rasant * 0.3);      // l'œil voit l'aube moins orange qu'un capteur
     sunL.color.copy(sunCol); sunL.intensity = night || sun.el < 0 ? 0 : E0 * fort * Math.max(0, 1 - veil) * (wx.rain > 0 && ens ? 0.4 : 1);
-    uSoleil.value.copy(sunCol).multiplyScalar(sunL.intensity);
     hemi.color.copy(air.ciel).multiplyScalar(E0 * 1.15).lerp(new Color(0.94, 1, 1.08).multiplyScalar(gris0 * 1.25), 0.42 + 0.45 * Math.max(grey, veil));
     if (night) hemi.color.lerp(new Color(0x34466a).multiplyScalar(4.6), Math.max(0.5, crep));
     hemi.intensity = 1;
+    // au lever et au coucher du soleil, le ciel est bien plus clair que le sol : l'œil éclaircit le sol à part
+    if (!night) {
+      const g = MathUtils.clamp((1.5 / Math.max(sunL.intensity * lum(sunCol) * haut + lum(hemi.color), 0.02)) ** 0.36, 1, 2.3);
+      sunL.intensity *= 1 + (g - 1) * 0.6; hemi.color.multiplyScalar(g);
+    }
     const recu = sunL.intensity * lum(sunCol) * haut + lum(hemi.color);      // éclairement du sol
+    uSoleil.value.copy(sunCol).multiplyScalar(sunL.intensity);
     hemi.groundColor.copy(hemi.color).multiplyScalar(0.25).lerp(new Color(0.3, 0.26, 0.18).multiplyScalar(recu * 0.5), 0.6);
     sunU.uShare.value = 1 - lum(hemi.color) / (recu + 1e-3);
     // balance des blancs : l'œil corrige une partie de la teinte dorée du matin
     const bl = c => (Math.max(sunL.intensity * sunCol[c] * haut + hemi.color[c], 1e-3) / Math.max(recu, 1e-3)) ** -0.38;
     if (night) uBlanc.value.setRGB(1, 1, 1); else { uBlanc.value.setRGB(bl("r"), bl("g"), bl("b")); uBlanc.value.multiplyScalar(1 / lum(uBlanc.value)); }
     // l'œil (ou l'appareil photo) s'adapte, mais pas tout à fait : une matinée d'hiver reste plus sombre que midi en juillet
-    renderer.toneMappingExposure = night ? 1.2 : MathUtils.clamp(reglage.expo * (6.5 / Math.max(recu, 0.05)) ** 0.62 * Math.max(1, 1.5 / Math.max(recu, 0.05)) ** 0.16, 0.5, 7);
+    renderer.toneMappingExposure = night ? 1.2 : MathUtils.clamp(reglage.expo * (6.5 / Math.max(recu, 0.05)) ** 0.62, 0.5, 6);
     uSig.value = 1 / renderer.toneMappingExposure; allLabels.forEach(l => l.sp.material.color.setScalar(uSig.value));
     // ombres : recalculées seulement quand le soleil a bougé d'un tiers de degré (en vue rapprochée : à chaque image)
     const bouge = sd.angleTo(ombreDir) > rad(0.33);
@@ -886,7 +891,7 @@ export async function start(host, opts) {
     if (night) cloudU.uLit.value.setRGB(0.05, 0.065, 0.095);
     cloudU.uShade.value.copy(hemi.color).lerp(new Color(1, 1, 1).multiplyScalar(lum(hemi.color)), 0.55).multiplyScalar(night ? 0.06 : 0.36);
     cloudU.uDens.value = wx.rain > 0 ? 11 : 6 + grey * 4;
-    { const l = cloudU.uLit.value; l.lerp(new Color(1, 1, 1.02).multiplyScalar(lum(l)), Math.min(1, grey * 1.1)); }
+    { const l = cloudU.uLit.value; l.lerp(new Color(1, 1, 1.02).multiplyScalar(lum(l)), Math.min(1, Math.max(grey * 1.1, rasant * 0.35))); }
     skyU.lit.value.copy(cloudU.uLit.value).multiplyScalar(0.8); skyU.ombre.value.copy(cloudU.uShade.value).multiplyScalar(1.15);
     // brouillard : code météo 45/48, ou visibilité réduite
     const vis = wx.vis ?? 30;
