@@ -153,6 +153,9 @@ export function makeSurface(E) {
     const c1 = nCime(wp.xz.mul(1000 / 256)), c2 = nCime(vec2(wp.x.mul(0.8).add(wp.z.mul(0.6)), wp.z.mul(0.8).sub(wp.x.mul(0.6))).mul(1000 / 256 * 0.63));
     const cime = max(c1.b, c2.b.mul(0.9)), nc = c1.rg.add(c2.rg).sub(1);
     col = col.mul(mix(float(1), cime.mul(1.15).add(0.28).mul(c1.a.mul(0.5).add(0.75)), kBois));
+    // lisières vues de côté : troncs et sous-bois sombres
+    const gn = decoder(geo.rg);
+    col = col.mul(smoothstep(0.3, 0.75, length(gn)).mul(kBois).mul(0.42).oneMinus());
     // givre, neige, pluie
     col = mix(col, vec3(0.86, 0.9, 0.95), uFrost.mul(mix(0.82, 0.35, kBois)).mul(kEau.oneMinus()));
     col = col.mul(uWet.mul(0.3).oneMinus());
@@ -168,8 +171,9 @@ export function makeSurface(E) {
     m.colorNode = vec4(mix(col, rgb, rk), 1);
     m.aoNode = mix(float(1), geo.b.mul(mix(float(1), cime.mul(0.5).add(0.6), kBois)), fondu.oneMinus());
     m.roughnessNode = mix(float(1).sub(uWet.mul(kBois.oneMinus()).mul(0.2)), 0.12, kEau);
-    const gn = decoder(geo.rg);
-    const nW = normalize(vec3(gn.x.add(nc.x.mul(kBois).mul(0.75)).mul(fondu.mul(0.8).oneMinus()), sqrt(max(float(1).sub(dot(gn, gn)), 0.05)), gn.y.add(nc.y.mul(kBois).mul(0.75)).mul(fondu.mul(0.8).oneMinus())).add(E.rides(wp).mul(kEau)));
+    // houppiers nus : la lumière les traverse, leur relief se marque moins
+    const kC = kBois.mul(uHiver.mul(-0.3).add(0.75));
+    const nW = normalize(vec3(gn.x.add(nc.x.mul(kC)).mul(fondu.mul(0.8).oneMinus()), sqrt(max(float(1).sub(dot(gn, gn)), 0.05)), gn.y.add(nc.y.mul(kC)).mul(fondu.mul(0.8).oneMinus())).add(E.rides(wp).mul(kEau)));
     m.normalNode = normalize(cameraViewMatrix.mul(vec4(nW, 0)).xyz);
     m.emissiveNode = E.reflets(nW, wp, kEau, kBois).add(rgb.mul(rk).mul(0.5)).add(E.lampes(wp, geo.a));
     return m;

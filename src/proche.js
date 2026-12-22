@@ -8,7 +8,7 @@ import {
   IcosahedronGeometry, ConeGeometry, CylinderGeometry, PlaneGeometry, InstancedBufferAttribute, Matrix4, CanvasTexture, SRGBColorSpace, DoubleSide,
   Color, Object3D, ShapeUtils, BoxGeometry, Vector2, Vector3, MathUtils, Group, SphereGeometry, TorusGeometry, Quaternion
 } from "three/webgpu";
-import { attribute, uniform, uv, texture, abs, min, pow, interleavedGradientNoise, screenCoordinate, vertexColor, vec2, vec3, vec4, float, floor, fract, step, sin, dot, mix, smoothstep, clamp, fwidth, max, select, positionView, positionGeometry, positionLocal, length, normalize, normalViewGeometry, positionViewDirection, positionWorld, texture3D } from "three/tsl";
+import { attribute, uniform, uv, texture, abs, min, pow, interleavedGradientNoise, screenCoordinate, vertexColor, vec2, vec3, vec4, float, floor, fract, step, sin, dot, mix, smoothstep, clamp, fwidth, max, select, positionView, positionGeometry, positionLocal, cameraPosition, diffuseColor, length, normalize, normalViewGeometry, positionViewDirection, positionWorld, texture3D } from "three/tsl";
 import { mergeGeometries, mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 const GEO = "https://data.geopf.fr";
@@ -390,6 +390,12 @@ export function makeProche(E) {
     const vitre = mix(vec3(0.025, 0.035, 0.045), E.ciel, rase.mul(0.6).add(alea.mul(0.22)));
     let c = mix(crepi, vec3(0.62, 0.61, 0.58), cadre);
     c = mix(mix(mix(c, vitre, isWin), teinteV, volets), teinteV.mul(0.8), huis);
+    // hangars, ateliers, granges : bardage nervuré sur un soubassement de béton, grande porte au milieu des longs murs
+    const nu = step(abs(win), 0.25).mul(step(0.01, abs(wuv.x).add(abs(wuv.y)))), onde = sin(wuv.x.mul(2 * Math.PI / 0.36));
+    const bardage = mix(1, onde.mul(0.13).add(0.95), clamp(float(1).sub(fwidth(wuv.x).mul(6)), 0, 1)).mul(tache.mul(0.7).add(0.3)), beton = smoothstep(0.75, 0.85, wuv.y).oneMinus();
+    const pu = fwidth(wuv.x).add(1e-3), pv = fwidth(wuv.y).add(1e-3), mil = abs(wuv.x.sub(mur.x.mul(1.6)));
+    const portail = step(3.5, mur.x).mul(step(0.35, fract(gr.mul(5.9)))).mul(smoothstep(0, pu, float(2.1).sub(mil))).mul(smoothstep(0, pv, float(3.5).sub(wuv.y)));
+    c = mix(c, mix(mix(c.mul(bardage), vec3(0.3, 0.295, 0.28).mul(tache), beton), teinteV.mul(0.7).add(0.05).mul(smoothstep(0.02, 0.05, mil).mul(0.6).add(0.4)), portail), nu);
     houseMat.colorNode = vec4(c.mul(mix(1, roofK, roof)), 1);
     houseMat.roughnessNode = mix(float(0.88), 0.2, isWin);
     const lit = isWin.mul(step(0.62, fract(alea.mul(17.3))));
@@ -560,10 +566,12 @@ export function makeProche(E) {
   leafGeo.scale(0.8, 0.8, 0.8);                          // cœur plein, un peu plus petit, sous les touffes
   // feuillage : le bruit 3D des nuages, à l'échelle des branches, creuse la couronne (clair-obscur) et déchire son contour
   const feuillu = (m, taille) => {
-    const n = texture3D(E.bruit, positionWorld.mul(1000 / taille), 0).r;
-    m.colorNode = vec4(vec3(1).mul(smoothstep(0.2, 0.85, n).mul(1.25).add(0.4)), 1);
+    const p = positionWorld.mul(1000 / taille), n = texture3D(E.bruit, p, 0).r, n2 = texture3D(E.bruit, p.mul(3.3).add(0.37), 0).r, n3 = texture3D(E.bruit, p.zxy.mul(2.3).add(0.71), 0).r;
+    m.colorNode = vec4(vec3(1).mul(smoothstep(0.2, 0.85, n).mul(1.25).add(0.4)).mul(smoothstep(0.25, 0.7, n2).mul(0.9).add(0.55)), 1);
+    // masses de feuilles : la lumière accroche des bosses au lieu de glisser sur une boule lisse
+    m.normalNode = normalize(normalize(normalViewGeometry).add(vec3(n2, n3, n).sub(0.46).mul(1.7)));
     const face = clamp(dot(normalize(normalViewGeometry), positionViewDirection), 0, 1);
-    m.opacityNode = (m.opacityNode || float(1)).mul(step(n.oneMinus().mul(0.75), face.add(0.12)));
+    m.opacityNode = (m.opacityNode || float(1)).mul(step(mix(n, n2, 0.45).oneMinus().mul(0.95), face.add(0.16)));
     m.alphaTest = 0.45; return m;
   };
   const leaves = mk(leafGeo, feuillu(treeMat({ roughness: 0.95 }), 13), MAXT, true);
@@ -581,6 +589,10 @@ export function makeProche(E) {
     const gr = floor(uv().mul(vec2(34, 46))), al = fract(sin(dot(gr, vec2(12.9898, 78.233))).mul(43758.5453));
     bareMat.maskShadowNode = b.a.mul(0.85).greaterThan(al.mul(0.92).add(0.06));
   }
+  // branches éclairées par derrière : on n'en voit que le côté à l'ombre ; feuilles traversées par le soleil : elles rayonnent
+  const contre = dot(positionWorld.sub(cameraPosition).normalize(), E.sunDir);
+  if (CS) bareMat.receivedShadowNode = o => o.mul(contre.mul(-0.42).add(0.52));
+  cards.material.emissiveNode = diffuseColor.rgb.mul(E.uSoleil).mul(pow(max(contre, 0), 3)).mul(vec3(0.3, 0.33, 0.1)).div(Math.PI);
   const bare = mk(avecEspece(bareGeo, MAXT), bareMat, MAXT, true);
   bare.layers.set(1); cards.layers.set(1);              // hors de la passe d'occlusion ambiante, qui ignore la transparence
   leaves.material.positionNode = balance(float(0.85)); cones.material.positionNode = balance(positionGeometry.y.mul(0.7));
@@ -591,7 +603,7 @@ export function makeProche(E) {
   }
   for (const m of [leaves, cards, cones, bare]) m.setColorAt(0, _c.set(0x557744));
   const all = [trunks, leaves, cards, cones, bare];
-  const _o = new Object3D(), tc = new Color(), green = new Color(0x4f6b35), dark = new Color(0x2c4430), barec = new Color(0x6d6255);
+  const _o = new Object3D(), tc = new Color(), green = new Color(0x4f6b35), dark = new Color(0x2c4430), barec = new Color(0x5a5047);
 
   function sampleCell(lon, lat) {
     const c = cells.get(Math.floor(lon / CLO) + "," + Math.floor(lat / CLA));
@@ -635,7 +647,7 @@ export function makeProche(E) {
         tc.setRGB(r, g, b, SRGBColorSpace).lerp(green, 0.45).offsetHSL((hA - 0.5) * 0.04, 0, (hB - 0.5) * 0.08);
         if (autumn) tc.lerp(_w.set(hA < 0.5 ? 0xb0742c : 0xc29a3a), 0.45);
         if (pres) cards.setColorAt(nF++, _w.copy(tc).multiplyScalar(1.7));
-        leaves.setColorAt(nL++, tc.multiplyScalar(pres ? 0.5 : 0.8));        // l'intérieur de la couronne est à l'ombre
+        leaves.setColorAt(nL++, tc.multiplyScalar(pres ? 0.24 : 0.8));        // l'intérieur de la couronne est à l'ombre
       }
     };
     const vegClass = (c, k) => c.veg && c.veg[k + 3] > 120 ? Math.round(c.veg[k] / 30) : 0;

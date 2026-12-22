@@ -52,7 +52,7 @@ export function makeDecor(E, VS) {
   }
 
   // --- herbes hautes des bas-côtés, le long du tracé seulement ---
-  const uHerbe = uniform(0.45), herbeGeo = new BufferGeometry(), herbeMat = new MeshStandardNodeMaterial({ roughness: 1, metalness: 0, side: DoubleSide });
+  const uHerbe = uniform(0.3), herbeGeo = new BufferGeometry(), herbeMat = new MeshStandardNodeMaterial({ roughness: 1, metalness: 0, side: DoubleSide });
   {
     const p = [], n = [];                           // une touffe : quelques brins en triangle, penchés vers l'extérieur
     for (let k = 0; k < (E.light ? 5 : 8); k++) {
@@ -88,10 +88,10 @@ export function makeDecor(E, VS) {
       for (let i = 1; i < r.pts.length; i++) {
         const a = r.pts[i - 1], b = r.pts[i]; if (!pres.has(maille(a.x, a.z))) continue;
         const d = b.s - a.s, ux = (b.x - a.x) / d, uz = (b.z - a.z) / d;
-        for (let s = 0; s < d; s += E.light ? 1.1 : 0.6) for (const e of [-1, 1]) {
+        for (let s = 0; s < d; s += E.light ? 0.9 : 0.36) for (const e of [-1, 1]) {
           const h1 = hash(a.s + s + id, e), h2 = hash(a.s - s, e + id), o = e * (r.w - 0.05 + 0.25 + 3.2 * h1 * h1), m = s + h2 * 0.5, x = a.x + ux * m - uz * o, z = a.z + uz * m + ux * o;
           if (a.s + s < 7 || r.S - a.s - s < 7 || !libre(x, z, id)) continue;   // pas dans les carrefours
-          T.push(x, sol(x, z), z, (0.8 + 1.1 * hash(h1, h2)) * (0.7 + 0.5 * h1)); C.push(h2, Math.min(1, hash(h2, h1) * hash(Math.floor((a.s + s) / 9), e) * 1.5));
+          T.push(x, sol(x, z), z, (0.45 + 0.75 * hash(h1, h2) ** 2) * (0.7 + 0.5 * h1)); C.push(h2, Math.min(1, hash(h2, h1) * hash(Math.floor((a.s + s) / 9), e) * 1.5));
         }
       }
     });
