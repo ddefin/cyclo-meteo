@@ -1230,7 +1230,7 @@ export async function start(host, opts) {
     // la carte d'ombre avance par points entiers : les bords des ombres ne scintillent pas
     const pt = 2 * half / sunL.shadow.mapSize.x; _r.set(0, 1, 0).cross(sunDir).normalize(); _u.crossVectors(sunDir, _r);
     for (const v of [_r, _u]) { const d = c.dot(v); c.addScaledVector(v, Math.round(d / pt) * pt - d); }
-    sunL.position.copy(c).addScaledVector(sunDir, 20); sunL.shadow.bias = -0.00025; sunL.shadow.normalBias = 0.0016;
+    sunL.position.copy(c).addScaledVector(sunDir, 20); sunL.shadow.bias = -0.77 * pt; sunL.shadow.normalBias = 4.9 * pt;
     const sc = sunL.shadow.camera;
     sc.left = -half; sc.right = half; sc.top = half; sc.bottom = -half; sc.near = 18; sc.far = 22; sc.updateProjectionMatrix();
     sunL.shadow.needsUpdate = true;
