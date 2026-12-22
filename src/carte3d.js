@@ -24,9 +24,11 @@ let N = 256;                     // finesse des tuiles d'altitude (128 sur tél�
 // ---------- photo aérienne ----------
 let dehors = () => { };              // appelé dès qu'une tuile sort du pays : la photo satellite prend le relais
 const sonde = toile(16, 16).getContext("2d", { willReadFrequently: true });
+const blancs = new Set();             // tuiles sans photo IGN
+const sansPhoto = (lon, lat) => { for (let z = 11; z < 18; z++) if (blancs.has([z, Math.floor(mercX(lon) * 2 ** z), Math.floor(mercY(lat) * 2 ** z)].join("/"))) return true; return false; };
 async function photo(p, ctl) {
   const [z, x, y] = p.url.split("/").slice(-3).map(Number);
-  const rien = async () => (dehors(), { data: await createImageBitmap(new ImageData(1, 1)) });
+  const rien = async () => (dehors(), blancs.add(z + "/" + x + "/" + y), { data: await createImageBitmap(new ImageData(1, 1)) });
   if (!enFrance(z, x, y)) return rien();
   const r = await fetch(`${IGN}&TILEMATRIX=${z}&TILEROW=${y}&TILECOL=${x}`, { signal: ctl.signal });
   if (r.status === 404 || r.status === 400) return rien();
@@ -323,7 +325,8 @@ export async function ouvrir(el, travail, donnees) {
   const VITESSES = [[140, 430, 190], [320, 650, 300], [900, 1300, 620]], NOMS = ["×1", "×2", "×6"]; // m/s, recul, hauteur
   const doux = (a, b, dt, s) => a + (b - a) * (1 - Math.exp(-dt / s));
   function camera(dt) {
-    const [, recul, haut] = VITESSES[vit], p = ici(pos), a = ici(pos - recul * .3), b = ici(pos + recul * .9), k = Math.cos(rad(p[1]));
+    // hors de France, la photo satellite (10 m par point) se regarde de plus haut
+    const p = ici(pos), haute = Math.max(1, sansPhoto(...p) ? 1500 / VITESSES[vit][1] : 1), recul = VITESSES[vit][1] * haute, haut = VITESSES[vit][2] * haute, a = ici(pos - recul * .3), b = ici(pos + recul * .9), k = Math.cos(rad(p[1]));
     const vise = Math.atan2((b[0] - a[0]) * k, b[1] - a[1]);
     if (cap === null) cap = vise; else { let e = vise - cap; e -= Math.round(e / 2 / Math.PI) * 2 * Math.PI; cap += e * (1 - Math.exp(-dt / 1.1)); }
     camera.r = camera.r ? doux(camera.r, recul, dt, .9) : recul; camera.h = camera.h ? doux(camera.h, haut, dt, .9) : haut;
