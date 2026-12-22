@@ -334,7 +334,9 @@ export async function start(host, opts) {
   // fin : sol fin de terrain.js, avec ses propres normales ; bord : morceau à cheval sur deux dalles, coupé à celle-ci
   function solProche(s, fin = false, bord = false) {
     const m = new MeshStandardNodeMaterial({ roughness: 1, metalness: 0 }), wp = positionWorld, { uWet, uFrost } = roadU;
-    const vUv = vec2(wp.x.sub(s.x0).div(s.x1 - s.x0), float(s.z1).sub(wp.z).div(s.z1 - s.z0));
+    // en variable et non en constante : le programme est le même pour toutes les dalles, donc compilé une seule fois
+    const cadreD = uniform(new Vector4(s.x0, s.z1, 1 / (s.x1 - s.x0), 1 / (s.z1 - s.z0)));
+    const vUv = vec2(wp.x.sub(cadreD.x).mul(cadreD.z), cadreD.y.sub(wp.z).mul(cadreD.w));
     if (!fin) m.maskNode = terrain.masque().lessThan(0.5);
     else if (bord) m.maskNode = vUv.x.greaterThanEqual(0).and(vUv.x.lessThan(1)).and(vUv.y.greaterThanEqual(0)).and(vUv.y.lessThan(1));
     const fond = texture(s.fond.texture, vUv), geo = texture(s.geo.texture, vUv);
