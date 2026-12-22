@@ -342,7 +342,13 @@ export async function start(host, opts) {
     const pc = nPhoto.rgb, sat = max(pc.r, max(pc.g, pc.b)).sub(min(pc.r, min(pc.g, pc.b))), hs = nSur.r.mul(40);
     const maille = floor(wp.xz.mul(22)), alea = fract(sin(dot(maille, vec2(12.99, 78.23))).mul(43758.55));
     const point = smoothstep(0.42, 0.05, length(fract(wp.xz.mul(22)).sub(0.5)));
-    const lampes = vec3(1, 0.62, 0.27).mul(smoothstep(2.5, 4, hs).mul(smoothstep(11, 16, hs).oneMinus()).mul(smoothstep(0.1, 0.22, luminance(pc))).mul(smoothstep(0.06, 0.14, sat).oneMinus())
+    // pas de lampes en lisière : un bord de forêt a aussi la hauteur d'une maison, mais un bois tout près (~100 m)
+    const horsBois = Fn(() => {
+      const h = float(0).toVar(), k = 4 / 1024, a = (x, y) => nSur.sample(vUv.add(vec2(x, y))).level(light ? 1 : 2).r;
+      If(uNuit.greaterThan(0), () => { h.assign(max(max(a(k, k), a(k, -k)), max(a(-k, k), a(-k, -k))).mul(40)); });
+      return smoothstep(6, 9, h).oneMinus();
+    })();
+    const lampes = vec3(1, 0.62, 0.27).mul(horsBois).mul(smoothstep(2.5, 4, hs).mul(smoothstep(11, 16, hs).oneMinus()).mul(smoothstep(0.1, 0.22, luminance(pc))).mul(smoothstep(0.06, 0.14, sat).oneMinus())
       .mul(point.mul(alea.mul(3)).add(0.12)).mul(uNuit));
     // reflet du ciel : sol mouillé en lumière rasante, eau ; radar un peu lumineux pour rester lisible
     const fres = pow(clamp(dot(normalView, positionViewDirection), 0, 1).oneMinus(), 4);
