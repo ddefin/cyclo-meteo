@@ -305,6 +305,9 @@
 [hidden]{display:none!important}
 html{scroll-behavior:smooth;-webkit-text-size-adjust:100%;scroll-padding-top:76px}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important}}
+/* mobile : la page ne glisse jamais de gauche à droite, même si un élément dépasse (clip garde les éléments collants),
+   et un double appui ne zoome plus par surprise ; le zoom à deux doigts reste possible */
+html,body{overflow-x:clip;touch-action:manipulation}
 body{margin:0;background:var(--bg);color:var(--fg);font:400 16px/1.6 var(--f-body);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
 img,svg,canvas{max-width:100%}
 p{margin:0}
@@ -474,7 +477,7 @@ a{color:var(--accent);text-underline-offset:3px}
 .app body{overscroll-behavior-y:none}
 .app a,.app button{-webkit-touch-callout:none}
 
-.offline-strip{position:fixed;left:50%;top:calc(72px + env(safe-area-inset-top,0px));transform:translate(-50%,-12px);z-index:70;padding:8px 14px;border-radius:99px;background:var(--fg);color:var(--bg);font:500 .74rem/1 var(--f-mono);letter-spacing:.06em;opacity:0;pointer-events:none;transition:opacity .25s,transform .25s var(--ease);white-space:nowrap}
+.offline-strip{position:fixed;left:50%;top:calc(72px + env(safe-area-inset-top,0px));transform:translate(-50%,-12px);z-index:70;padding:8px 14px;border-radius:99px;background:var(--fg);color:var(--bg);font:500 .74rem/1 var(--f-mono);letter-spacing:.06em;opacity:0;pointer-events:none;transition:opacity .25s,transform .25s var(--ease);width:max-content;max-width:calc(100% - 24px);text-align:center}
 .is-offline .offline-strip{opacity:1;transform:translate(-50%,0)}
 
 .install-sheet{position:fixed;inset:0;z-index:90;display:flex;align-items:flex-end;justify-content:center;background:rgba(5,7,6,.55);opacity:0;transition:opacity .25s}
@@ -705,7 +708,7 @@ html:lang(es) .h.inbest.first::before{content:"Franja"}
 .wscale em b{font-weight:500;color:#d7ddd5}
 .stage.fallback .wscale{display:none}
 @media (max-width:720px){.wscale{left:10px;right:auto;bottom:10px;width:calc(100% - 20px)}}
-.cmp-groupes{margin-top:16px;overflow-x:auto}
+.cmp-groupes{position:relative;margin-top:16px;overflow-x:auto}
 .cmp-groupes table{width:100%;border-collapse:collapse;font:500 .86rem/1.3 var(--f-body);min-width:520px}
 .cmp-groupes th,.cmp-groupes td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line)}
 .cmp-groupes thead th{font:500 .66rem/1.2 var(--f-mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
@@ -1703,7 +1706,9 @@ window.Chaussee=(function(){
       raf=vis&&!document.hidden?requestAnimationFrame(step):0;
     }
     function run(){if(!raf&&!reduce&&vis&&!document.hidden)raf=requestAnimationFrame(step)}
-    size();addEventListener("resize",()=>{size()},{passive:true});
+    size();
+    // sur mobile, la barre du navigateur qui se replie change la hauteur : on ne redessine que si la largeur change
+    let lw=innerWidth;addEventListener("resize",()=>{if(innerWidth===lw&&matchMedia("(pointer:coarse)").matches)return;lw=innerWidth;size()},{passive:true});
     if("IntersectionObserver" in window)new IntersectionObserver(es=>{vis=es[0].isIntersecting;run()}).observe(cv);
     document.addEventListener("visibilitychange",run);
     run();
@@ -2065,6 +2070,15 @@ function brg(p,q){const a=rad(p[0]),b=rad(q[0]),dl=rad(q[1]-p[1]);return(Math.at
     };step();
   }
   $("radarBtn").addEventListener("click",()=>toggleRadar().catch(console.error));
+  // les boutons des groupes sont posés dès que la sortie est connue, avant que le visiteur arrive : le relief ne saute plus vers le bas
+  sortieP.then(()=>{
+    if(!sortie)return;
+    const gs=Object.keys(sortie.groupes),box=$("groups");
+    if(gs.length>1){
+      box.innerHTML=gs.map(g=>`<button type="button" data-g="${g}" aria-pressed="false">${g}<span>${Math.round(sortie.groupes[g].km)} km · ${sortie.groupes[g].dplus} m D+</span></button>`).join("")+`<button type="button" data-g="all" aria-pressed="false">Les ${gs.length} groupes<span>comparer</span></button>`;
+      box.hidden=false;box.addEventListener("click",e=>{const b=e.target.closest("button");if(b&&b.dataset.g!==group)show(b.dataset.g).catch(fail)});
+    }
+  }).catch(()=>{});
   let started=false;
   const go=async()=>{
     if(started)return;started=true;
@@ -2072,11 +2086,7 @@ function brg(p,q){const a=rad(p[0]),b=rad(q[0]),dl=rad(q[1]-p[1]);return(Math.at
     try{
       await sortieP;
       if(sortie){
-        const gs=Object.keys(sortie.groupes),box=$("groups");
-        if(gs.length>1){
-          box.innerHTML=gs.map(g=>`<button type="button" data-g="${g}" aria-pressed="false">${g}<span>${Math.round(sortie.groupes[g].km)} km · ${sortie.groupes[g].dplus} m D+</span></button>`).join("")+`<button type="button" data-g="all" aria-pressed="false">Les ${gs.length} groupes<span>comparer</span></button>`;
-          box.hidden=false;box.addEventListener("click",e=>{const b=e.target.closest("button");if(b&&b.dataset.g!==group)show(b.dataset.g).catch(fail)});
-        }
+        const gs=Object.keys(sortie.groupes);
         await show(gs.includes("G1")?"G1":gs[0]);
       }else await show(null);
       await weather; if(wx&&view)view.setWeather(wx);
