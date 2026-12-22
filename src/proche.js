@@ -5,10 +5,10 @@
 // Géoplateforme (WMS et WFS, CORS ouvert), puis oublié quand le cycliste s'éloigne.
 import {
   BufferGeometry, BufferAttribute, Mesh, MeshStandardMaterial, MeshStandardNodeMaterial, MeshBasicNodeMaterial, InstancedMesh,
-  IcosahedronGeometry, ConeGeometry, CylinderGeometry, PlaneGeometry, InstancedBufferAttribute, Matrix4, CanvasTexture, SRGBColorSpace, DoubleSide,
+  IcosahedronGeometry, CylinderGeometry, PlaneGeometry, InstancedBufferAttribute, Matrix4, CanvasTexture, SRGBColorSpace, DoubleSide,
   Color, Object3D, ShapeUtils, BoxGeometry, Vector2, Vector3, MathUtils, Group, SphereGeometry, TorusGeometry, Quaternion
 } from "three/webgpu";
-import { attribute, uniform, uv, texture, abs, pow, interleavedGradientNoise, screenCoordinate, vertexColor, vec2, vec3, vec4, float, floor, fract, step, sin, dot, mix, smoothstep, clamp, fwidth, max, select, positionView, positionGeometry, positionLocal, cameraPosition, diffuseColor, length, normalize, normalViewGeometry, positionViewDirection, positionWorld, texture3D } from "three/tsl";
+import { attribute, uniform, uv, texture, abs, pow, interleavedGradientNoise, screenCoordinate, vertexColor, vec2, vec3, vec4, float, floor, fract, step, sin, dot, mix, smoothstep, clamp, fwidth, max, select, positionView, positionGeometry, positionLocal, cameraPosition, diffuseColor, length, normalize, normalViewGeometry, positionViewDirection, positionWorld, texture3D, varying } from "three/tsl";
 import { mergeGeometries, mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 const GEO = "https://data.geopf.fr";
@@ -129,6 +129,27 @@ function leafTexture() {
     g.beginPath(); g.ellipse(x, y, 4 + rnd() * 4.5, 2 + rnd() * 2, rnd() * 3.14, 0, 6.283); g.fill();
   }
   const t = new CanvasTexture(cv); t.colorSpace = SRGBColorSpace; t.anisotropy = 4; return t;
+}
+
+// conifère : des étages de branches qui retombent, en étoile irrégulière ; uv.x : 0 au tronc, 1 au bout des branches
+function sapinGeometry(T, N) {
+  const pos = [], nor = [], uv = [];
+  for (let t = 0; t < T; t++) {
+    const f = t / T, r = 0.5 * (1 - f) ** 0.85 + 0.02, y = 0.13 + 0.8 * f, h = 1.75 / T * (1 - f * 0.35), bord = [];
+    for (let i = 0; i < N; i++) {
+      const a = (i + hash(t * 3.1, i) * 0.55) / N * 6.2832 + t * 2.4, k = (i % 2 ? 0.7 : 1) * (0.84 + 0.3 * hash(i * 1.7, t + 0.3));
+      bord.push([Math.cos(a) * r * k, y - 0.035 * k * (1 - f) - 0.02 * hash(i, t), Math.sin(a) * r * k, Math.cos(a), Math.sin(a)]);
+    }
+    const c = Math.min(1, y + h);
+    for (let i = 0; i < N; i++) {
+      const p = bord[i], q = bord[(i + 1) % N];
+      pos.push(0, c, 0, q[0], q[1], q[2], p[0], p[1], p[2]); uv.push(0, f, 1, f, 1, f);
+      for (const n of [[(p[3] + q[3]) / 2, (p[4] + q[4]) / 2, 1.1], [q[3], q[4], 0.6], [p[3], p[4], 0.6]]) { const l = Math.hypot(...n); nor.push(n[0] / l, n[2] / l, n[1] / l); }
+    }
+  }
+  const g = new BufferGeometry();
+  g.setAttribute("position", new BufferAttribute(new Float32Array(pos), 3)); g.setAttribute("normal", new BufferAttribute(new Float32Array(nor), 3)); g.setAttribute("uv", new BufferAttribute(new Float32Array(uv), 2));
+  return g;
 }
 
 // couronne en touffes : des cartes de feuilles orientées au hasard dans une sphère, normales tournées vers
@@ -551,9 +572,7 @@ export function makeProche(E) {
   const trunkGeo = new CylinderGeometry(0.32, 0.5, 1, 5, 1, true); trunkGeo.translate(0, 0.5, 0);
   let leafGeo = mergeVertices(new IcosahedronGeometry(1, 1).deleteAttribute("normal").deleteAttribute("uv"));
   { const p = leafGeo.attributes.position; for (let i = 0; i < p.count; i++) { const k = 0.82 + hash(p.getX(i) * 9, p.getY(i) * 7 + p.getZ(i) * 5) * 0.36; p.setXYZ(i, p.getX(i) * k, p.getY(i) * k, p.getZ(i) * k); } leafGeo.computeVertexNormals(); }
-  const c1 = new ConeGeometry(0.5, 0.62, 7, 1); c1.translate(0, 0.45, 0);
-  const c2 = new ConeGeometry(0.36, 0.5, 7, 1); c2.translate(0, 0.78, 0);
-  const coneGeo = mergeGeometries([c1.deleteAttribute("uv"), c2.deleteAttribute("uv")]);
+  const coneGeo = sapinGeometry(light ? 5 : 7, light ? 8 : 10);
   // arbre nu : trois plans croisés, et l'une des silhouettes dessinées par branchTexture() (attribut « espece » par arbre)
   const plans = 2;
   const bareGeo = mergeGeometries(Array.from({ length: plans }, (_, k) => { const p = new PlaneGeometry(1, 1); p.translate(0, 0.5, 0); p.rotateY(k * Math.PI / plans); return p; }));
@@ -564,12 +583,14 @@ export function makeProche(E) {
   // dessinés au premier survol seulement (~0,1 s), pour ne pas retarder l'affichage du relief
   let pousses = false; const pousser = () => { if (!pousses) { pousses = true; branchTexture(TS, bCv); bTex.needsUpdate = true; } };
   const avecEspece = (geo, n) => { const g = geo.clone(); g.setAttribute("espece", new InstancedBufferAttribute(new Float32Array(n), 1)); return g; };
-  const mk = (geo, mat, n, shadow) => { const m = new InstancedMesh(geo, mat, n); m.count = 0; m.frustumCulled = false; m.visible = false; m.castShadow = shadow && CS; m.receiveShadow = CS; scene.add(m); return m; };
+  // centre de chaque arbre : il s'efface en entier près de la caméra, sans laisser un bout de tronc
+  const mk = (geo, mat, n, shadow) => { geo.setAttribute("centre", new InstancedBufferAttribute(new Float32Array(n * 3), 3)); const m = new InstancedMesh(geo, mat, n); m.count = 0; m.frustumCulled = false; m.visible = false; m.castShadow = shadow && CS; m.receiveShadow = CS; scene.add(m); return m; };
   // au bord du disque planté autour du cycliste, les arbres s'effacent peu à peu au lieu de s'arrêter net
   const foret = { c: uniform(new Vector2()), r: uniform(99) };
   const lisiere = step(interleavedGradientNoise(screenCoordinate.xy).mul(0.98).add(0.01), smoothstep(0.72, 1, length(positionWorld.xz.sub(foret.c)).div(foret.r)).oneMinus());
   // arbres : effacés tout près de la caméra (sinon une couronne traversée remplit l'écran)
-  const treeMat = o => { const m = new MeshStandardNodeMaterial({ alphaTest: 0.45, ...o }); m.opacityNode = smoothstep(0.022, 0.045, length(positionView)).mul(lisiere); m.alphaToCoverage = E.msaa; if (o.side) m.normalNode = normalize(normalViewGeometry); return m; };
+  const recul = step(interleavedGradientNoise(screenCoordinate.yx.add(7)).mul(0.96).add(0.02), varying(smoothstep(0.026, 0.044, length(attribute("centre", "vec3").sub(cameraPosition)))));
+  const treeMat = o => { const m = new MeshStandardNodeMaterial({ alphaTest: 0.45, ...o }); m.opacityNode = smoothstep(0.012, 0.02, length(positionView)).mul(recul).mul(lisiere); m.alphaToCoverage = E.msaa; if (o.side) m.normalNode = normalize(normalViewGeometry); return m; };
   // le vent balance les arbres : la cime plus que le pied, par bouffées qui traversent la forêt dans le sens du vent
   const { dir: vDir, v: vMoy, g: vRaf, t: vT } = E.vent;
   const balance = haut => {
@@ -593,7 +614,15 @@ export function makeProche(E) {
   };
   const leaves = mk(leafGeo, feuillu(treeMat({ roughness: 0.95 }), 13), MAXT, true);
   const cards = mk(cardsGeometry(light ? 14 : 24), treeMat({ map: leafTexture(), side: DoubleSide, alphaTest: 0.28, roughness: 0.85 }), Math.round(MAXT / 4), false);
-  const cones = mk(coneGeo, treeMat({ roughness: 0.95, flatShading: true }), MAXT, true);
+  // conifères : aiguilles serrées au cœur, sombres ; bouts de branches clairs et déchiquetés
+  const coneMat = treeMat({ roughness: 0.95, side: DoubleSide });
+  {
+    const p = positionWorld.mul(1000 / 3.1), n = texture3D(E.bruit, p, 0).r, n2 = texture3D(E.bruit, p.mul(3.7).add(0.4), 0).r, m = mix(n, n2, 0.55), b = uv().x;
+    coneMat.colorNode = vec4(vec3(1, 1, 0.96).mul(mix(0.32, 1.25, b.mul(b))).mul(smoothstep(0.25, 0.7, m).mul(0.8).add(0.5)), 1);
+    coneMat.opacityNode = step(smoothstep(0.3, 1.02, b).mul(0.62), m).mul(coneMat.opacityNode);
+    coneMat.normalNode = normalize(normalize(normalViewGeometry).add(vec3(n2, n, n2.oneMinus()).sub(0.5).mul(0.9)));
+  }
+  const cones = mk(coneGeo, coneMat, MAXT, true);
   const bareMat = treeMat({ alphaTest: 0.3, side: DoubleSide, roughness: 1 });
   {
     const tu = vec2(uv().x.add(attribute("espece", "float")).div(ESP), uv().y), b = texture(bTex, tu);
@@ -641,10 +670,11 @@ export function makeProche(E) {
       const lum = (r + g + b) / 3;
       const conifer = cls === 2 || (cls === 3 && hA < 0.45) || (cls === 9 && g > r * 1.25 && lum < 0.18 && hA < 0.3);
       const y = E.hy(E.elevXZ(x, z)) - 0.0015, Hs = H * VS, Hm = H / 1000, rot = hA * 6.28;
+      const ici = (m, i) => { m.geometry.attributes.centre.setXYZ(i, x, y + Hs * 0.55, z); return i; };
       if (conifer) {
-        const cw = cr ? Math.min(cr * 2, H * 0.7) / 1000 : Hm * 0.62;
-        _o.position.set(x, y, z); _o.rotation.set(0, rot, 0); _o.scale.set(0.035 / 100, Hs * 0.35, 0.035 / 100); _o.updateMatrix(); trunks.setMatrixAt(nT++, _o.matrix);
-        _o.scale.set(cw, Hs, cw); _o.updateMatrix(); cones.setMatrixAt(nC, _o.matrix);
+        const cw = Math.max(0.0025, cr ? Math.min(cr * 2, H * 0.48) / 1000 : Hm * 0.42);
+        _o.position.set(x, y, z); _o.rotation.set(0, rot, 0); _o.scale.set(0.035 / 100, Hs * 0.35, 0.035 / 100); _o.updateMatrix(); trunks.setMatrixAt(ici(trunks, nT++), _o.matrix);
+        _o.scale.set(cw, Hs, cw); _o.updateMatrix(); cones.setMatrixAt(ici(cones, nC), _o.matrix);
         cones.setColorAt(nC++, tc.copy(dark).offsetHSL((hB - 0.5) * 0.03, 0, (hA - 0.5) * 0.08)); return;
       }
       const narrow = cls === 4;
@@ -652,15 +682,15 @@ export function makeProche(E) {
       // couronne : du sommet jusqu'à mi-hauteur environ, moins pour un arbre bas et large
       const crownH = Math.min(Hs * (narrow ? 0.48 : 0.42), Math.max(wR * 1000 * VS * 1.1, Hs * 0.3));
       if (winter) {
-        _o.position.set(x, y, z); _o.rotation.set(0, rot, 0); _o.scale.set(wR * 2.3, Hs, wR * 2.3); _o.updateMatrix(); bare.setMatrixAt(nB, _o.matrix); bare.geometry.attributes.espece.array[nB] = Math.floor(hB * ESP);
+        _o.position.set(x, y, z); _o.rotation.set(0, rot, 0); _o.scale.set(wR * 2.3, Hs, wR * 2.3); _o.updateMatrix(); bare.setMatrixAt(ici(bare, nB), _o.matrix); bare.geometry.attributes.espece.array[nB] = Math.floor(hB * ESP);
         bare.setColorAt(nB++, tc.copy(barec).offsetHSL((hB - 0.5) * 0.03, 0, (hA - 0.5) * 0.14));
       } else {
-        _o.position.set(x, y, z); _o.rotation.set(0, rot, 0); _o.scale.set(0.0005, Hs - crownH, 0.0005); _o.updateMatrix(); trunks.setMatrixAt(nT++, _o.matrix);
+        _o.position.set(x, y, z); _o.rotation.set(0, rot, 0); _o.scale.set(0.0005, Hs - crownH, 0.0005); _o.updateMatrix(); trunks.setMatrixAt(ici(trunks, nT++), _o.matrix);
         // de près : un petit cœur sombre sous des touffes de feuilles ; plus loin, le cœur seul, à la taille de la couronne
         const pres = nF < cards.instanceMatrix.count && (x - xp) ** 2 + (z - zp) ** 2 < (light ? 0.05 : 0.085), ko = pres ? 0.5 : 1.2;
         _o.position.set(x, y + Hs - crownH * 0.95, z);
-        if (pres) { _o.scale.set(wR, crownH, wR); _o.updateMatrix(); cards.setMatrixAt(nF, _o.matrix); }
-        _o.scale.set(wR * ko, crownH * ko, wR * ko); _o.updateMatrix(); leaves.setMatrixAt(nL, _o.matrix);
+        if (pres) { _o.scale.set(wR, crownH, wR); _o.updateMatrix(); cards.setMatrixAt(ici(cards, nF), _o.matrix); }
+        _o.scale.set(wR * ko, crownH * ko, wR * ko); _o.updateMatrix(); leaves.setMatrixAt(ici(leaves, nL), _o.matrix);
         tc.setRGB(r, g, b, SRGBColorSpace).lerp(green, 0.45).offsetHSL((hA - 0.5) * 0.04, 0, (hB - 0.5) * 0.08);
         if (autumn) tc.lerp(_w.set(hA < 0.5 ? 0xb0742c : 0xc29a3a), 0.45);
         if (pres) cards.setColorAt(nF++, _w.copy(tc).multiplyScalar(1.7));
@@ -717,7 +747,7 @@ export function makeProche(E) {
     }
     bare.geometry.attributes.espece.needsUpdate = true;
     trunks.count = nT; leaves.count = nL; cards.count = nF; cones.count = nC; bare.count = nB;
-    for (const m of all) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
+    for (const m of all) { m.instanceMatrix.needsUpdate = m.geometry.attributes.centre.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
     E.kick();
   }
 

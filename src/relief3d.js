@@ -863,7 +863,7 @@ export async function start(host, opts) {
     hemi.intensity = 1;
     // au lever et au coucher du soleil, le ciel est bien plus clair que le sol : l'œil éclaircit le sol à part
     if (!night) {
-      const g = MathUtils.clamp((1.5 / Math.max(sunL.intensity * lum(sunCol) * haut + lum(hemi.color), 0.02)) ** 0.36, 1, 2.3);
+      const g = MathUtils.clamp((1.5 / Math.max(sunL.intensity * lum(sunCol) * haut + lum(hemi.color), 0.02)) ** 0.36, 1, 2.3) * (near ? 1 + rasant * 0.35 : 1);
       sunL.intensity *= 1 + (g - 1) * 0.6; hemi.color.multiplyScalar(g);
     }
     const recu = sunL.intensity * lum(sunCol) * haut + lum(hemi.color);      // éclairement du sol
