@@ -59,6 +59,27 @@ def sans_allers_retours(p):
             j -= 1
     return res
 
+def sans_crochets(p):
+    """supprime les petits crochets : quand un point du GPX tombe sur la mauvaise voie (bretelle, entrée de rond-point),
+    le tracé y va, fait demi-tour et revient. On retire ce qui est entre deux points voisins si l'on a fait demi-tour entre eux"""
+    k = math.cos(math.radians(p[0][0]))
+    def demi_tour(a, b, c):
+        ux, uy, vx, vy = (b[1] - a[1]) * k, b[0] - a[0], (c[1] - b[1]) * k, c[0] - b[0]; n = math.hypot(ux, uy) * math.hypot(vx, vy)
+        return n > 0 and (ux * vx + uy * vy) / n < -0.7
+    res = []
+    for q in p:
+        res.append(q)
+        while True:
+            coupe = None
+            L, j, n = 0, len(res) - 2, len(res) - 1
+            while j > 0 and L < 160:
+                L += dist(res[j], res[j + 1])
+                if dist(res[j - 1], q) < 25 and L + dist(res[j - 1], res[j]) > 1.6 * dist(res[j - 1], q) and any(demi_tour(res[i - 1], res[i], res[i + 1]) for i in range(j, n)): coupe = j
+                j -= 1
+            if coupe is None: break
+            del res[coupe:-1]
+    return res
+
 def bouts(gpx, geo):
     """les points du GPX sont souvent posés à côté de la route : on ne les garde que s'ils en sont loin"""
     a = [gpx[0]] if dist(gpx[0], geo[0]) > 30 else []
@@ -97,7 +118,7 @@ def caler(pts):
                 seg = bouts(gpx, geo)
             out.extend(q for i, q in enumerate(seg) if i or not out or dist(out[-1], q) > 0.5)
         time.sleep(0.3)
-    out = sans_allers_retours(out)
+    out = sans_crochets(sans_allers_retours(out))
     t = dp(out, 1)
     return [[round(p[0], 5), round(p[1], 5)] for p in t], gardes
 

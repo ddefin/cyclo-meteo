@@ -324,8 +324,9 @@ export function makeProche(E) {
     const [rp, rv, rb, , rc] = await Promise.allSettled([photo, veg, bat, wat, chm]);
     if (rb.status === "fulfilled") c.feats = rb.value;
     c.ok = rp.status === "fulfilled" || rv.status === "fulfilled" || rb.status === "fulfilled";
+    await c.relief;                                 // maisons, routes et arbres se posent sur le relief fin
     if (c.feats && !c.dead) { buildHouses(c); toitures(c); }
-    if (!c.dead) decor.charger(c, wfs);
+    if (!c.dead) decor.charger(c, wfs, c.rues);
     if (rc.status === "fulfilled" && !c.dead) {
       // masque des bâtiments (le sursol les contient aussi) et de l'eau, puis les arbres un par un
       const cv = document.createElement("canvas"); cv.width = cv.height = CN;
@@ -364,12 +365,17 @@ export function makeProche(E) {
         }
       }
     list.sort((a, b) => Math.hypot(a.lo0 + CLO / 2 - lon, (a.la0 + CLA / 2 - lat) * 1.5) - Math.hypot(b.lo0 + CLO / 2 - lon, (b.la0 + CLA / 2 - lat) * 1.5));
+    // le relief de toutes les cases d'abord : c'est lui qui se voit le plus, et tout le reste se pose dessus
+    for (const c of list) {
+      c.rues = wfs("troncon_de_route", { ...c, lo0: c.lo0 - 0.0008, lo1: c.lo1 + 0.0008, la0: c.la0 - 0.0005, la1: c.la1 + 0.0005 }, "geometrie,nature,importance,largeur_de_chaussee,position_par_rapport_au_sol,sens_de_circulation,urbain");
+      c.relief = E.terrain.charger(c, c.rues).then(() => { if (c.dead) return; decor.reposer(c, cells.values()); popAt = null; });
+    }
     queue.unshift(...list); pump();
   }
   function forget(lon, lat) {
     for (const [k, c] of cells) {
       const d = Math.hypot((c.lo0 + CLO / 2 - lon) * E.kx, (c.la0 + CLA / 2 - lat) * 111.2);
-      if (d > 4.5) { c.dead = true; decor.oublier(c); if (c.mesh) { scene.remove(c.mesh); c.mesh.geometry.dispose(); } if (c.img && c.img.close) c.img.close(); cells.delete(k); }
+      if (d > 4.5) { c.dead = true; decor.oublier(c); E.terrain.oublier(c); if (c.mesh) { scene.remove(c.mesh); c.mesh.geometry.dispose(); } if (c.img && c.img.close) c.img.close(); cells.delete(k); }
     }
   }
 
@@ -810,7 +816,7 @@ export function makeProche(E) {
     for (const r of PELOTON) {
       // chacun est posé sur la route, tourné dans le sens de la marche ; la vitesse fait tourner roues et pédalier
       const o = ou(r.av), q = o.p, d = o.dir; q.x -= d.z * r.cote; q.z += d.x * r.cote;
-      r.g.position.copy(q); r.g.rotation.set(0, Math.atan2(d.x, d.z), 0);
+      r.g.position.copy(q); r.g.rotation.set(-Math.atan(o.pente || 0), Math.atan2(d.x, d.z), 0, "YXZ");   // le vélo suit la pente
       if (r.lastP) {
         const dm = Math.hypot(q.x - r.lastP.x, q.z - r.lastP.z) * 1000 / 3.2;   // mètres « à l'échelle du vélo »
         for (const w of r.wheels) w.rotation.x += Math.min(dm / 0.34, 0.9);      // plafonné : sinon la roue semble tourner à l'envers
@@ -837,6 +843,6 @@ export function makeProche(E) {
   }
   function setNight(k) { night.value = k; for (const r of PELOTON) r.feux.visible = k > 0.3; }
   // libère les images décodées (elles ne passent pas par le ramasse-miettes assez vite)
-  function destroy() { setOn(false); loin(null); for (const c of cells.values()) { c.dead = true; decor.oublier(c); if (c.img && c.img.close) c.img.close(); } cells.clear(); }
+  function destroy() { setOn(false); loin(null); for (const c of cells.values()) { c.dead = true; decor.oublier(c); E.terrain.oublier(c); if (c.img && c.img.close) c.img.close(); } cells.clear(); }
   return { destroy, setOn, update, toitAt, loin, setNight, isOn: () => on, routeChanged: () => { decor.colorer(); } };
 }

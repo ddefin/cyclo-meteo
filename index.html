@@ -37,7 +37,7 @@
 (function(){
   "use strict";
   // <dict-v>
-  const DICT_V = {"en":"5c90c8aa09","es":"3bd5e5bd41"};
+  const DICT_V = {"en":"5ebe6c1aa1","es":"63906c9ac9"};
   // </dict-v>
   const LANGS = ["fr","en","es"];
   const NAMES = {fr:"Français",en:"English",es:"Español"};
@@ -690,22 +690,37 @@ html:lang(es) .h.inbest.first::before{content:"Franja"}
 .near3d[aria-pressed="true"]{background:var(--fluo);border-color:var(--fluo);color:var(--fluo-ink)}
 .stage.flying .near3d{display:block}
 @media (max-width:900px),(pointer:coarse){.near3d{height:40px;right:106px;font-size:.72rem;padding:0 11px}}
-@media (max-width:720px){.near3d{top:auto;bottom:12px;right:104px}}
+@media (max-width:720px){.near3d{top:auto;bottom:calc(12px + var(--bas,0px));right:104px}}
 /* vitesse du survol en vue rapprochée : sous le bouton de la vue (au-dessus sur mobile) */
 .speed3d{display:none;position:absolute;right:118px;top:66px;z-index:2;font:700 .8rem/1 var(--f-body);padding:0 14px;height:40px;border-radius:99px;border:1px solid rgba(255,255,255,.25);background:rgba(8,10,9,.72);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);color:#f1f3ee;cursor:pointer}
 .stage.flying.near .speed3d{display:block}
 @media (max-width:900px),(pointer:coarse){.speed3d{height:36px;top:60px;right:106px;font-size:.72rem;padding:0 11px}}
-@media (max-width:720px){.speed3d{top:auto;bottom:60px;right:104px}}
+@media (max-width:720px){.speed3d{top:auto;bottom:calc(60px + var(--bas,0px));right:104px}}
 /* pendant le survol : le bouton jaune met en pause (▶ pour reprendre), la croix arrête */
 .fly.paused::before{border:6px solid transparent;border-left:10px solid currentColor;border-right:0;background:none;width:0;height:0;margin-left:-3px}
 .stop3d{display:none;position:absolute;right:66px;top:14px;z-index:2;width:44px;height:44px;border-radius:50%;border:1px solid rgba(255,255,255,.25);background:rgba(8,10,9,.72);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);color:#f1f3ee;cursor:pointer;font:600 1.1rem/1 var(--f-body)}
 .stage.flying .stop3d{display:block}
 @media (max-width:900px),(pointer:coarse){.stop3d{width:40px;height:40px;right:60px}}
-@media (max-width:720px){.stop3d{top:auto;bottom:12px;right:56px}}
+@media (max-width:720px){.stop3d{top:auto;bottom:calc(12px + var(--bas,0px));right:56px}}
 @media (max-width:720px){.radar3d{top:auto;bottom:118px;right:10px}}
 .flyhud{position:absolute;left:0;right:0;bottom:0;height:4px;background:rgba(255,255,255,.12);pointer-events:none}
 .flyhud i{display:block;height:100%;width:0;background:var(--fluo)}
-@media (max-width:720px){.fly{top:auto;bottom:72px;right:10px}.stage.flying .fly{bottom:12px}}
+/* avec l'altitude du tracé : le profil du parcours, rempli au fil du survol, et la pente du moment */
+.flyhud.profil{left:14px;right:auto;bottom:14px;width:min(400px,calc(100% - 342px));height:auto;background:rgba(8,10,9,.72);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:8px 12px 10px}
+.flyhud.profil i{display:none}
+.flyhud svg{display:block;width:100%;height:38px;margin-top:6px;overflow:visible}
+.flyhud p{display:flex;align-items:baseline;gap:10px;margin:0;font:500 .74rem/1.1 var(--f-mono);color:#d7ddd5;white-space:nowrap}
+.flyhud p b{font:800 1.2rem/1 var(--f-display);color:#f1f3ee}
+.flyhud p .monte{color:#ffb35c}.flyhud p .descend{color:#7fd6ff}
+@media (max-width:900px),(pointer:coarse){.flyhud.profil{width:min(400px,calc(100% - 28px))}}
+@media (max-width:720px){
+  .flyhud.profil{left:0;right:0;bottom:0;width:auto;border-radius:0;border-width:1px 0 0;padding:5px 10px 6px;display:flex;align-items:center;gap:12px}
+  .flyhud.profil[hidden]{display:none}
+  .flyhud.profil p{flex:0 0 5.6rem;flex-direction:column;gap:3px;font-size:.62rem}.flyhud.profil p b{font-size:1rem}
+  .flyhud.profil svg{flex:1;width:auto;min-width:0;height:32px;margin:0}
+  .stage.flying.avecprofil{--bas:46px}
+}
+@media (max-width:720px){.fly{top:auto;bottom:72px;right:10px}.stage.flying .fly{bottom:calc(12px + var(--bas,0px))}}
 .wscale{position:absolute;right:14px;bottom:14px;width:min(300px,calc(100% - 28px));background:rgba(8,10,9,.72);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:8px 12px;pointer-events:none;font:500 .6rem/1.2 var(--f-mono);letter-spacing:.08em;text-transform:uppercase;color:#a6b0a6}
 .wscale i{display:block;height:6px;border-radius:3px;margin:6px 0 4px;background:linear-gradient(90deg,#bfe6ff 0%,#5fd3ff 15.4%,#7cf08a 30.8%,#ffe14a 46.2%,#ff9a2e 61.5%,#ff4d6d 76.9%,#c77dff 100%)}
 .wscale em{display:flex;justify-content:space-between;font-style:normal;letter-spacing:0;text-transform:none}
@@ -959,7 +974,7 @@ details p{color:var(--muted);margin-top:10px;max-width:46rem}
     <button type="button" class="stop3d" id="stopBtn" title="Arrêter le survol" aria-label="Arrêter le survol">✕</button>
     <button type="button" class="speed3d" id="speedBtn" title="Vitesse du survol : plus lent pour mieux voir les bâtiments et les forêts">Vitesse normale</button>
     <button type="button" class="near3d" id="nearBtn" aria-pressed="false" title="Maisons, immeubles et forêts en volume, photo aérienne en haute définition">Vue rapprochée</button>
-    <div class="flyhud" id="flyHud" hidden><i id="flyBar"></i></div>
+    <div class="flyhud" id="flyHud" hidden><p hidden><b id="flyAlt"></b><span id="flyPente"></span></p><svg id="flyProfil" viewBox="0 0 1000 40" preserveAspectRatio="none" aria-hidden="true" hidden><defs><linearGradient id="flyFait"><stop offset="0" stop-color="#d7ff3d" stop-opacity=".95"/><stop offset="0" stop-color="#d7ff3d" stop-opacity=".95"/><stop offset="0" stop-color="#fff" stop-opacity=".34"/><stop offset="1" stop-color="#fff" stop-opacity=".34"/></linearGradient></defs><path fill="url(#flyFait)"/></svg><i id="flyBar"></i></div>
     <div class="wscale"><span>Force du vent sur les flèches</span><i></i><em><b>0</b><b>10</b><b>20</b><b>30</b><b>40</b><b>50</b><b>65 km/h</b></em></div>
   </div>
   <div class="stage-foot">
@@ -1989,6 +2004,26 @@ function brg(p,q){const a=rad(p[0]),b=rad(q[0]),dl=rad(q[1]-p[1]);return(Math.at
       return c;
     };
   }
+  // altitude le long du tracé (js/sortie-vcve.json : un point tous les 25 m, en décimètres), à défaut celle du GPX
+  function profil(g){
+    let z=g&&g.alt&&g.alt.map(v=>v/10);
+    if(!z){const p=g?g.pts:P,e=g?2:3;if(!p||p.some(q=>!(q[e]>-50)))return null;const c=cumKm(p),L=c.at(-1),n=Math.round(L*20);let k=1;z=Array.from({length:n+1},(_,i)=>{const d=L*i/n;while(k<p.length-1&&c[k]<d)k++;const f=Math.min(1,Math.max(0,(d-c[k-1])/(c[k]-c[k-1]||1)));return p[k-1][e]+(p[k][e]-p[k-1][e])*f})}
+    const n=z.length-1,pas=g&&g.alt?25:50,lo=Math.min(...z),hi=Math.max(...z),y=v=>38-(v-lo)/Math.max(30,hi-lo)*34,N=Math.min(n,400);
+    let d="M0 40";for(let i=0;i<=N;i++)d+="L"+(i/N*1000).toFixed(1)+" "+y(z[Math.round(i/N*n)]).toFixed(1);
+    // pente mesurée sur 100 m autour du cycliste
+    const w=Math.round(50/pas);
+    return{trace:d+"L1000 40Z",a:u=>{const i=Math.min(n,Math.max(0,Math.round(u*n))),a=Math.max(0,i-w),b=Math.min(n,i+w);return{alt:Math.round(z[i]),pente:Math.round((z[b]-z[a])/((b-a)*pas)*100)}}};
+  }
+  function montrerProfil(pr){
+    const h=$("flyHud"),s=$("flyProfil");h.classList.toggle("profil",!!pr);stage.classList.toggle("avecprofil",!!pr);h.querySelector("p").hidden=!pr;s.toggleAttribute("hidden",!pr);
+    if(pr)s.querySelector("path").setAttribute("d",pr.trace);
+  }
+  function avancerProfil(pr,u){
+    const{alt,pente}=pr.a(u),st=$("flyProfil").querySelectorAll("stop"),e=$("flyPente"),t=pente>0?"montée à "+pente+" %":pente<0?"descente à "+-pente+" %":"plat";
+    st[1].setAttribute("offset",u);st[2].setAttribute("offset",u);
+    const A=alt+" m";if($("flyAlt").textContent!==A)$("flyAlt").textContent=A;
+    if(e.dataset.t!==t){e.dataset.t=t;e.textContent=t;e.className=pente>1?"monte":pente<-1?"descend":""}
+  }
   let flyR=null,flyKey="";
   async function startFly(){
     if(!view)return;
@@ -2006,11 +2041,11 @@ function brg(p,q){const a=rad(p[0]),b=rad(q[0]),dl=rad(q[1]-p[1]);return(Math.at
     if(flyKey!==key){flyKey=key;try{flyR=await meteoParcours(route,dep)}catch(e){flyR=null}}
     btn.disabled=false;
     const at=flyR?wxAtFactory(flyR,dep,speed):(u=>lastC?{...lastC,quand:"Au km "+Math.round(u*cumKm(route).at(-1))+" · météo du départ"}:null);
-    const bar=$("flyBar");$("flyHud").hidden=false;
+    const bar=$("flyBar"),pr=profil(sortie&&fg?sortie.groupes[fg]:null);montrerProfil(pr);if(pr)avancerProfil(pr,0);$("flyHud").hidden=false;
     btn.textContent="Mettre en pause";btn.setAttribute("aria-pressed","true");btn.title="Mettre en pause";btn.setAttribute("aria-label","Mettre en pause");btn.classList.remove("paused");stage.classList.add("flying");
     view.flyover({seconds:matchMedia("(max-width:720px)").matches?45:60,
       wxAt:u=>{const c=at(u);if(!c)return null;paintWx(c,toWx(c));return toWx(c)},
-      onStep:u=>{bar.style.width=(u*100).toFixed(1)+"%"},
+      onStep:u=>{bar.style.width=(u*100).toFixed(1)+"%";if(pr)avancerProfil(pr,u)},
       onEnd:()=>{$("nearBtn").setAttribute("aria-pressed","false");$("nearBtn").textContent="Vue rapprochée";$("flyHud").hidden=true;btn.textContent="Survoler le parcours";btn.setAttribute("aria-pressed","false");btn.removeAttribute("title");btn.removeAttribute("aria-label");btn.classList.remove("paused");stage.classList.remove("flying","near");if(lastC)showWx(lastC)}});
   }
   const weather=sortieP.then(async s=>{
@@ -2103,7 +2138,7 @@ function brg(p,q){const a=rad(p[0]),b=rad(q[0]),dl=rad(q[1]-p[1]);return(Math.at
   // le script et le premier fichier du relief, demandés en même temps et une seule fois ; après un échec, on pourra redemander
   function fichiers3D(){
     if(!apercu){const a=apercu=telecharger("js/relief/"+TUILES.fichiers[light?"mobile":"bureau"]);a.catch(()=>{if(apercu===a)apercu=null})}
-    if(!mod){const m=mod=charger3D("js/relief3d.js?v=bdd7b63365");m.catch(()=>{if(mod===m)mod=null})}
+    if(!mod){const m=mod=charger3D("js/relief3d.js?v=10004eb824");m.catch(()=>{if(mod===m)mod=null})}
     return {mod,apercu};
   }
   /* Préchargement : une fois la page affichée, au premier geste du visiteur (défilement, appui, touche), ou après 2 s de
