@@ -10,11 +10,13 @@ import {
 } from "three/webgpu";
 import {
   Fn, Loop, If, abs, attribute, cameraViewMatrix, clamp, cos, dot, float, floor, fract, length, log2, luminance, max, min, mix, mod, normalize,
-  positionGeometry, positionWorld, pow, sin, smoothstep, sqrt, step, texture, texture3D, uniform, uv, varying, vec2, vec3, vec4
+  positionGeometry, positionWorld, pow, sign, sin, smoothstep, sqrt, step, texture, texture3D, uniform, uv, varying, vec2, vec3, vec4
 } from "three/tsl";
 
 const NC = 16;                                     // cases par côté de tuile
 const H2 = v => v.mul(v);
+
+export const decoder = q => { const a = q.mul(2).sub(1); return a.mul(abs(a)); };
 
 export function makeSurface(E) {
   const { light, scene, M, A, ext, W, D, cx, cz, kx, KM_LAT, EXAG, altTex, bruit, photo, tiles } = E;
@@ -60,23 +62,30 @@ export function makeSurface(E) {
   const matSur = mat("sursol", () => vec4(nomme("sursol").r, 0, 0, 1));
   // volume affiché (unités de la scène) : petit relief et arbres ; les bâtiments sont dessinés à part
   const matHaut = mat("hauteurs", () => {
-    const bati = smoothstep(0.08, 0.45, nomme("bati").r), h = nomme("sursol").r.mul(40);
+    const u = vuv(), e = 1.4 / RES, bati = smoothstep(0.08, 0.45, nomme("bati").r), h0 = nomme("sursol").r.mul(40);
+    // cimes adoucies à l'intérieur des bois (le relief des houppiers est ajouté plus finement), lisières franches
+    let moy = h0.mul(2); for (const [a, b] of [[e, 0], [-e, 0], [0, e], [0, -e]]) moy = moy.add(nomme("sursol", u.add(vec2(a, b))).r.mul(40));
+    const h = mix(h0, moy.div(6), smoothstep(3, 9, h0).mul(0.85));
     const arbres = h.mul(smoothstep(1.5, 4, h)).mul(bati.oneMinus()).mul(smoothstep(0.2, 0.6, nomme("eau").r).oneMinus());
     return vec4(nomme("micro").r.mul(255).sub(128).div(10).mul(EXAG).add(arbres.mul(CAN)).div(1000).mul(bords(vuv())), 0, 0, 1);
   });
+  // composante de normale sur un octet, plus précise près de zéro
+  const code = x => sign(x).mul(sqrt(abs(x))).mul(0.5).add(0.5);
   const nHaut = texture(tVide), nSur = texture(tVide);
   // normales de la surface affichée (x, z), occlusion du ciel, part de bâti
   const matGeo = mat("normales", () => {
-    const u = vuv(), e = 1 / RES, at = o => altAt(u.add(o)).add(nHaut.sample(u.add(o)).level(0).r);
-    const gx = at(vec2(e, 0)).sub(at(vec2(-e, 0))).div(uTaille.x.mul(2 * e / 1000)), gz = at(vec2(0, -e)).sub(at(vec2(0, e))).div(uTaille.y.mul(2 * e / 1000));
-    const n = normalize(vec3(gx.negate(), 1, gz.negate()));
+    const u = vuv(), at = o => altAt(u.add(o)).add(nHaut.sample(u.add(o)).level(0).r);
+    const pente = e => vec2(at(vec2(e, 0)).sub(at(vec2(-e, 0))).div(uTaille.x.mul(2 * e / 1000)), at(vec2(0, -e)).sub(at(vec2(0, e))).div(uTaille.y.mul(2 * e / 1000)));
+    // champs : pente mesurée sur ~75 m, sans le grain des altitudes ; bois et haies : sur ~35 m
+    const g = mix(pente((light ? 2 : 3) / RES), pente(1.3 / RES), smoothstep(0.03, 0.08, nSur.sample(u).level(light ? 0 : 1).r));
+    const n = normalize(vec3(g.x.negate(), 1, g.y.negate()));
     const h0 = nSur.sample(u).level(0).r.mul(40), occ = float(0).toVar();
     Loop({ start: 0, end: 8, type: "int", condition: "<", name: "k" }, ({ k }) => {
       const an = float(k).mul(Math.PI / 4).add(0.3), dir = vec2(cos(an), sin(an)), m = float(0).toVar();
       for (const [d, l] of [[16, 0], [38, 0.5], [90, 1.5], [200, 2.5]]) m.assign(max(m, nSur.sample(u.add(dir.mul(d).div(uTaille))).level(l).r.mul(40).sub(h0).div(d)));
       occ.addAssign(m.div(sqrt(m.mul(m).add(1))));
     });
-    return vec4(n.x.mul(0.5).add(0.5), n.z.mul(0.5).add(0.5), float(1).sub(occ.div(8).mul(1.15)).clamp(0.2, 1), nomme("bati").r);
+    return vec4(code(n.x), code(n.z), float(1).sub(occ.div(8).mul(1.15)).clamp(0.2, 1), nomme("bati").r);
   });
   // couleur du sol (racine carrée) ; alpha : 0 eau, 0,5 terre, 1 forêt
   const uOrig = uniform(new Vector4());                                  // tuile → scène (km)
@@ -92,7 +101,7 @@ export function makeSurface(E) {
       t.addAssign(mix(uCult.element(i), uCult.element(i.add(1)), smoothstep(0.35, 0.65, nu)).rgb.mul(fract(nu.mul(5.3)).mul(0.22).add(0.86)).mul(ok)); p.addAssign(ok);
     }
     const relief = bruit2(xz, 0.9, 0.3).sub(0.45).mul(0.35).add(1);
-    c.assign(mix(c, t.div(max(p, 1)).mul(0.74).mul(detail).mul(relief), p.div(4).mul(0.9)));
+    c.assign(mix(c, t.div(max(p, 1)).mul(0.95).mul(detail).mul(relief), p.div(4).mul(0.9)));
     const h = nomme("sursol").r.mul(40), bois = smoothstep(2.5, 6, h).mul(smoothstep(0.08, 0.45, nomme("bati").r).oneMinus());
     c.assign(mix(c, couleurBois(photo(nomme("photo").rgb), l, xz), bois));
     const eau = smoothstep(0.12, 0.5, nomme("eau").r);
@@ -158,7 +167,7 @@ export function makeSurface(E) {
     m.colorNode = vec4(mix(col, rgb, rk), 1);
     m.aoNode = mix(float(1), geo.b.mul(mix(float(1), cime.mul(0.5).add(0.6), kBois)), fondu.oneMinus());
     m.roughnessNode = mix(float(1).sub(uWet.mul(kBois.oneMinus()).mul(0.2)), 0.12, kEau);
-    const gn = geo.rg.mul(2).sub(1);
+    const gn = decoder(geo.rg);
     const nW = normalize(vec3(gn.x.add(nc.x.mul(kBois).mul(0.75)).mul(fondu.mul(0.8).oneMinus()), sqrt(max(float(1).sub(dot(gn, gn)), 0.05)), gn.y.add(nc.y.mul(kBois).mul(0.75)).mul(fondu.mul(0.8).oneMinus())).add(E.rides(wp).mul(kEau)));
     m.normalNode = normalize(cameraViewMatrix.mul(vec4(nW, 0)).xyz);
     m.emissiveNode = E.reflets(nW, wp, kEau, kBois).add(rgb.mul(rk).mul(0.5)).add(E.lampes(wp, geo.a));

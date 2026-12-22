@@ -17,7 +17,7 @@ const T = {
   9: "6c7a45/7a7a4c 6b7b45/78794b 64813f/6f7f45 578b3b/64863f 5a8c3c/6a8a44 7b914c/8a9452 989a60/8b9054 a29d68/94935c 879256/949259 728746/7d8649 6e7f45/7a7f4b 6c7b45/7b7b4d",
 };
 // feuillus : deux teintes et part de la couleur de la photo qu'elles remplacent
-const FEUILLUS = "77695a/8b7a62/1 77695a/8b7a62/1 7b6e58/8a8058/.95 78864a/8c9550/.8 517a35/64853c/.45 456b30/547537/.35 41652d/50702f/.35 43642d/57702f/.35 5a7032/73753a/.5 a07a35/7d7a38/.8 93683c/8a704a/.92 7d6a55/8e7a60/1";
+const FEUILLUS = "85796c/978874/1 85796c/978874/1 857a68/918760/.95 78864a/8c9550/.8 517a35/64853c/.45 456b30/547537/.35 41652d/50702f/.35 43642d/57702f/.35 5a7032/73753a/.5 a07a35/7d7a38/.8 94704c/8f7a5a/.92 887a69/978671/1";
 // au-delà des tuiles, pas de registre : part des champs « clairs » de la photo repeints en blé en herbe ou en labour
 const CHAMPS = [1, 1, 0.9, 0.75, 0.6, 0.35, 0, 0, 0.15, 0.55, 0.85, 1];
 
@@ -49,7 +49,7 @@ export function makeSaison(bruit) {
   const couleurBois = (c, l, xz) => {
     const conif = smoothstep(0.02, 0.011, l).mul(0.85), n = smoothstep(0.32, 0.68, bruit2(xz, 0.21, 0.15).mul(0.6).add(bruit2(xz.yx, 1.3, 0.55).mul(0.4)));
     const vert = mix(c.mul(1.25), vec3(0.036, 0.056, 0.017).mul(l.div(0.026).clamp(0.5, 1.7)), 0.45);
-    const teinte = mix(uFeuA, uFeuB, n).mul(l.div(0.026).clamp(0.6, 1.5).mul(0.35).add(0.6)).mul(0.62);
+    const teinte = mix(uFeuA, uFeuB, n).mul(l.div(0.026).clamp(0.6, 1.5).mul(0.35).add(0.6)).mul(0.8);
     return mix(vert, teinte, uFeuK.mul(conif.oneMinus()));
   };
   // hors registre parcellaire (paysage lointain) : les champs clairs de la photo prennent la couleur du moment

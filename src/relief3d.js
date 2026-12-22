@@ -22,7 +22,7 @@ import {
   InstancedBufferGeometry, NoToneMapping, Vector2, NoColorSpace, RepeatWrapping, PlaneGeometry, IcosahedronGeometry, BoxGeometry, Vector4, Matrix4
 } from "three/webgpu";
 import {
-  uniform, uniformArray, texture, uv, positionWorld, positionLocal, positionViewDirection, normalView, cameraViewMatrix,
+  uniform, uniformArray, texture, uv, positionWorld, positionLocal, positionViewDirection, normalView, normalFlat, cameraViewMatrix,
   vec2, vec3, vec4, float, Fn, Loop, If, mix, smoothstep, clamp, max, min, exp, sin, sqrt, pow, dot, normalize, select,
   instancedBufferAttribute, interleavedGradientNoise, texture3D, attribute, vertexColor, varying, cross, floor, fract, abs, mod, fog, renderOutput, convertToTexture, luminance, modelWorldMatrixInverse, cameraPosition,
   screenCoordinate, cameraProjectionMatrix, modelViewMatrix, Break, length, pass, mrt, output, screenUV, builtinAOContext
@@ -33,7 +33,7 @@ import { fsr1 } from "three/examples/jsm/tsl/display/FSR1Node.js";
 import { makeProche } from "./proche.js";
 import { makeLointain } from "./lointain.js";
 import { makeSaison } from "./saison.js";
-import { makeSurface } from "./surface.js";
+import { decoder, makeSurface } from "./surface.js";
 import { makeVillages } from "./villages.js";
 
 const KM_LAT = 111.2;
@@ -343,7 +343,7 @@ export async function start(host, opts) {
     const { rgb, k: rk } = radar(wp);
     m.colorNode = vec4(mix(col, rgb, rk), 1);
     m.roughnessNode = mix(float(1).sub(uWet.mul(kBois.oneMinus()).mul(0.55)), 0.1, kEau);   // sol mouillé : moins rugueux ; eau : lisse
-    const gn = geo.rg.mul(2).sub(1).mul(kBois.oneMinus());
+    const gn = decoder(geo.rg).mul(kBois.oneMinus());
     const nW = normalize(vec3(gn.x, sqrt(max(float(1).sub(dot(gn, gn)), 0.05)), gn.y).add(rides(wp).mul(kEau)));
     m.normalNode = normalize(cameraViewMatrix.mul(vec4(nW, 0)).xyz);
     m.emissiveNode = reflets(nW, wp, kEau, kBois).add(rgb.mul(rk).mul(0.5)).add(lampes(wp, geo.a));
@@ -386,7 +386,7 @@ export async function start(host, opts) {
     if (effets) {
       const pre = pass(scene, camPre, { samples: 0 });   // passe rapide : profondeur et normales, sans les objets transparents
       pre.transparent = false; pre.overrideMaterial = new MeshBasicNodeMaterial();
-      pre.setMRT(mrt({ output: normalView }));
+      pre.setMRT(mrt({ output: normalFlat }));      // normales tirées de la surface dessinée : forêts et maisons comprises
       aoN = ao(pre.getTextureNode("depth"), pre.getTextureNode(), camera);
       aoN.resolutionScale = 0.5; aoN.samples.value = 12;
       sp.contextNode = builtinAOContext(aoN.getTextureNode().sample(screenUV).r);
@@ -1266,5 +1266,5 @@ export async function start(host, opts) {
   function setSpeed(k) { speedK = k; kick(); return speedK; }
   function pauseFly(v) { if (fly) { fly.paused = !!v; kick(); } return !!(fly && fly.paused); }
   return { setWeather, destroy, flyover, stopFly, pauseFly, setSpeed, paused: () => !!(fly && fly.paused), flying: () => !!fly, setNear, near: () => near, addMarkers, setRadar, extent: () => ({ ...ext }),
-    interne: { renderer, scene, camera, chaine, echelle, clouds, filets: filU.mesh, world, fines: () => fines, ech: () => ech, aller: u => { if (fly) { fly.u = u; fly.first = true; } }, plonge: v => { arrivee = v; }, cadre, surface, villages, tourne: a => { az = a; idle = -1e9; }, resize, uBord, tacheU, roadU, skyU } };   // pour les tests
+    interne: { renderer, scene, camera, chaine, echelle, clouds, filets: filU.mesh, world, fines: () => fines, ech: () => ech, aller: u => { if (fly) { fly.u = u; fly.first = true; } }, plonge: v => { arrivee = v; }, cadre, surface, villages, hiU, hemi, sunL, tourne: a => { az = a; idle = -1e9; }, resize, uBord, tacheU, roadU, skyU } };   // pour les tests
 }
