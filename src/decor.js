@@ -15,6 +15,8 @@ const hash = (a, b) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453;
 export function makeDecor(E, VS) {
   const M = 1 / 1000;                              // mètres → unités de la scène (à plat)
   const sol = (x, z) => E.hy(E.elevXZ(x, z));
+  // altitude de la route pour qui avance dans la direction (dx, dz) : le tablier du pont s'il y en a un
+  const route = (x, z, dx, dz) => { const h = E.terrain.tablier(x, z, dx, dz); return h == null ? sol(x, z) : E.hy(h); };
 
   // --- routes ---
   // rue : distance le long (m), écart à l'axe (m), demi-largeur (m), genre (0 bitume, 1 deux voies, 2 bord seul, 3 gravier, 4 sentier)
@@ -48,6 +50,8 @@ export function makeDecor(E, VS) {
     rueMat.emissiveNode = E.ciel.mul(fres.mul(0.7).add(0.04)).mul(flaque.mul(loin.mul(0.6).add(0.1)).add(E.uWet.mul(dur).mul(0.07)));
     // le bord est mangé par l'herbe
     const bord = w.sub(abs(v)).sub(n1.mul(0.5)).add(0.1);
+    // au loin, le relief est simplifié : la route se soulève un peu pour ne pas passer dessous
+    rueMat.positionNode = positionLocal.add(vec3(0, length(positionLocal.sub(cameraPosition)).mul(0.0009), 0));
     rueMat.opacityNode = smoothstep(0, max(pv, 0.25), bord).mul(mix(mix(0.9, 0.6, step(3.5, g)), 1, dur));
   }
 
@@ -84,7 +88,7 @@ export function makeDecor(E, VS) {
     L.forEach((r, id) => { for (const q of r.pts) { const k = kg(q.x, q.z); (G.get(k) || G.set(k, []).get(k)).push([q.x, q.z, r.w, id]); } });
     const libre = (x, z, id) => { for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const q of G.get(kg(x + i * 0.01, z + j * 0.01)) || []) if (q[3] !== id && Math.hypot(x - q[0], z - q[1]) * 1000 < Math.hypot(q[2] + 0.2, 2.5)) return false; return true; };
     L.forEach((r, id) => {
-      if (r.p.urbain || r.chemin === 4) return;
+      if (r.p.urbain || r.chemin === 4 || r.pont) return;
       for (let i = 1; i < r.pts.length; i++) {
         const a = r.pts[i - 1], b = r.pts[i]; if (!pres.has(maille(a.x, a.z))) continue;
         const d = b.s - a.s, ux = (b.x - a.x) / d, uz = (b.z - a.z) / d;
@@ -102,8 +106,57 @@ export function makeDecor(E, VS) {
     const m = new Mesh(g, herbeMat); m.receiveShadow = E.shadows; m.layers.set(1); return m;
   }
 
+  // --- ponts : dalle, garde-corps et piles ---
+  const beton = new MeshStandardNodeMaterial({ roughness: 0.92, metalness: 0, side: DoubleSide });
+  {
+    const n = texture3D(E.bruit, positionWorld.mul(vec3(60, 25, 60)), 0).r, n2 = texture3D(E.bruit, positionWorld.mul(410), 0).r;
+    beton.colorNode = vec4(mix(vec3(0.36, 0.35, 0.33).mul(n.mul(0.55).add(0.7)).mul(n2.mul(0.25).add(0.87)).mul(E.uWet.mul(0.3).oneMinus()), vec3(0.8, 0.83, 0.87), E.uFrost.mul(0.35)), 1);
+  }
+  function ouvrages(O, A) {
+    if (!O.length) return null;
+    const pos = [], libre = (x, z, soi, m) => A.every(r => r === soi || r.pts === soi || r.pts.every(q => Math.hypot(x - q.x, z - q.z) * 1000 > Math.hypot(r.w + m, 2.5)));
+    const quad = (a, b, c, d) => pos.push(...a, ...b, ...c, ...a, ...c, ...d);
+    for (const { pts, w } of O) {
+      const W = w + 0.9; let av = null;
+      pts.forEach((q, i) => {
+        const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], d = Math.hypot(b.x - a.x, b.z - a.z) || 1e-9, nx = -(b.z - a.z) / d * M, nz = (b.x - a.x) / d * M;
+        const P = (o, h) => [q.x + nx * o, q.y + h * VS, q.z + nz * o];
+        // pas de garde-corps là où une autre route rejoint le pont
+        const g = [-1, 1].map(e => libre(q.x + nx * W * e, q.z + nz * W * e, pts, 0.4) ? 1 : 0.02);
+        const T = [P(-W, g[0]), P(-W, -1.15), P(W, -1.15), P(W, g[1]), P(W - 0.25, g[1]), P(W - 0.25, 0.01), P(0.25 - W, 0.01), P(0.25 - W, g[0])];
+        if (av) for (let k = 0; k < 8; k++) quad(av[k], T[k], T[(k + 1) % 8], av[(k + 1) % 8]);
+        av = T;
+      });
+      // piles tous les 20 m environ, jamais sur la route du dessous
+      const S = pts[pts.length - 1].s, n = Math.floor(S / 20);
+      for (let k = 1; k <= n; k++) {
+        const s = S * k / (n + 1), i = Math.max(1, pts.findIndex(q => q.s >= s)), a = pts[i - 1], b = pts[i], f = (s - a.s) / (b.s - a.s || 1), x = a.x + (b.x - a.x) * f, z = a.z + (b.z - a.z) * f, y = a.y + (b.y - a.y) * f - 1.1 * VS, bas = sol(x, z) - 1 * M;
+        if (y - bas < 4 * M || !libre(x, z, pts, 1.2)) continue;
+        const d = Math.hypot(b.x - a.x, b.z - a.z) || 1e-9, ux = (b.x - a.x) / d * 0.45 * M, uz = (b.z - a.z) / d * 0.45 * M, vx = -(b.z - a.z) / d * W * 0.62 * M, vz = (b.x - a.x) / d * W * 0.62 * M;
+        const c = [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([p, r]) => [x + ux * p + vx * r, z + uz * p + vz * r]);
+        for (let j = 0; j < 4; j++) { const p = c[j], r = c[(j + 1) % 4]; quad([p[0], bas, p[1]], [r[0], bas, r[1]], [r[0], y, r[1]], [p[0], y, p[1]]); }
+      }
+    }
+    const g = new BufferGeometry(); g.setAttribute("position", new BufferAttribute(new Float32Array(pos), 3)); g.computeVertexNormals();
+    const m = new Mesh(g, beton); m.castShadow = m.receiveShadow = E.shadows; return m;
+  }
+  // le relief fin d'une case voisine vient d'arriver : les routes et les herbes qui y débordent se reposent dessus
+  function reposer(c, cases) {
+    const x0 = E.toX(c.lo0), x1 = E.toX(c.lo1), z0 = E.toZ(c.la1), z1 = E.toZ(c.la0), dans = (x, z) => x >= x0 && x <= x1 && z >= z0 && z <= z1;
+    for (const v of cases) {
+      if (v === c || !v.decor || Math.abs(v.ci - c.ci) > 1 || Math.abs(v.cj - c.cj) > 1) continue;
+      for (const m of v.decor.children) {
+        const H = m.userData.haut, t = m.geometry && m.geometry.attributes.touffe, a = H ? m.geometry.attributes.position : t; if (!a) continue;
+        const e = a.itemSize, A = a.array; let n = 0;
+        for (let i = 0, k = 0; i < A.length; i += e, k++) if (dans(A[i], A[i + 2]) && !(H && H[k] !== H[k])) { A[i + 1] = sol(A[i], A[i + 2]) + (H ? H[k] : 0); n++; }
+        if (n) a.needsUpdate = true;
+      }
+    }
+    poserRuban(dans);
+  }
+
   function routes(c, feats) {
-    const pos = [], rue = [], bout = [], idx = [], nor = [], A = [];
+    const pos = [], rue = [], bout = [], idx = [], nor = [], haut_ = [], A = [], O = [];
     // nombre de tronçons à chaque extrémité : au-delà de deux, c'est un carrefour
     const cle = p => p[0].toFixed(6) + "," + p[1].toFixed(6), deg = new Map();
     const L = [];
@@ -136,7 +189,10 @@ export function makeDecor(E, VS) {
         pts.push({ x, z, s: S });
       }
       if (pts.length < 2) continue;
-      A.push({ pts, w, p, chemin, S });
+      // pont : le profil calculé avec le relief fin, et un ouvrage en béton sous la chaussée
+      const pont = E.terrain.profil(c, l);
+      if (pont) { let k = 1; const T = pont.pts; for (const q of pts) { while (k < T.length - 1 && T[k].s < q.s) k++; const a = T[k - 1], b = T[k]; q.y = E.hy(a.h + (b.h - a.h) * Math.min(1, Math.max(0, (q.s - a.s) / (b.s - a.s || 1)))); } O.push({ pts, w }); }
+      A.push({ pts, w, p, chemin, S, pont });
       const c0 = (deg.get(cle(l[0])) || 0) > 2, c1 = (deg.get(cle(l[l.length - 1])) || 0) > 2;
       const zebre = !chemin && p.urbain && S > 26 && lg >= 4 && hash(l[0][0] * 1e4, l[0][1] * 1e4) > 0.45 ? 1 : 0;
       const haut = (0.16 + 0.03 * (6 - imp({ p }))) * M, o = pos.length / 3;
@@ -148,7 +204,7 @@ export function makeDecor(E, VS) {
         const nx = -(b.z - a.z) / d * w * M * k, nz = (b.x - a.x) / d * w * M * k, dj = Math.min(c0 ? q.s : 99, c1 ? S - q.s : 99, 99);
         for (const e of [-1, 1]) {
           const x = q.x + nx * e, z = q.z + nz * e;
-          pos.push(x, sol(x, z) + haut, z); nor.push(0, 1, 0); rue.push(q.s, w * e, w, genre); bout.push(dj, zebre);
+          pos.push(x, (pont ? q.y : sol(x, z)) + haut, z); haut_.push(pont ? NaN : haut); nor.push(0, 1, 0); rue.push(q.s, w * e, w, genre); bout.push(dj, zebre);
         }
         if (i) { const j = o + i * 2; idx.push(j - 2, j - 1, j, j - 1, j + 1, j); }
       });
@@ -157,7 +213,7 @@ export function makeDecor(E, VS) {
     const g = new BufferGeometry();
     g.setAttribute("position", new BufferAttribute(new Float32Array(pos), 3)); g.setAttribute("normal", new BufferAttribute(new Float32Array(nor), 3));
     g.setAttribute("rue", new BufferAttribute(new Float32Array(rue), 4)); g.setAttribute("bout", new BufferAttribute(new Float32Array(bout), 2)); g.setIndex(idx);
-    const m = new Mesh(g, rueMat); m.receiveShadow = E.shadows; m.renderOrder = 1; return [m, herbes(A)].filter(Boolean);
+    const m = new Mesh(g, rueMat); m.receiveShadow = E.shadows; m.renderOrder = 1; m.userData.haut = haut_; return [m, herbes(A), ouvrages(O, A)].filter(Boolean);
   }
 
   // --- repères du paysage ---
@@ -253,10 +309,10 @@ export function makeDecor(E, VS) {
     return { ponct, res, pyl, lig };
   }
   // charge le décor d'une case ; wfs(couche, case, champs) → liste d'objets
-  async function charger(c, wfs) {
+  async function charger(c, wfs, rues) {
     c.decor = new Group(); c.decor.visible = E.actif(); E.scene.add(c.decor);
     await Promise.all([
-      wfs("troncon_de_route", c, "geometrie,nature,importance,largeur_de_chaussee,position_par_rapport_au_sol,sens_de_circulation,urbain").then(f => { if (c.dead) return; for (const m of routes(c, f)) c.decor.add(m); E.kick(); }),
+      rues.then(f => { if (c.dead) return; for (const m of routes(c, f)) c.decor.add(m); E.kick(); }),
       (tous ||= liste(wfs)).then(t => { if (c.dead) return; for (const m of reperes(c, t)) c.decor.add(m); E.kick(); })
     ]).catch(() => {});
   }
@@ -289,17 +345,25 @@ export function makeDecor(E, VS) {
     lisse.forEach((k, i) => { k.toArray(c); a.array.set(c, i * 6); a.array.set(c, i * 6 + 3); });
     a.needsUpdate = true;
   }
+  function poserRuban(dans) {
+    if (!ruban) return; const { pts, g } = ruban, a = g.attributes.position; let n = 0;
+    pts.forEach((q, i) => {
+      if (!dans(q.x, q.z)) return; const p = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
+      a.array[i * 6 + 1] = a.array[i * 6 + 4] = route(q.x, q.z, b.x - p.x, b.z - p.z); n++;
+    });
+    if (n) a.needsUpdate = true;
+  }
   function tracer() {
     if (ruban || !E.route) return;
     const pts = []; let S = 0;
     for (const p of E.route) {
       const x = E.toX(p[1]), z = E.toZ(p[0]), a = pts[pts.length - 1];
-      if (a) { const d = Math.hypot(x - a.x, z - a.z) * 1000, n = Math.ceil(d / 8); if (d < 0.5) continue; for (let k = 1; k < n; k++) pts.push({ x: a.x + (x - a.x) * k / n, z: a.z + (z - a.z) * k / n, s: S + d * k / n }); S += d; }
+      if (a) { const d = Math.hypot(x - a.x, z - a.z) * 1000, n = Math.ceil(d / 6); if (d < 0.5) continue; for (let k = 1; k < n; k++) pts.push({ x: a.x + (x - a.x) * k / n, z: a.z + (z - a.z) * k / n, s: S + d * k / n }); S += d; }
       pts.push({ x, z, s: S });
     }
     const n = pts.length, pos = new Float32Array(n * 6), cote = new Float32Array(n * 6), dist = new Float32Array(n * 2), idx = [];
     pts.forEach((q, i) => {
-      const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)], d = Math.hypot(b.x - a.x, b.z - a.z) || 1e-9, y = sol(q.x, q.z);
+      const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)], d = Math.hypot(b.x - a.x, b.z - a.z) || 1e-9, y = route(q.x, q.z, b.x - a.x, b.z - a.z);
       pos.set([q.x, y, q.z, q.x, y, q.z], i * 6); cote.set([(b.z - a.z) / d, -1, -(b.x - a.x) / d, -(b.z - a.z) / d, 1, (b.x - a.x) / d], i * 6); dist.set([q.s, q.s], i * 2);
       if (i) { const j = i * 2; idx.push(j - 2, j - 1, j, j - 1, j + 1, j); }
     });
@@ -309,5 +373,5 @@ export function makeDecor(E, VS) {
     const m = new Mesh(g, rubMat); m.frustumCulled = false; m.renderOrder = 2; E.scene.add(m);
     ruban = { m, g, pts }; colorer();
   }
-  return { charger, oublier, colorer, setOn(v) { if (v) tracer(); if (ruban) ruban.m.visible = v; }, temps(t) { uT.value = t; } };
+  return { charger, oublier, colorer, reposer, setOn(v) { if (v) tracer(); if (ruban) ruban.m.visible = v; }, temps(t) { uT.value = t; } };
 }

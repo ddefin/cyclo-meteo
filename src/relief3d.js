@@ -26,11 +26,12 @@ import {
   vec2, vec3, vec4, float, Fn, Loop, If, mix, smoothstep, clamp, max, min, exp, sin, sqrt, pow, dot, normalize, select,
   instancedBufferAttribute, interleavedGradientNoise, texture3D, attribute, vertexColor, varying, cross, floor, fract, abs, mod, renderOutput, convertToTexture, luminance, modelWorldMatrixInverse, cameraPosition,
   screenCoordinate, cameraProjectionMatrix, modelViewMatrix, Break, length, pass, mrt, output, screenUV, builtinAOContext, dFdx, dFdy
-} from "three/tsl";
+, normalWorldGeometry } from "three/tsl";
 import { ao } from "three/examples/jsm/tsl/display/GTAONode.js";
 import { bloom } from "three/examples/jsm/tsl/display/BloomNode.js";
 import { fsr1 } from "three/examples/jsm/tsl/display/FSR1Node.js";
 import { makeProche } from "./proche.js";
+import { makeTerrain } from "./terrain.js";
 import { semis } from "./lampes.js";
 import { makeLointain } from "./lointain.js";
 import { makeSaison } from "./saison.js";
@@ -177,7 +178,12 @@ export async function start(host, opts) {
     const a = elevAt(L(i), B(j)), b = elevAt(L(i + 1), B(j)), c = elevAt(L(i), B(j + 1)), d = elevAt(L(i + 1), B(j + 1));
     return u + v <= 1 ? a + (b - a) * u + (c - a) * v : d + (c - d) * (1 - u) + (b - d) * (1 - v);
   }
-  const elevMesh = (x, zz) => elevTri((x + cx) / kx + M.lonc, M.latc - (zz + cz) / KM_LAT);
+  const brut = (x, zz) => elevTri((x + cx) / kx + M.lonc, M.latc - (zz + cz) / KM_LAT);
+  // sol de la vue rapprochée : relief fin là où il est chargé (terrain.js), grille grossière ailleurs
+  let terrain = null;
+  const elevMesh = (x, zz) => (terrain && terrain.at(x, zz)) ?? brut(x, zz);
+  // altitude de la route : le tablier du pont quand on roule dessus, le sol sinon
+  const elevRoute = (x, zz, dx, dz) => (terrain && terrain.tablier(x, zz, dx, dz)) ?? elevMesh(x, zz);
 
   // --- relief : maillage tiré de la grille d'altitude, textures haute définition par tuile ---
   const aniso = light ? 4 : 8;
@@ -317,14 +323,20 @@ export async function start(host, opts) {
     const geo = new BufferGeometry();
     geo.setAttribute("position", new BufferAttribute(pos, 3)); geo.setAttribute("uv", new BufferAttribute(uv, 2)); geo.setIndex(idx);
     geo.computeVertexNormals();
-    s.nu = new Mesh(geo, matOmbre); s.nu.receiveShadow = s.nu.castShadow = true; s.nu.visible = false; world.add(s.nu);
+    s.nu = new Mesh(geo, matOmbre); s.nu.receiveShadow = true; s.nu.visible = false; world.add(s.nu);
+    s.nu.layers.set(1);                            // hors de l'occlusion ambiante, qui ignore les cases masquées
+    s.x0 = toX(t.lo0); s.x1 = toX(t.lo1); s.z0 = toZ(t.la1); s.z1 = toZ(t.la0); s.pres = [];
     surface.mettre(s, await images(apercu, t.nom + "/"));
   }));
 
   // sol de la vue rapprochée : photo très fine, grain, litière sous les arbres, eau, givre, sol mouillé
   const matieres = makeMatieres({ light, sunU });
-  function solProche(s) {
-    const m = new MeshStandardNodeMaterial({ roughness: 1, metalness: 0 }), vUv = uv(), wp = positionWorld, { uWet, uFrost } = roadU;
+  // fin : sol fin de terrain.js, avec ses propres normales ; bord : morceau à cheval sur deux dalles, coupé à celle-ci
+  function solProche(s, fin = false, bord = false) {
+    const m = new MeshStandardNodeMaterial({ roughness: 1, metalness: 0 }), wp = positionWorld, { uWet, uFrost } = roadU;
+    const vUv = vec2(wp.x.sub(s.x0).div(s.x1 - s.x0), float(s.z1).sub(wp.z).div(s.z1 - s.z0));
+    if (!fin) m.maskNode = terrain.masque().lessThan(0.5);
+    else if (bord) m.maskNode = vUv.x.greaterThanEqual(0).and(vUv.x.lessThan(1)).and(vUv.y.greaterThanEqual(0)).and(vUv.y.lessThan(1));
     const fond = texture(s.fond.texture, vUv), geo = texture(s.geo.texture, vUv);
     let col = fond.rgb.mul(fond.rgb);
     const dvu = length(wp.sub(cameraPosition)), kBois = smoothstep(0.6, 0.9, fond.a), huv = boxUv(uHiBox), e = dansBoite(huv, 0.05).mul(uHiK), duv = boxUv(uDetBox), de = dansBoite(duv, 0.12).mul(uDetK);
@@ -357,7 +369,7 @@ export async function start(host, opts) {
     m.colorNode = vec4(mix(col, rgb, rk), 1);
     m.roughnessNode = mix(float(1).sub(uWet.mul(kBois.oneMinus()).mul(0.55)), 0.1, kEau);   // sol mouillé : moins rugueux ; eau : lisse
     const gn = decoder(geo.rg).mul(kBois.oneMinus());
-    const nW = normalize(vec3(gn.x, sqrt(max(float(1).sub(dot(gn, gn)), 0.05)), gn.y).add(rides(wp, kEau)));
+    const nW = normalize((fin ? normalWorldGeometry : vec3(gn.x, sqrt(max(float(1).sub(dot(gn, gn)), 0.05)), gn.y)).add(rides(wp, kEau)));
     m.normalNode = normalize(cameraViewMatrix.mul(vec4(nW, 0)).xyz);
     m.emissiveNode = reflets(nW, wp, kEau, kBois).add(rgb.mul(rk).mul(0.5)).add(lampes(wp, geo.a));
     return m;
@@ -1045,8 +1057,8 @@ export async function start(host, opts) {
       // en vue rapprochée, le cycliste suit le tracé calé sur les routes, posé au sol (le tracé du survol passe 70 m au-dessus)
       const cv = near && roadCurve ? roadCurve : curve;
       u = fly.u; p = cv.getPointAt(u);
-      if (near) p.y = hy(elevMesh(p.x, p.z));
       const ahead = cv.getPointAt(Math.min(0.9999, u + (near ? 0.25 / routeLen : 0.012))), tg = ahead.clone().sub(p); tg.y = 0; tg.normalize();
+      if (near) p.y = hy(elevRoute(p.x, p.z, tg.x, tg.z));
       fly.dir.lerp(tg, 1 - Math.exp(-dt * 1.5)).normalize();
       // vue rapprochée : la caméra tourne lentement autour du peloton, comme un drone
       const back = near ? 0.042 : 3.2, up = near ? 0.0165 + 0.0055 * Math.sin(t * 0.13) : 1.5, look = near ? 0.02 : 2.2;
@@ -1054,20 +1066,21 @@ export async function start(host, opts) {
       const want = p.clone(); want.x -= (fly.dir.x * ca - fly.dir.z * sa) * back; want.z -= (fly.dir.z * ca + fly.dir.x * sa) * back;
       // la caméra reste au-dessus du relief sur toute la ligne de visée vers le cycliste (un talus ne la masque pas)
       let gy = p.y;
-      for (let q = 0; q <= 4; q++) { const f = q / 4; gy = Math.max(gy, hy(elevXZ(want.x + (p.x - want.x) * f, want.z + (p.z - want.z) * f)) + (near ? 0.01 * (1 - f) : 0)); }
+      for (let q = 0; q <= 4; q++) { const f = q / 4; gy = Math.max(gy, hy((near ? elevMesh : elevXZ)(want.x + (p.x - want.x) * f, want.z + (p.z - want.z) * f)) + (near ? 0.01 * (1 - f) : 0)); }
       want.y = gy + up;
       // dans les villages, elle monte assez pour voir la route par-dessus les toits (30 m de plus au maximum)
       if (near) {
         let h = 0;
-        for (let q = 0; q < 6; q++) { const f = q * 0.13, x = want.x + (p.x - want.x) * f, z = want.z + (p.z - want.z) * f, t = proche.toitAt(x, z); if (t) h = Math.max(h, (hy(elevXZ(x, z)) + t + 0.004 - p.y * f) / (1 - f) - want.y); }
+        for (let q = 0; q < 6; q++) { const f = q * 0.13, x = want.x + (p.x - want.x) * f, z = want.z + (p.z - want.z) * f, t = proche.toitAt(x, z); if (t) h = Math.max(h, (hy(elevMesh(x, z)) + t + 0.004 - p.y * f) / (1 - f) - want.y); }
         fly.toits = (fly.toits || 0) + (Math.min(h, 0.03) - (fly.toits || 0)) * (1 - Math.exp(-dt * (h > (fly.toits || 0) ? 2.2 : 0.7))); want.y += fly.toits;
       }
       const k = fly.first ? 1 : 1 - Math.exp(-dt * (near ? 7 : 2.5)); fly.first = false;
       fly.cam.lerp(want, k); fly.look.lerp(p.clone().addScaledVector(fly.dir, look), k);
       camera.position.copy(fly.cam); camera.lookAt(fly.look);
       if (near) { proche.update(p, fly.dir, d => {
-        const v = MathUtils.clamp(u + d / routeLen, 0, 0.9999), q = cv.getPointAt(v), e = cv.getTangentAt(v); q.y = hy(elevMesh(q.x, q.z)); e.y = 0; return { p: q, dir: e.normalize() };
-      }); fitShadow(p, fly.dir); }
+        const v = MathUtils.clamp(u + d / routeLen, 0, 0.9999), q = cv.getPointAt(v), e = cv.getTangentAt(v); e.y = 0; e.normalize(); const y = k => hy(elevRoute(q.x + e.x * k, q.z + e.z * k, e.x, e.z));
+        q.y = y(0); return { p: q, dir: e, pente: (y(0.004) - y(-0.004)) / 0.008 };
+      }); fitShadow(p, fly.dir); terrain.maj(camera.position); }
       else proche.loin(p, fly.dir);
       fly.tick -= dt;
       if (fly.tick <= 0) { fly.tick = 0.35; const w = fly.wxAt(u); if (w) setWeather(w); fly.onStep && fly.onStep(u); }
@@ -1231,7 +1244,9 @@ export async function start(host, opts) {
     const doux = d => at(d - 0.006).add(at(d + 0.006)).multiplyScalar(0.5);
     roadCurve = { getPointAt: u => doux(u * L), getTangentAt: u => at(u * L + 0.008).sub(at(u * L - 0.008)).normalize() };
   }
-  proche = makeProche({ bruit, uSoleil, sunDir: skyU.sunDir, msaa: fsr, ciel: roadU.uSkyCol, uWet: roadU.uWet, uFrost: roadU.uFrost, uHiver: roadU.uHiver, vent: filU, temps: () => t, scene, light, gpu, shadows, hiU, kx, toX, toZ, hy, elevXZ: elevMesh, surAt, kick: () => kick(), route: road, colors: C, windFrom: () => wx.from,
+  terrain = makeTerrain({ light, shadows, scene: world, toX, toZ, toLon: x => (x + cx) / kx + M.lonc, toLat: z => M.latc - (z + cz) / KM_LAT, kx, hy, EXAG, ext, brut, kick: () => kick(), dalles: () => sols,
+    matiere: (s, bord) => s.pres[bord ? 1 : 0] ||= (matieres.dessiner(), solProche(s, true, bord)) });
+  proche = makeProche({ terrain, bruit, uSoleil, sunDir: skyU.sunDir, msaa: fsr, ciel: roadU.uSkyCol, uWet: roadU.uWet, uFrost: roadU.uFrost, uHiver: roadU.uHiver, vent: filU, temps: () => t, scene, light, gpu, shadows, hiU, kx, toX, toZ, hy, elevXZ: elevMesh, surAt, kick: () => kick(), route: road, colors: C, windFrom: () => wx.from,
     toLon: x => (x + cx) / kx + M.lonc, toLat: z => M.latc - (z + cz) / KM_LAT, time: () => wx.time || Date.now() });
   const villages = makeVillages({ light, scene, kick: () => kick(), roadU, ensoleiller, nuees, lire, base, toX, toZ, hy, elevXZ });
 
@@ -1250,7 +1265,7 @@ export async function start(host, opts) {
   function setNear(v) {
     v = !!v && !!fly;
     if (v === near) return near;
-    near = v; proche.setOn(v);
+    near = v; proche.setOn(v); terrain.setOn(v);
     // les étiquettes descendent à hauteur de clocher, sur un mât fin
     for (const L of allLabels) { const k = v ? 0.09 : 1; L.pin.scale.set(v ? 0.05 : 1, k, v ? 0.05 : 1); L.pin.position.y = L.y + L.hpin * k / 2 + 0.02 * k; L.sp.position.y = L.y + (L.hpin + 0.12) * k; }
     surface.montrer(!v); villages.montrer(!v); arrows.visible = filU.mesh.visible = !v; ombreLoin = false;

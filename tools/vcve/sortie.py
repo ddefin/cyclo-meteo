@@ -79,6 +79,8 @@ def main():
     lib = json.load(open("data/parcours-vcve.json", encoding="utf-8"))["parcours"]
     try: traces = json.load(open("data/traces-vcve.json", encoding="utf-8"))   # tracés calés sur les routes (caler.py)
     except FileNotFoundError: traces = {}
+    try: alts = json.load(open("data/altitudes-vcve.json", encoding="utf-8"))   # altitude de la route tous les 25 m du tracé (profil.py)
+    except FileNotFoundError: alts = {}
     # la sortie reste affichée jusqu'à 4 h après le départ ; la suivante est jointe pour que la page
     # passe d'elle-même à la sortie de la semaine d'après sans attendre la prochaine exécution
     found = []
@@ -92,6 +94,7 @@ def main():
                 r = cands[0][1]
                 groups[g] = {"parcours": r["nom"], "km": r["km"], "dplus": r["dplus"], "pts": r["pts"]}
                 if r["nom"] in traces: groups[g]["trace"] = traces[r["nom"]]
+                if r["nom"] in traces and r["nom"] in alts: groups[g]["alt"] = alts[r["nom"]]
         if not groups:
             print("Pas de parcours trouvé pour", ev["summary"], "; sortie suivante.", file=sys.stderr)
             continue
