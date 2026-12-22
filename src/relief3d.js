@@ -18,8 +18,8 @@ import {
   InstancedMesh, Object3D, BufferGeometry, LineSegments, LineBasicMaterial, Sprite, SpriteMaterial,
   CanvasTexture, SRGBColorSpace, CylinderGeometry, DoubleSide, MathUtils, BackSide, NeutralToneMapping,
  Texture, DataTexture, Data3DTexture, DirectionalLight, HemisphereLight, PCFShadowMap,
-  RenderTarget, QuadMesh, NodeMaterial, RedFormat, HalfFloatType, DataUtils, LinearFilter, LinearMipmapLinearFilter, ClampToEdgeWrapping,
-  InstancedBufferGeometry, NoToneMapping, Vector2, NoColorSpace, RepeatWrapping, PlaneGeometry, IcosahedronGeometry, BoxGeometry, Vector4, Matrix4
+  RenderTarget, QuadMesh, NodeMaterial, RedFormat, HalfFloatType, DataUtils, LinearFilter, ClampToEdgeWrapping,
+  InstancedBufferGeometry, NoToneMapping, Vector2, NoColorSpace, RepeatWrapping, PlaneGeometry, BoxGeometry, Vector4, Matrix4
 } from "three/webgpu";
 import {
   uniform, uniformArray, texture, uv, positionWorld, positionLocal, positionViewDirection, normalView, cameraViewMatrix,
@@ -281,7 +281,8 @@ export async function start(host, opts) {
   const ciel = makeCiel(), uSoleil = uniform(new Color());                     // lumière directe du soleil (teinte × force)
   const cielDe = (d, dy) => mix(ciel.lire(d, dy, skyU.sunDir), mix(skyU.horizon, skyU.top, pow(smoothstep(0, 0.5, dy), 0.62)), skyU.gris);
   // rides de l'eau, poussées par le temps ; elles s'effacent au loin au lieu de scintiller
-  const rides = wp => {
+  const rides = (wp, kEau) => Fn(() => { const r = vec3(0).toVar(); If(kEau.greaterThan(0.01), () => { r.assign(vagues(wp).mul(kEau)); }); return r; })();
+  const vagues = wp => {
     const d = length(wp.sub(cameraPosition)), q = wp.xz.mul(900), k = smoothstep(0.02, 1.2, d).oneMinus().mul(0.045).add(0.005).mul(smoothstep(0.06, 0.4, d));
     // de près : des vaguelettes de moins d'un mètre, deux trames qui se croisent
     const n = (a, b, y) => texture3D(bruit, vec3(wp.x.mul(a).add(wp.z.mul(b)).add(uTime.mul(0.035)), y, wp.z.mul(a).sub(wp.x.mul(b)).sub(uTime.mul(0.028))), 0).r;
@@ -306,13 +307,14 @@ export async function start(host, opts) {
   const shadows = !light || gpu;
   // à l'ombre, il reste la lumière du ciel, bleutée : l'ombre ne retire que le soleil. Sans carte d'ombre (repli WebGL 2
   // sur mobile), la part du soleil est retirée de la couleur
-  const ensoleiller = (m, col, soleil) => {
+  // haut : vue d'avion, où les ombres sont déjà calculées par tuile ; la carte d'ombre ne sert qu'à la vue rapprochée
+  const ensoleiller = (m, col, soleil, haut) => {
     if (!shadows) return col.mul(mix(1, soleil, sunU.uShare));
-    m.receivedShadowNode = o => o.mul(soleil); return col;
+    m.receivedShadowNode = o => haut ? vec3(soleil) : o.mul(soleil); return col;
   };
-  const surface = makeSurface({ light, scene, M, A, W, D, kx, EXAG, altTex, bruit, photo, saison, tiles, toX, toZ, hy, elevXZ, sunU, roadU, uBord, lointain: xz => loin.couleur(xz), finesse, nuees, radar, rides, reflets, lampes, ensoleiller });
+  const surface = makeSurface({ light, scene, M, A, W, D, kx, EXAG, altTex, bruit, photo, saison, tiles, toX, toZ, hy, elevXZ, sunU, roadU, uBord, lointain: loin.couleurSi, finesse, nuees, radar, rides, reflets, lampes, ensoleiller });
   const sols = surface.sols;                       // une entrée par tuile : textures calculées, matériau de la vue rapprochée
-  // terrain nu au maillage de la grille d'altitude : sol de la vue rapprochée ; vu d'avion, il ne sert qu'aux ombres
+  // terrain nu au maillage de la grille d'altitude : sol de la vue rapprochée, caché vu d'avion
   const matOmbre = new MeshBasicNodeMaterial();
   await Promise.all(sols.map(async s => {
     const t = s.t, nx = Math.round((t.lo1 - t.lo0) / A.dx) + 1, ny = Math.round((t.la1 - t.la0) / A.dy) + 1;
@@ -325,7 +327,7 @@ export async function start(host, opts) {
     const geo = new BufferGeometry();
     geo.setAttribute("position", new BufferAttribute(pos, 3)); geo.setAttribute("uv", new BufferAttribute(uv, 2)); geo.setIndex(idx);
     geo.computeVertexNormals();
-    s.nu = new Mesh(geo, matOmbre); s.nu.receiveShadow = s.nu.castShadow = true; s.nu.layers.set(2); world.add(s.nu);
+    s.nu = new Mesh(geo, matOmbre); s.nu.receiveShadow = s.nu.castShadow = true; s.nu.visible = false; world.add(s.nu);
     surface.mettre(s, await images(apercu, t.nom + "/"));
   }));
 
@@ -365,7 +367,7 @@ export async function start(host, opts) {
     m.colorNode = vec4(mix(col, rgb, rk), 1);
     m.roughnessNode = mix(float(1).sub(uWet.mul(kBois.oneMinus()).mul(0.55)), 0.1, kEau);   // sol mouillé : moins rugueux ; eau : lisse
     const gn = decoder(geo.rg).mul(kBois.oneMinus());
-    const nW = normalize(vec3(gn.x, sqrt(max(float(1).sub(dot(gn, gn)), 0.05)), gn.y).add(rides(wp).mul(kEau)));
+    const nW = normalize(vec3(gn.x, sqrt(max(float(1).sub(dot(gn, gn)), 0.05)), gn.y).add(rides(wp, kEau)));
     m.normalNode = normalize(cameraViewMatrix.mul(vec4(nW, 0)).xyz);
     m.emissiveNode = reflets(nW, wp, kEau, kBois).add(rgb.mul(rk).mul(0.5)).add(lampes(wp, geo.a));
     return m;
@@ -472,7 +474,7 @@ export async function start(host, opts) {
   scene.add(sunL, sunL.target, hemi);
   if (shadows) {
     sunL.castShadow = true; sunL.shadow.mapSize.setScalar(light ? 1024 : 3072);
-    sunL.shadow.bias = -0.0004; sunL.shadow.normalBias = 0.04; sunL.shadow.camera.layers.mask = 7;
+    sunL.shadow.bias = -0.0004; sunL.shadow.normalBias = 0.04; sunL.shadow.camera.layers.mask = 3;
   }
   // brume : perspective aérienne, plus dense par temps couvert et au ras du sol ; opaque aux bords du relief
   const uBrume = uniform(0.012);
@@ -874,10 +876,7 @@ export async function start(host, opts) {
     if (bouge) { ombreDir.copy(sd); surface.soleil(); }
     if (!near && (bouge || !ombreLoin)) {
       ombreLoin = true;
-      sunL.position.copy(target).addScaledVector(sd, 80); sunL.target.position.copy(target); sunL.shadow.bias = -0.0004; sunL.shadow.normalBias = 0.04;
-      const sc = sunL.shadow.camera, half = Math.max(W, D) * 0.62;
-      sc.left = -half; sc.right = half; sc.top = half; sc.bottom = -half; sc.near = 1; sc.far = 200; sc.updateProjectionMatrix();
-      sunL.shadow.needsUpdate = true;
+      sunL.position.copy(target).addScaledVector(sd, 80); sunL.target.position.copy(target);
     }
     const hl = Math.hypot(sd.x, sd.z) || 1; sunU.uSunH.value.set(sd.x / hl, sd.z / hl); sunU.uSunTan.value = Math.tan(Math.max(sun.el, rad(3)));
     const cc = night ? 0.22 : 1 - grey * 0.35;
@@ -1257,8 +1256,8 @@ export async function start(host, opts) {
     rider.scale.setScalar(0.36); rider.visible = !v;          // en vue rapprochée, un vrai cycliste (proche.js) remplace la boule
     camera.near = v ? 0.004 : 0.1; camera.far = v ? 60 : 500; camera.updateProjectionMatrix();
     if (loin.mesh()) loin.mesh().visible = !v;
-    // sol nu et détaillé près du cycliste ; vu d'avion, ce maillage ne sert qu'à l'ombre du relief
-    for (const x of sols) { if (v && !x.proche) { matieres.dessiner(); x.proche = solProche(x); } x.nu.material = v ? x.proche : matOmbre; x.nu.layers.set(v ? 0 : 2); }
+    // sol nu et détaillé près du cycliste
+    for (const x of sols) { if (v && !x.proche) { matieres.dessiner(); x.proche = solProche(x); } x.nu.material = v ? x.proche : matOmbre; x.nu.visible = !!v; }
     if (v) lireSursol();
     fogBase = v ? 1 : 9; applyFog(); if (post) chaine(v);
     fly.first = true;

@@ -4,7 +4,7 @@
 // Calculé par le processeur en quelques millisecondes dans deux petites images (azimut × hauteur), seulement quand le
 // soleil a bougé ou que l'air a changé : à l'écran, un pixel de ciel ne coûte que deux lectures.
 import { ClampToEdgeWrapping, Color, DataTexture, DataUtils, HalfFloatType, LinearFilter, RGBAFormat } from "three/webgpu";
-import { abs, asin, clamp, dot, max, pow, sign, sqrt, texture, vec2, vec3, acos, uniform } from "three/tsl";
+import { abs, asin, clamp, dot, max, pow, sign, sqrt, texture, vec2, acos, uniform } from "three/tsl";
 
 const RT = 6360, HT = 100, PI = Math.PI;                              // rayon de la Terre, épaisseur de l'atmosphère (km)
 const BR = [5.802e-3, 13.558e-3, 33.1e-3], BO = [0.65e-3, 1.881e-3, 0.085e-3], G = 0.78;

@@ -2,7 +2,7 @@
 // par mois, vues d'avion (blé en herbe l'hiver, colza en fleur en avril, moissons en juillet, labours en novembre…),
 // et les feuillus passent du vert au roux puis au gris-brun. Les couleurs sont fondues d'un mois à l'autre.
 import { Color } from "three/webgpu";
-import { luminance, max, min, mix, smoothstep, step, texture3D, uniform, uniformArray, vec3 } from "three/tsl";
+import { max, min, mix, smoothstep, step, texture3D, uniform, uniformArray, vec3 } from "three/tsl";
 
 const T = {
   // janvier … décembre ; « nuance claire / nuance foncée » : deux parcelles de la même famille ne se ressemblent pas
@@ -21,7 +21,7 @@ const FEUILLUS = "7d746c/8b8075/1 7d746c/8b8075/1 7f7566/8b815f/.95 78864a/8c955
 // au-delà des tuiles, pas de registre : part des champs « clairs » de la photo repeints en blé en herbe ou en labour
 const CHAMPS = [1, 1, 0.9, 0.75, 0.6, 0.35, 0, 0, 0.15, 0.55, 0.85, 1];
 
-const lire = (l, k) => l.split(" ").map(m => { const [a, b, p] = m.split("/"); return [new Color("#" + a), new Color("#" + b), +p]; });
+const lire = l => l.split(" ").map(m => { const [a, b, p] = m.split("/"); return [new Color("#" + a), new Color("#" + b), +p]; });
 const CULT = Object.values(T).map(l => lire(l)), FEUIL = lire(FEUILLUS);
 
 // teintes du jour : { cultures: [20 × Color] (famille × 2 + nuance), feuillus: [Color, Color], partFeuillus, partChamps, hiver }

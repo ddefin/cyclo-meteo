@@ -1,7 +1,7 @@
 // Paysage lointain : 400 × 400 km autour des tuiles, jusqu'à l'horizon (tools/relief/lointain.py).
 // Une seule image et une seule grille, resserrées au centre : le pixel u (-1…1) montre le point situé à T·tan(K·u) km.
 import { BufferAttribute, BufferGeometry, Mesh, MeshStandardNodeMaterial, SRGBColorSpace, Texture } from "three/webgpu";
-import { positionWorld, vec2, vec3, vec4, float, atan, texture, luminance, smoothstep, mix, max, fract, sin, dot, floor, length } from "three/tsl";
+import { Fn, If, positionWorld, vec2, vec3, vec4, float, atan, texture, luminance, smoothstep, mix, max, fract, sin, dot, floor, length } from "three/tsl";
 
 const R = 200, T = 45, K = Math.atan(R / T);
 
@@ -12,13 +12,20 @@ export function makeLointain({ light, W, D, cx, cz, hy, photo, saison, couvert, 
   const nPhoto = texture(t0);
   const uvDe = xz => vec2(atan(xz.x.add(cx).div(T)).div(2 * K).add(0.5), float(0.5).sub(atan(xz.y.add(cz).div(T)).div(2 * K)));
   // couleur du paysage lointain au point xz (km, repère de la scène), sans la lumière
-  const couleur = xz => {
-    const c = photo(nPhoto.sample(uvDe(xz)).rgb), l = luminance(c);
+  const couleur = (xz, lue) => {
+    const c = photo((lue || nPhoto.sample(uvDe(xz))).rgb), l = luminance(c);
     // forêts : vert sombre sur la photo ; l'hiver, elles virent au gris-brun comme celles des tuiles
     const bois = smoothstep(0, 0.012, c.g.sub(c.r.mul(0.95))).mul(smoothstep(0.02, 0.07, l).oneMinus()).mul(smoothstep(0, 0.004, c.g.sub(c.b)));
     const sol = mix(saison.couleurChamps(c, l, xz), saison.couleurBois(c, l, xz).mul(0.9), bois);
     return mix(sol, vec3(0.88, 0.91, 0.95), uFrost.mul(0.7).mul(smoothstep(0.01, 0.03, c.r))).mul(uWet.mul(0.28).oneMinus());
   };
+
+  // fondu d'une couleur vers celle du paysage lointain, calculée seulement là où il commence (bord des tuiles)
+  const couleurSi = (col, xz, k) => Fn(() => {
+    const r = vec3(col).toVar(), u = uvDe(xz).toVar(), dx = u.dFdx().toVar(), dy = u.dFdy().toVar();
+    If(k.greaterThan(0.002), () => { r.assign(mix(r, couleur(xz, nPhoto.sample(u).grad(dx, dy)), k)); });
+    return r;
+  })();
 
   let mesh = null, tex = t0;
   async function poser(lit) {
@@ -55,5 +62,5 @@ export function makeLointain({ light, W, D, cx, cz, hy, photo, saison, couvert, 
     mesh = new Mesh(geo, m); mesh.frustumCulled = false; mesh.layers.set(1);          // hors de l'occlusion ambiante
     return mesh;
   }
-  return { couleur, poser, mesh: () => mesh, dispose: () => tex.dispose() };
+  return { couleurSi, poser, mesh: () => mesh, dispose: () => tex.dispose() };
 }

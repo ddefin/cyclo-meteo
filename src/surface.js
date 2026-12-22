@@ -19,7 +19,7 @@ const H2 = v => v.mul(v);
 export const decoder = q => { const a = q.mul(2).sub(1); return a.mul(abs(a)); };
 
 export function makeSurface(E) {
-  const { light, scene, M, A, ext, W, D, cx, cz, kx, KM_LAT, EXAG, altTex, bruit, photo, tiles } = E;
+  const { light, scene, M, A, W, D, EXAG, altTex, bruit, photo, tiles } = E;
   const RES = light ? 1024 : 2048, CAN = M.canopee || 1.6;
   const vide = document.createElement("canvas"); vide.width = vide.height = 1; vide.getContext("2d");
   const tVide = new Texture(vide); tVide.needsUpdate = true;
@@ -122,7 +122,7 @@ export function makeSurface(E) {
   });
 
   // --- matériau du sol vu d'avion ---
-  const uCam = uniform(new Vector3()), uPas = uniform(light ? 2.4 : 3.8), uCan = uniform(1);
+  const uCam = uniform(new Vector3()), uPas = uniform(light ? 1.9 : 2.4), uCan = uniform(1);
   const { uWet, uFrost } = E.roadU;
   const surface = [];
   const nCime = u => texture(cimes.texture, u);
@@ -162,18 +162,18 @@ export function makeSurface(E) {
     // bord des tuiles : fondu dans le paysage lointain
     const bord = min(float(W / 2).sub(abs(wp.x)), float(D / 2).sub(abs(wp.z)));
     const fondu = smoothstep(0.2, 3, bord.add(texture3D(bruit, vec3(wp.x.mul(0.11), 0.5, wp.z.mul(0.11)), 0).r.sub(0.5).mul(3))).oneMinus().mul(E.uBord.oneMinus());
-    col = mix(col, E.lointain(wp.xz), fondu);
+    col = E.lointain(col, wp.xz, fondu);
     // ombres : arbres et toits (calculées une fois), nuages
     const vis = texture(s.vis.texture, vUv).r, nuees = E.nuees(wp);
     const soleil = mix(1, vis, fondu.oneMinus()).mul(nuees.oneMinus());
-    col = E.ensoleiller(m, col, soleil);
+    col = E.ensoleiller(m, col, soleil, true);
     const { rgb, k: rk } = E.radar(wp);
     m.colorNode = vec4(mix(col, rgb, rk), 1);
     m.aoNode = mix(float(1), geo.b.mul(mix(float(1), cime.mul(0.5).add(0.6), kBois)), fondu.oneMinus());
     m.roughnessNode = mix(float(1).sub(uWet.mul(kBois.oneMinus()).mul(0.2)), 0.12, kEau);
     // houppiers nus : la lumière les traverse, leur relief se marque moins
     const kC = kBois.mul(uHiver.mul(-0.3).add(0.75));
-    const nW = normalize(vec3(gn.x.add(nc.x.mul(kC)).mul(fondu.mul(0.8).oneMinus()), sqrt(max(float(1).sub(dot(gn, gn)), 0.05)), gn.y.add(nc.y.mul(kC)).mul(fondu.mul(0.8).oneMinus())).add(E.rides(wp).mul(kEau)));
+    const nW = normalize(vec3(gn.x.add(nc.x.mul(kC)).mul(fondu.mul(0.8).oneMinus()), sqrt(max(float(1).sub(dot(gn, gn)), 0.05)), gn.y.add(nc.y.mul(kC)).mul(fondu.mul(0.8).oneMinus())).add(E.rides(wp, kEau)));
     m.normalNode = normalize(cameraViewMatrix.mul(vec4(nW, 0)).xyz);
     m.emissiveNode = E.reflets(nW, wp, kEau, kBois).add(rgb.mul(rk).mul(0.5)).add(E.lampes(wp, geo.a));
     return m;
