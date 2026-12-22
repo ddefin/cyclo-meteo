@@ -1006,7 +1006,15 @@ export async function start(host, opts) {
     if (fly) { camera.fov = 55; camera.updateProjectionMatrix(); return; }
     camera.fov = w / h < 1 ? cadre.fovP : cadre.fov;
     camera.updateProjectionMatrix();
+    if (direct && !(libre && libre.actif())) az = azTout();
     fogBase = 33; applyFog();
+  }
+  // parcours chargé : on le regarde par le côté qui le montre de plus près (dans la longueur sur un téléphone), plutôt vers le nord
+  let loinTout = 0;
+  function azTout() {
+    const faux = { position: new Vector3(), up: new Vector3(), lookAt() { } }; let best = rad(-18), bd = 1e9;
+    for (let d = -180; d < 180; d += 12) { const a = rad(d - 18), l = cadrer(a, 0, 1, faux), n = l * (1 + 0.16 * (1 - Math.cos(rad(d)))); if (n < bd) { bd = n; best = a; loinTout = l; } }
+    return best;
   }
   const ro = new ResizeObserver(resize); ro.observe(host); resize();
   setWeather({});
@@ -1112,10 +1120,10 @@ export async function start(host, opts) {
       u = opts.position ? opts.position() : MathUtils.clamp((t / 40) % 1, 0, 0.9999); p = curve.getPointAt(MathUtils.clamp(u, 0, 0.9999));
       if (libre) {
         // de près : photo fine, maisons et tracé mince, comme pendant le survol
-        const d = libre.actif() ? libre.distance() : 99, pres = d < 11;
+        const d = libre.actif() ? libre.distance() : Math.max(99, loinTout * 1.1), pres = d < 11;
         if (pres) { proche.loin(libre.cible(), libre.devant()); if (!libre.vu) { libre.vu = true; chargerVillages(); } } else if (libre.pres) proche.loin(null);
         if (pres !== !!libre.pres) { libre.pres = pres; tubeMesh.visible = !pres; thinMesh.visible = pres; villages.montrer(pres); }
-        fogBase = MathUtils.clamp(d * 1.6, 9, 33); applyFog();
+        fogBase = MathUtils.clamp(d * 1.6, 9, Math.max(33, loinTout * 1.3)); applyFog();
         rider.scale.setScalar(MathUtils.clamp(camera.position.distanceTo(p) / 34, 0.08, 1.6));
         const n = MathUtils.clamp(d * 0.03, 0.012, 0.1); if (Math.abs(camera.near - n) > n * 0.2) { camera.near = n; camera.updateProjectionMatrix(); }
       }
@@ -1371,7 +1379,7 @@ export async function start(host, opts) {
   // vol : place (0…1), rythme ; vue : retour à l'ensemble, zoom ; teintes du tracé à refaire
   const allerA = u => { if (fly) { fly.u = u; fly.first = true; fly.tick = 0; kick(); } };
   const rythme = k => { if (fly) fly.rythme = k; };
-  const ensemble = () => { if (libre) { libre.quitter(); if (libre.pres) { libre.pres = false; tubeMesh.visible = true; thinMesh.visible = false; villages.montrer(false); proche.loin(null); } camera.near = 0.1; resize(); } az = rad(-18); zoom = 1; plongee = 0; kick(); };
+  const ensemble = () => { if (libre) { libre.quitter(); if (libre.pres) { libre.pres = false; tubeMesh.visible = true; thinMesh.visible = false; villages.montrer(false); proche.loin(null); } camera.near = 0.1; resize(); } az = direct ? azTout() : rad(-18); zoom = 1; plongee = 0; kick(); };
   const zoomer = k => { if (libre) { libre.zoomer(k); kick(); } };
   // la vue est cachée derrière la carte à plat : plus rien n'est dessiné
   const veille = v => { cachee = v; if (!v) kick(); };

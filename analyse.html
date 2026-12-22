@@ -640,7 +640,7 @@ td.num{font-family:var(--f-mono);font-variant-numeric:tabular-nums;white-space:n
 .v3-src a{color:inherit}
 .v3.plein .v3-bar{bottom:calc(26px + env(safe-area-inset-bottom))}.v3.plein .v3-info{bottom:calc(84px + env(safe-area-inset-bottom))}.v3.plein .v3-cote{top:calc(10px + env(safe-area-inset-top))}
 .carte:has(.v3.plein) .v3-choix{display:none}
-@media (max-width:600px){.v3-choix{left:10px;transform:none}.carte:not(.en3d) .v3-choix{top:auto;bottom:24px}.v3-choix button{padding:10px 11px}.v3-info{font-size:.76rem;bottom:94px}.v3-src{white-space:normal;text-align:left}.v3-bar{bottom:36px}.v3.plein .v3-bar{bottom:calc(36px + env(safe-area-inset-bottom))}.v3.plein .v3-info{bottom:calc(94px + env(safe-area-inset-bottom))}}
+@media (max-width:600px){.v3-choix{left:10px;transform:none}.carte:not(.en3d) .v3-choix{top:auto;bottom:24px}.v3-choix button{padding:10px 11px}.v3-info{font-size:.76rem;bottom:94px}.v3-src{white-space:normal;text-align:left}.v3-bar{bottom:36px}.v3.suivi .v3-bar{flex-wrap:wrap;row-gap:6px;padding:8px}.v3.suivi .v3-ligne{order:-1;flex-basis:100%}.v3.suivi .v3-vit{margin-left:auto}.v3.suivi .v3-info{bottom:144px}.v3.plein .v3-bar{bottom:calc(36px + env(safe-area-inset-bottom))}.v3.plein .v3-info{bottom:calc(94px + env(safe-area-inset-bottom))}.v3.plein.suivi .v3-info{bottom:calc(144px + env(safe-area-inset-bottom))}}
 #map .leaflet-surf-pane svg{max-width:none!important;max-height:none!important}
 .alerte{margin-top:14px;padding:14px 16px;border-radius:var(--r-m);background:var(--surface-2);display:grid;gap:10px;justify-items:start}
 .alerte[hidden],.al-liste[hidden]{display:none}
@@ -1906,7 +1906,7 @@ function render(r,T,W,model,best,cands,sun,date,alt){
 const vue3d=(()=>{
   const JS="js/carte3d.js?v=6494469812",CALCUL="js/carte3d-calcul.js?v=9e41cee315";
   // en France : moteur de l'accueil et données IGN ; à l'étranger ou sur plusieurs centaines de kilomètres : vue légère (JS)
-  const IGN={vue:"js/parcours3d.js?v=e9c7b79a57",calcul:"js/parcours3d-calcul.js?v=eaeb77b80c",moteur:"js/relief3d.js?v=afc924e260"},abs=u=>new URL(u,location.href).href;
+  const IGN={vue:"js/parcours3d.js?v=e08e44c749",calcul:"js/parcours3d-calcul.js?v=eaeb77b80c",moteur:"js/relief3d.js?v=49de4a088d"},abs=u=>new URL(u,location.href).href;
   const CIEL=c=>c===0?5:c===1?20:c===2?55:c>=95?100:c>=80&&c<=82?75:90; // nébulosité (%) d'après le code du temps
   let D=null,vue=null,aJour=false,actif=false,encours=null,essai=0,seq=0,ignOk=true;
   const cadre=$("carte"),el=$("map3d"),etat=$("v3etat");

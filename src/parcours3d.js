@@ -107,7 +107,7 @@ export async function ouvrir(el, adresses, donnees, dire = () => { }) {
   const enVol = () => !!vue && vue.flying(), arrete = () => !vue || vue.paused();
   function boutons() {
     const v = enVol() && !arrete(), pres = enVol() && vue.near(); $(".v3-go").innerHTML = svg(v ? "pause" : "jouer") + `<span>${v ? "Suspendre" : "Survoler"}</span>`; $(".v3-go").setAttribute("aria-pressed", v);
-    $(".v3-pres").hidden = !enVol(); $(".v3-pres").setAttribute("aria-pressed", pres); el.classList.toggle("vol", v); $(".v3-vit").textContent = RYTHMES[r][1];
+    $(".v3-pres").hidden = !enVol(); $(".v3-pres").setAttribute("aria-pressed", pres); el.classList.toggle("vol", v); el.classList.toggle("suivi", enVol()); $(".v3-vit").textContent = RYTHMES[r][1];
   }
   function voler(o, d) {
     if (!vue) return;
@@ -136,7 +136,7 @@ export async function ouvrir(el, adresses, donnees, dire = () => { }) {
   const io = new IntersectionObserver(([e]) => { visible = e.isIntersecting; if (!visible && enVol() && !arrete()) { vue.pauseFly(true); boutons(); } }); io.observe(el);
   const ro = new ResizeObserver(() => profil()); ro.observe($(".v3-ligne"));
 
-  function fermer() { fini = true; abandon.abort(); io.disconnect(); ro.disconnect(); T.finir(); if (vue) try { vue.destroy(); } catch (e) { } vue = null; if (el.classList.contains("plein")) document.documentElement.classList.remove("v3-bloque"); el.classList.remove("plein", "vol"); el.innerHTML = ""; }
+  function fermer() { fini = true; abandon.abort(); io.disconnect(); ro.disconnect(); T.finir(); if (vue) try { vue.destroy(); } catch (e) { } vue = null; if (el.classList.contains("plein")) document.documentElement.classList.remove("v3-bloque"); el.classList.remove("plein", "vol", "suivi"); el.innerHTML = ""; }
   try { await monter(); } catch (e) { fermer(); throw e; }
   boutons(); placer(0);
   return {
