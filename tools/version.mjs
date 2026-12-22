@@ -21,6 +21,14 @@ const bm = /\/\*<tuiles>\*\/[\s\S]*?\/\*<\/tuiles>\*\//;
 if (!bm.test(html)) throw new Error("bloc <tuiles> absent de index.html");
 html = html.replace(bm, () => `/*<tuiles>*/${JSON.stringify(man)}/*</tuiles>*/`);
 writeFileSync("index.html", html);
+// vue 3D de l'analyse GPX : empreintes de ses deux scripts, que la page charge à la demande
+let ana = readFileSync("analyse.html", "utf8");
+for (const f of ["carte3d", "carte3d-calcul"]) {
+  const x = new RegExp(`js/${f}\\.js\\?v=[0-9a-f]+`, "g");
+  if (!ana.match(x)) throw new Error(f + ".js?v=… absent de analyse.html");
+  ana = ana.replace(x, `js/${f}.js?v=${h("js/" + f + ".js")}`);
+}
+writeFileSync("analyse.html", ana);
 // Langues : empreinte des dictionnaires (js/i18n/en.js, es.js) écrite dans js/i18n.js, qui les charge.
 const LANGUES=["en","es"];
 let i18n=readFileSync("js/i18n.js","utf8");

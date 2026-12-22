@@ -81,6 +81,15 @@ Après une analyse, « Me prévenir » surveille la sortie jusqu'au départ. Sur
 - Parcours du club : une seule requête Open-Meteo sur une grille d'environ 9 km couvrant la zone. Mes parcours : un appel par tracé.
 - « Analyse détaillée » ouvre `analyse.html#comparateur` avec le tracé, le sens, le jour et l'heure (passés par sessionStorage).
 
+## Vue 3D de l'analyse GPX
+
+Sur la carte de `analyse.html`, le bouton « Vue 3D » pose le parcours chargé sur la photo aérienne et le vrai relief (`src/carte3d.js`, moteur MapLibre, construit par `npm run build` en `js/carte3d.js` et `js/carte3d-calcul.js`).
+
+- L'analyse ne l'attend jamais : les deux scripts sont mis en cache quand la carte arrive à l'écran, et exécutés seulement au clic. Rien en 2G ni en économie de données avant le clic.
+- France : photo aérienne IGN et modèle de surface IGN (maisons et arbres compris, WMS en BIL, huit demandes à la fois au plus, sinon 502). À moins de 15 m du parcours, on repasse au sol nu pour dégager la route (`couloir()`), et `modeler()` arrondit les arbres. Ailleurs : relief mondial (Terrain Tiles) et photo Sentinel-2 cloudless 2016 (EOX, CC BY 4.0 ; les millésimes suivants interdisent l'usage commercial).
+- Lumière, ciel, pluie, neige et brouillard suivent la prévision à l'heure de passage (`lumiere()`, `averse()`).
+- `prepare()` garde tous les points du fichier dans `trace` : `pts` (un point tous les 100 m) coupe les virages. La boucle d'exemple a son tracé route par route (`DEMO_ROUTE`).
+
 ## Relief 3D de l'accueil : la sortie VCVE de la semaine
 
 La section 3D de l'accueil montre la prochaine sortie du calendrier du Vélo Club Val d'Europe : son parcours (G1, G2, G3) sur le relief et la photo aérienne de l'IGN, coloré selon le vent prévu à l'heure du départ (Open-Meteo, appelé depuis le navigateur), avec nuages, pluie et flèches de vent animés.
