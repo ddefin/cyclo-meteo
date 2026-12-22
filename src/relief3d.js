@@ -414,7 +414,9 @@ export async function start(host, opts) {
       pre.setMRT(mrt({ output: normalView }));
       aoN = ao(pre.getTextureNode("depth"), pre.getTextureNode(), camera);
       aoN.resolutionScale = 0.5; aoN.samples.value = 12; aoN.radius.value = 0.02; aoN.thickness.value = 0.04;
-      sp.contextNode = builtinAOContext(aoN.getTextureNode().sample(screenUV).r);
+      // quatre lectures voisines : le grain de l'occlusion disparaît
+      const t = aoN.getTextureNode(), px = vec2(1).div(vec2(t.size(0))), lu = (x, y) => t.sample(screenUV.add(px.mul(vec2(x, y)))).r;
+      sp.contextNode = builtinAOContext(lu(-1.5, -0.5).add(lu(0.5, -1.5)).add(lu(1.5, 0.5)).add(lu(-0.5, 1.5)).mul(0.25));
       passes.push(pre);
     }
     let col = sp.getTextureNode();
@@ -1050,6 +1052,12 @@ export async function start(host, opts) {
       let gy = p.y;
       for (let q = 0; q <= 4; q++) { const f = q / 4; gy = Math.max(gy, hy(elevXZ(want.x + (p.x - want.x) * f, want.z + (p.z - want.z) * f)) + (near ? 0.01 * (1 - f) : 0)); }
       want.y = gy + up;
+      // dans les villages, elle monte assez pour voir la route par-dessus les toits (30 m de plus au maximum)
+      if (near) {
+        let h = 0;
+        for (let q = 0; q < 6; q++) { const f = q * 0.13, x = want.x + (p.x - want.x) * f, z = want.z + (p.z - want.z) * f, t = proche.toitAt(x, z); if (t) h = Math.max(h, (hy(elevXZ(x, z)) + t + 0.004 - p.y * f) / (1 - f) - want.y); }
+        fly.toits = (fly.toits || 0) + (Math.min(h, 0.03) - (fly.toits || 0)) * (1 - Math.exp(-dt * (h > (fly.toits || 0) ? 2.2 : 0.7))); want.y += fly.toits;
+      }
       const k = fly.first ? 1 : 1 - Math.exp(-dt * (near ? 7 : 2.5)); fly.first = false;
       fly.cam.lerp(want, k); fly.look.lerp(p.clone().addScaledVector(fly.dir, look), k);
       camera.position.copy(fly.cam); camera.lookAt(fly.look);

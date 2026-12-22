@@ -303,7 +303,7 @@ export function makeProche(E) {
     const [rp, rv, rb, , rc] = await Promise.allSettled([photo, veg, bat, wat, chm]);
     if (rb.status === "fulfilled") c.feats = rb.value;
     c.ok = rp.status === "fulfilled" || rv.status === "fulfilled" || rb.status === "fulfilled";
-    if (c.feats && !c.dead) buildHouses(c);
+    if (c.feats && !c.dead) { buildHouses(c); toitures(c); }
     if (!c.dead) decor.charger(c, wfs);
     if (rc.status === "fulfilled" && !c.dead) {
       // masque des bâtiments (le sursol les contient aussi) et de l'eau, puis les arbres un par un
@@ -411,6 +411,7 @@ export function makeProche(E) {
     "Sportif": [0xd0d0cc, 0xbfc5c9],
   };
   const _c = new Color(), _w = new Color();
+  const TUILES = [0x8a5a45, 0x7b5342, 0x97664e, 0x6d4f43, 0x885f50, 0x7f4c39].map(c => new Color(c)), ardoise = new Color(0x555a62);
   function roofColour(c, x, z, flat) {
     // couleur du toit lue sur la photo aérienne, au centre du bâtiment
     if (c.px) {
@@ -421,11 +422,25 @@ export function makeProche(E) {
       // un toit n'est pas vert : si la photo tombe sur un arbre, on revient à une tuile ou un gris
       if (_c.g > _c.r * 1.08 && _c.g > _c.b) _c.lerp(_w.set(flat ? 0x8d8d8a : 0x9a5a44), 0.7);
       // la photo est prise à la verticale, un peu bleutée : on ramène vers la tuile ou l'ardoise
-      if (flat) _c.lerp(_w.set(0x85827b), 0.45); else _c.lerp(_w.set(_c.r > _c.b * 1.04 ? 0x945f49 : 0x555a62), 0.4);
+      if (flat) _c.lerp(_w.set(0x85827b), 0.45); else _c.lerp(_c.r > _c.b * 1.04 ? TUILES[Math.floor(hash(x * 900, z * 700) * TUILES.length)] : ardoise, 0.62);
       return _c;
     }
     return _c.set(flat ? 0x8d8d8a : 0x9a5a44);
   }
+  // hauteur approchée des toits (m), pour que la caméra passe au-dessus des maisons au lieu d'être masquée par elles
+  function toitures(c) {
+    const cv = document.createElement("canvas"); cv.width = cv.height = 512; const g = cv.getContext("2d", { willReadFrequently: true });
+    for (const f of c.feats) {
+      if (!f.geometry) continue; const h = Math.min(60, (f.properties.hauteur || 4) + 3); g.fillStyle = `rgb(${h * 4 | 0},0,0)`; g.beginPath();
+      for (const poly of f.geometry.type === "Polygon" ? [f.geometry.coordinates] : f.geometry.coordinates) poly[0].forEach((p, k) => g[k ? "lineTo" : "moveTo"]((p[0] - c.lo0) / CLO * 512, (c.la1 - p[1]) / CLA * 512));
+      g.fill();
+    }
+    const d = g.getImageData(0, 0, 512, 512).data; c.toits = new Uint8Array(512 * 512); for (let i = 0; i < c.toits.length; i++) c.toits[i] = d[i * 4];
+  }
+  const toitAt = (x, z) => {
+    const lon = E.toLon(x), lat = E.toLat(z), c = cells.get(Math.floor(lon / CLO) + "," + Math.floor(lat / CLA)); if (!c || !c.toits) return 0;
+    return c.toits[Math.min(511, (c.la1 - lat) / CLA * 512 | 0) * 512 + Math.min(511, (lon - c.lo0) / CLO * 512 | 0)] / 4 * VS;
+  };
   function buildHouses(c) {
     const pos = [], col = [], wuv = [], win = [], mur = [];
     let nb = 0, graine = 0;                          // travées du mur en cours, graine du bâtiment
@@ -569,7 +584,7 @@ export function makeProche(E) {
   // feuillage : le bruit 3D des nuages, à l'échelle des branches, creuse la couronne (clair-obscur) et déchire son contour
   const feuillu = (m, taille) => {
     const p = positionWorld.mul(1000 / taille), n = texture3D(E.bruit, p, 0).r, n2 = texture3D(E.bruit, p.mul(3.3).add(0.37), 0).r, n3 = texture3D(E.bruit, p.zxy.mul(2.3).add(0.71), 0).r;
-    m.colorNode = vec4(vec3(1).mul(smoothstep(0.2, 0.85, n).mul(1.25).add(0.4)).mul(smoothstep(0.25, 0.7, n2).mul(0.9).add(0.55)), 1);
+    m.colorNode = vec4(vec3(1).mul(smoothstep(0.2, 0.85, n).mul(1.25).add(0.4)).mul(smoothstep(0.25, 0.7, n2).mul(0.62).add(0.7)), 1);
     // masses de feuilles : la lumière accroche des bosses au lieu de glisser sur une boule lisse
     m.normalNode = normalize(normalize(normalViewGeometry).add(vec3(n2, n3, n).sub(0.46).mul(1.7)));
     const face = clamp(dot(normalize(normalViewGeometry), positionViewDirection), 0, 1);
@@ -792,5 +807,5 @@ export function makeProche(E) {
   function setNight(k) { night.value = k; for (const r of PELOTON) r.feux.visible = k > 0.3; }
   // libère les images décodées (elles ne passent pas par le ramasse-miettes assez vite)
   function destroy() { setOn(false); loin(null); for (const c of cells.values()) { c.dead = true; decor.oublier(c); if (c.img && c.img.close) c.img.close(); } cells.clear(); }
-  return { destroy, setOn, update, loin, setNight, isOn: () => on, routeChanged: () => { decor.colorer(); } };
+  return { destroy, setOn, update, toitAt, loin, setNight, isOn: () => on, routeChanged: () => { decor.colorer(); } };
 }
