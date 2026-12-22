@@ -119,14 +119,14 @@ function branchTexture(s, cv = document.createElement("canvas")) {
 
 function leafTexture() {
   // une touffe de feuilles : petites ellipses claires (teintées par arbre), plus denses au centre, fond transparent
-  const s = 256, cv = document.createElement("canvas"); cv.width = cv.height = s;
+  const s = 512, cv = document.createElement("canvas"); cv.width = cv.height = s;
   const g = cv.getContext("2d");
   let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  for (let k = 0; k < 900; k++) {
+  for (let k = 0; k < 3000; k++) {
     const a = rnd() * 6.283, r = Math.sqrt(rnd()) * s * 0.46, x = s / 2 + Math.cos(a) * r, y = s / 2 + Math.sin(a) * r;
     const l = 150 + rnd() * 105 - r / s * 90;
     g.fillStyle = `rgb(${l * 0.92 | 0},${l | 0},${l * 0.8 | 0})`;
-    g.beginPath(); g.ellipse(x, y, 3.4 + rnd() * 3.6, 1.7 + rnd() * 1.7, rnd() * 3.14, 0, 6.283); g.fill();
+    g.beginPath(); g.ellipse(x, y, 4 + rnd() * 4.5, 2 + rnd() * 2, rnd() * 3.14, 0, 6.283); g.fill();
   }
   const t = new CanvasTexture(cv); t.colorSpace = SRGBColorSpace; t.anisotropy = 4; return t;
 }
@@ -479,13 +479,15 @@ export function makeProche(E) {
           if (!best || ar < best.ar) best = { ar, ax, az, a0, a1, b0, b1 };
         }
         const fill = Math.abs(area) / best.ar;
-        const pitched = dr > 0.8 && am2 < 2500 && fill > 0.6;
+        // la BD TOPO donne rarement la hauteur du faîte : sans elle, toit à pans pour les maisons et les petits bâtiments
+        const large = Math.min(best.a1 - best.a0, best.b1 - best.b0) * 1000;
+        const pitched = am2 < 2500 && fill > 0.6 && (dr > 0.8 || (!dr && large > 2.5 && large < 15 && h < 16 && am2 < (/Industriel|Commercial|Sportif/.test(use) ? 260 : 900) && (am2 > 22 || h1 > 0.5)));
         rc.copy(roofColour(c, gx, gz, !pitched)); nb = 0;
         if (pitched) {
           let { ax, az, a0, a1, b0, b1 } = best;
           if (b1 - b0 > a1 - a0) { [ax, az] = [-az, ax]; [a0, a1, b0, b1] = [b0, b1, -a1, -a0]; }
           const wd = b1 - b0, am = (a0 + a1) / 2, bm = (b0 + b1) / 2, pignon = ring.length === 4 && fill > 0.88 && h1 > 0.4, half = Math.max(0, (a1 - a0) / 2 - (pignon ? 0 : wd / 2));
-          const rh = Math.min(dr, wd * 1000 * 0.9) * VS;
+          const rh = Math.min(dr || wd * 500 * (0.68 + 0.27 * hash(h1, 3)), wd * 1000 * 0.9) * VS;
           const P = (a, b) => [a * ax - b * az, a * az + b * ax];            // (a, b) → (x, z)
           const ridge = (x, z) => { const a = MathUtils.clamp(x * ax + z * az, am - half, am + half); const [rx, rz] = P(a, bm); return [rx, yE + rh, rz]; };
           // débord de toit d'un demi-mètre ; sur un pignon, le triangle du mur monte jusqu'au faîte
@@ -575,7 +577,7 @@ export function makeProche(E) {
     m.alphaTest = 0.45; return m;
   };
   const leaves = mk(leafGeo, feuillu(treeMat({ roughness: 0.95 }), 13), MAXT, true);
-  const cards = mk(cardsGeometry(light ? 14 : 20), treeMat({ map: leafTexture(), side: DoubleSide, alphaTest: 0.28, roughness: 0.85 }), Math.round(MAXT / 4), false);
+  const cards = mk(cardsGeometry(light ? 14 : 24), treeMat({ map: leafTexture(), side: DoubleSide, alphaTest: 0.28, roughness: 0.85 }), Math.round(MAXT / 4), false);
   const cones = mk(coneGeo, treeMat({ roughness: 0.95, flatShading: true }), MAXT, true);
   const bareMat = treeMat({ alphaTest: 0.3, side: DoubleSide, roughness: 1 });
   {
@@ -640,14 +642,14 @@ export function makeProche(E) {
       } else {
         _o.position.set(x, y, z); _o.rotation.set(0, rot, 0); _o.scale.set(0.0005, Hs - crownH, 0.0005); _o.updateMatrix(); trunks.setMatrixAt(nT++, _o.matrix);
         // de près : un petit cœur sombre sous des touffes de feuilles ; plus loin, le cœur seul, à la taille de la couronne
-        const pres = nF < cards.instanceMatrix.count && (x - xp) ** 2 + (z - zp) ** 2 < (light ? 0.05 : 0.085), ko = pres ? 0.6 : 1.2;
+        const pres = nF < cards.instanceMatrix.count && (x - xp) ** 2 + (z - zp) ** 2 < (light ? 0.05 : 0.085), ko = pres ? 0.5 : 1.2;
         _o.position.set(x, y + Hs - crownH * 0.95, z);
         if (pres) { _o.scale.set(wR, crownH, wR); _o.updateMatrix(); cards.setMatrixAt(nF, _o.matrix); }
         _o.scale.set(wR * ko, crownH * ko, wR * ko); _o.updateMatrix(); leaves.setMatrixAt(nL, _o.matrix);
         tc.setRGB(r, g, b, SRGBColorSpace).lerp(green, 0.45).offsetHSL((hA - 0.5) * 0.04, 0, (hB - 0.5) * 0.08);
         if (autumn) tc.lerp(_w.set(hA < 0.5 ? 0xb0742c : 0xc29a3a), 0.45);
         if (pres) cards.setColorAt(nF++, _w.copy(tc).multiplyScalar(1.7));
-        leaves.setColorAt(nL++, tc.multiplyScalar(pres ? 0.24 : 0.8));        // l'intérieur de la couronne est à l'ombre
+        leaves.setColorAt(nL++, tc.multiplyScalar(pres ? 0.2 : 0.8));        // l'intérieur de la couronne est à l'ombre
       }
     };
     const vegClass = (c, k) => c.veg && c.veg[k + 3] > 120 ? Math.round(c.veg[k] / 30) : 0;
@@ -726,7 +728,7 @@ export function makeProche(E) {
       tube(V(-0.21, 0.93, 0.36), V(0.21, 0.93, 0.36), 0.013, 0.013, N), tube(V(-0.21, 0.93, 0.36), V(-0.21, 0.88, 0.47), 0.014, 0.014, N), tube(V(0.21, 0.93, 0.36), V(0.21, 0.88, 0.47), 0.014, 0.014, N),
       tube(BB.clone().lerp(HEAD, 0.35), BB.clone().lerp(HEAD, 0.62), 0.036, 0.036, 0xe9ecef),
       // le coureur : bassin, dos penché, épaules, bras, tête casquée
-      boule(V(0, 0.98, -0.2), 0.15, 0.12, 0.15, N), tube(HIP, SH, 0.125, 0.155, J, 12), boule(SH, 0.2, 0.11, 0.11, J), boule(V(0, 1.17, -0.02), 0.14, 0.15, 0.2, J),
+      boule(V(0, 0.98, -0.2), 0.15, 0.12, 0.15, N), tube(HIP, SH, 0.125, 0.155, J, 12), boule(SH, 0.2, 0.11, 0.11, J), boule(V(0, 1.15, -0.01), 0.142, 0.15, 0.135, J),
       tube(V(0, 1.36, 0.24), V(0, 1.46, 0.32), 0.05, 0.05, P), boule(V(0, 1.49, 0.35), 0.075, 0.1, 0.09, P), boule(V(0, 1.55, 0.32), 0.1, 0.085, 0.15, casque),
       ...[-1, 1].flatMap(k => [tube(V(0.18 * k, 1.32, 0.21), V(0.23 * k, 1.11, 0.33), 0.055, 0.045, J), tube(V(0.23 * k, 1.11, 0.33), V(0.21 * k, 0.95, 0.44), 0.036, 0.028, P)]));
     const m = o => { o.castShadow = CS; g.add(o); return o; };

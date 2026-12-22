@@ -39,7 +39,7 @@ export function makeMatieres({ light, sunU }) {
   }
   // xz : position (km) ; c : couleur du sol ; k : force. Deux pavés d'échelles et d'orientations différentes : rien ne se répète
   const grain = (xz, c, k) => {
-    const u1 = xz.mul(1000 / 4.7), u2 = vec2(xz.x.mul(0.829).add(xz.y.mul(0.559)), xz.y.mul(0.829).sub(xz.x.mul(0.559))).mul(1000 / 11.3);
+    const u1 = xz.mul(1000 / 3.3), u2 = vec2(xz.x.mul(0.829).add(xz.y.mul(0.559)), xz.y.mul(0.829).sub(xz.x.mul(0.559))).mul(1000 / 7.7);
     const a = texture(tex, u1).rg, b = texture(tex, u2).rg, o = texture(tex, u1.add(sunU.uSunH.mul(0.0045))).rg, l = luminance(c);
     // labours : brun et sombre ; sinon herbe, blé ou chaume
     const terre = smoothstep(1.15, 1.45, c.r.div(c.g.max(1e-3))).mul(smoothstep(0.3, 0.18, l));
