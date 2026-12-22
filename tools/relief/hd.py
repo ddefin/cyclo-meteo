@@ -2,23 +2,27 @@
 Pour chaque tuile de js/relief/tuiles.json :
   - photo aérienne brute (ORTHOIMAGERY.ORTHOPHOTOS), sans éclairage cuit : la lumière est calculée
     dans le navigateur selon la position du soleil à l'heure de la sortie ;
-  - carte des normales tirée du modèle numérique de surface (MNS, ~12 m : relief + arbres + bâtiments)
-    et du modèle de terrain (MNT, RGE ALTI) : relief exagéré ×EXAG, hauteur des arbres et des toits ×CANOPEE ;
-  - occlusion ambiante (creux, lisières, rues) appliquée à la photo ;
-  - hauteur du sursol (0–40 m, niveaux de gris), qui sert au navigateur à tracer l'ombre des forêts et des bâtiments ;
+  - hauteur du sursol (arbres et bâtiments, 0–40 m, ~12 m par pixel), tirée du modèle de surface (MNS) moins le
+    terrain (MNT, RGE ALTI) : le navigateur en tire le volume des forêts, les normales, l'occlusion et les ombres portées ;
+  - part des bâtiments dans ce sursol (contours BD TOPO) : les forêts sont mises en volume, les villages dessinés
+    maison par maison (tools/relief/batiments.py) ;
+  - cultures : registre parcellaire graphique (RPG), une famille de cultures et un numéro de nuance par parcelle,
+    pour donner aux champs leur couleur de saison (blé en herbe l'hiver, colza en fleur en avril, chaumes en août) ;
+  - petit relief (talus, ravins) entre les points de la grille d'altitude ;
   - masque de l'eau (rivières et étangs de la BD TOPO), pour les reflets du soleil et du ciel.
 Les images d'une tuile (WebP) sont regroupées dans un seul fichier, parce que l'hébergement traite les requêtes
 presque une par une : t-<col><ligne>-bureau.bin et t-<col><ligne>-mobile.bin. Le premier fichier chargé,
 apercu-bureau.bin ou apercu-mobile.bin, contient les altitudes et toutes les tuiles en basse définition :
 le relief s'affiche dès qu'il arrive, les tuiles fines le remplacent ensuite.
 Format d'un paquet : longueur de l'en-tête (uint32), en-tête JSON {nom: [début, taille]}, puis les fichiers.
-Usage : python3 tools/relief/hd.py <dossier_travail>   (numpy + Pillow ; met à jour tuiles.json)"""
-import sys, os, json, time, struct, urllib.request, urllib.parse, io
+Usage : python3 tools/relief/hd.py <dossier_travail> <dossier_travail de batiments.py>   (numpy + Pillow ; met à jour tuiles.json)"""
+import sys, os, json, gzip, glob, time, struct, urllib.request, urllib.parse, io
+from concurrent.futures import ProcessPoolExecutor
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFilter
 
-WORK = sys.argv[1]; OUT = "js/relief"
-EXAG, CANOPEE = 4.0, 3.0
+WORK, BATI = sys.argv[1:3]; OUT = "js/relief"
+EXAG, CANOPEE = 2.0, 1.6       # relief et hauteur des arbres et des maisons, exagérés à l'affichage
 KM_LAT = 111.2
 os.makedirs(WORK, exist_ok=True)
 M = json.load(open(f"{OUT}/tuiles.json"))
@@ -40,14 +44,8 @@ def bil(data, w, h):
     a = np.frombuffer(data[:w * h * 4], dtype="<f4").reshape(h, w).astype(np.float64)
     return np.where((a < -500) | (a > 5000), np.nan, a)
 
-def box(a, r):
-    """moyenne glissante (2r+1)², bords répétés"""
-    p = np.pad(a, r, mode="edge"); c = p.cumsum(0).cumsum(1); c = np.pad(c, ((1, 0), (1, 0)))
-    n = 2 * r + 1
-    return (c[n:, n:] - c[:-n, n:] - c[n:, :-n] + c[:-n, :-n]) / (n * n)
-
 def webp(img, q):
-    b = io.BytesIO(); img.save(b, "WEBP", quality=q, method=6); return b.getvalue()
+    b = io.BytesIO(); img.save(b, "WEBP", quality=q or 100, method=6, lossless=not q); return b.getvalue()
 
 def paquet(fichier, parts):
     """regroupe des fichiers : uint32 (longueur de l'en-tête), en-tête JSON {nom: [début, taille]}, contenus"""
@@ -64,48 +62,69 @@ def altitudes(fichier, nx, ny):
     d = (z - (p[1:, :-1] + p[:-1, 1:] - p[:-1, :-1])).ravel()
     return b"".join(struct.pack("b", v) if -128 < v < 128 else struct.pack("<bh", -128, v) for v in d.tolist())
 
-def eau():
-    """surfaces d'eau de la BD TOPO sur le secteur (polygones lon/lat), sans les cours d'eau intermittents ou souterrains"""
+def wfs(fichier, couche, champs, tri):
+    """toutes les entités d'une couche de l'IGN sur le secteur (gardées dans le dossier de travail)"""
     ts = M["tuiles"]; bb = [min(t["lo0"] for t in ts), min(t["la0"] for t in ts), max(t["lo1"] for t in ts), max(t["la1"] for t in ts)]
-    p = os.path.join(WORK, "eau.json")
+    p = os.path.join(WORK, fichier)
     if not os.path.exists(p):
         fs = []
         while True:
-            q = urllib.parse.urlencode({"SERVICE": "WFS", "VERSION": "2.0.0", "REQUEST": "GetFeature", "TYPENAMES": "BDTOPO_V3:surface_hydrographique",
-                "OUTPUTFORMAT": "application/json", "COUNT": 5000, "STARTINDEX": len(fs), "SORTBY": "cleabs",
-                "BBOX": ",".join(map(str, bb)) + ",CRS:84", "PROPERTYNAME": "geometrie,persistance,position_par_rapport_au_sol"})
+            q = urllib.parse.urlencode({"SERVICE": "WFS", "VERSION": "2.0.0", "REQUEST": "GetFeature", "TYPENAMES": couche,
+                "OUTPUTFORMAT": "application/json", "COUNT": 5000, "STARTINDEX": len(fs), "SORTBY": tri,
+                "BBOX": ",".join(map(str, bb)) + ",CRS:84", "PROPERTYNAME": champs})
             r = json.load(urllib.request.urlopen("https://data.geopf.fr/wfs/ows?" + q, timeout=200))["features"]; fs += r
             if len(r) < 5000: break
         json.dump(fs, open(p, "w"))
+    return [f for f in json.load(open(p)) if f["geometry"]]
+polys = lambda g: [g["coordinates"]] if g["type"] == "Polygon" else g["coordinates"]
+
+def eau():
+    """surfaces d'eau de la BD TOPO sur le secteur (polygones lon/lat), sans les cours d'eau intermittents ou souterrains"""
     out = []
-    for f in json.load(open(p)):
-        g, pr = f["geometry"], f["properties"]
-        if not g or pr.get("persistance") == "Intermittent" or "outerrain" in (pr.get("position_par_rapport_au_sol") or ""): continue
-        out += [g["coordinates"]] if g["type"] == "Polygon" else g["coordinates"]
+    for f in wfs("eau.json", "BDTOPO_V3:surface_hydrographique", "geometrie,persistance,position_par_rapport_au_sol", "cleabs"):
+        pr = f["properties"]
+        if pr.get("persistance") != "Intermittent" and "outerrain" not in (pr.get("position_par_rapport_au_sol") or ""): out += polys(f["geometry"])
     return out
 
-EAU = eau()
-def masque_eau(t, w, h):
-    """dessiné quatre fois plus grand puis réduit, pour garder les petites rivières"""
-    im = Image.new("L", (w * 2, h * 2)); d = ImageDraw.Draw(im)
-    P = lambda r: [((p[0] - t["lo0"]) / (t["lo1"] - t["lo0"]) * w * 2, (t["la1"] - p[1]) / (t["la1"] - t["la0"]) * h * 2) for p in r]
-    for poly in EAU:
+# familles de cultures (codes du RPG) : 1 céréales d'hiver, 2 de printemps, 3 colza, 4 maïs, 5 betteraves et légumes,
+# 6 pois, féveroles et soja, 7 lin et chanvre, 8 tournesol, 9 herbe ; le reste garde la couleur de la photo
+FAMILLES = {c: k for k, l in {1: "BTH TTH BDH EPE AVH SGH ORH MCR MCS", 2: "ORP BTP AVP BDP TTP SGP SRS MOH", 3: "CZH CZP MOT", 4: "MIS MID SOG",
+    5: "BTN PTC MDI CAR OIG LBF EPI NVT CHU CEL POT POR AIL RDI FLA", 6: "FVL FVP PPR PHI PHF PHS PCH LEC SOJ LDP LDH FEV MPC", 7: "LIF LIP LIH CHV CSE",
+    8: "TRN", 9: "PPH PTR JAC BOR BFS BTA LUZ TRE MLG MLC MLF SPH SPL VES SAI LOT AFG CPL GRA JNO RDL"}.items() for c in l.split()}
+def cultures():
+    out = []
+    for f in wfs("cultures.json", "RPG.LATEST:parcelles_graphiques", "geom,code_cultu,num_parcel", "num_parcel"):
+        k = FAMILLES.get(f["properties"]["code_cultu"])
+        if k: out += [(k * 16 + int(f["properties"]["num_parcel"]) * 7 % 16, p) for p in polys(f["geometry"])]
+    return sorted(out, key=lambda c: -np.ptp([p[0] for p in c[1][0]]))          # les bandes étroites par-dessus
+
+EAU, CULTURES = eau(), cultures()
+def dessiner(t, w, h, k, formes):
+    """polygones (valeur, anneaux) de la tuile, dessinés k fois plus grand"""
+    im = Image.new("L", (w * k, h * k)); d = ImageDraw.Draw(im)
+    P = lambda r: [((p[0] - t["lo0"]) / (t["lo1"] - t["lo0"]) * w * k, (t["la1"] - p[1]) / (t["la1"] - t["la0"]) * h * k) for p in r]
+    for v, poly in formes:
         xs = [p[0] for p in poly[0]]; ys = [p[1] for p in poly[0]]
         if max(xs) < t["lo0"] or min(xs) > t["lo1"] or max(ys) < t["la0"] or min(ys) > t["la1"]: continue
-        d.polygon(P(poly[0]), fill=255)
+        d.polygon(P(poly[0]), fill=v)
         for r in poly[1:]: d.polygon(P(r), fill=0)
-    return im.resize((w, h), Image.BOX)
+    return im
+def batiments(t):
+    for f in glob.glob(f"{BATI}/c-*.json.gz"):
+        i, j = map(int, os.path.basename(f)[2:-8].split("-"))
+        if t["lo0"] - 0.001 < 2.55 + 0.035 * (i + 0.5) < t["lo1"] and t["la0"] < 48.54 + 0.022 * (j + 0.5) < t["la1"]:
+            for x in json.load(gzip.open(f)): yield 255, [x[6]]
 
 # en-têtes communs, puis une basse définition de chaque tuile, dans le premier paquet chargé
 APERCU = {v: {"alti": altitudes(a["fichier"].split("?")[0], a["nx"], a["ny"])} for v, a in M["alti"].items()}
 
-for t in M["tuiles"]:
+def tuile(t):
     name = t["nom"]
     kx = np.cos(np.radians(M["latc"])) * KM_LAT
     Wkm, Dkm = (t["lo1"] - t["lo0"]) * kx, (t["la1"] - t["la0"]) * KM_LAT
     W = 2048; H = int(round(W * Dkm / Wkm / 4)) * 4
     # photo aérienne : téléchargée en 4096 puis réduite (plus nette qu'une demande directe)
-    ph = Image.open(io.BytesIO(cached(f"{name}-ortho4k.jpg", lambda: wms("ORTHOIMAGERY.ORTHOPHOTOS", t, 2 * W, 2 * H, "image/jpeg")))).convert("RGB")
+    ph = Image.open(io.BytesIO(cached(f"{name}-ortho4k.jpg", lambda: wms("ORTHOIMAGERY.ORTHOPHOTOS", t, 2 * W, 2 * H, "image/jpeg")))).convert("RGB").resize((W, H), Image.LANCZOS)
     # altitudes : terrain (MNT) et surface (MNS), 2048 points de large (~12 m)
     mnt = bil(cached(f"{name}-mnt.bil", lambda: wms("ELEVATION.ELEVATIONGRIDCOVERAGE.HIGHRES", t, W, H, "image/x-bil;bits=32")), W, H)
     mns = bil(cached(f"{name}-mns.bil", lambda: wms("ELEVATION.ELEVATIONGRIDCOVERAGE.HIGHRES.MNS", t, W, H, "image/x-bil;bits=32")), W, H)
@@ -113,31 +132,29 @@ for t in M["tuiles"]:
     mns = np.where(np.isnan(mns), mnt, mns)
     sur = np.clip(mns - mnt, 0, 40)                       # hauteur des arbres et des bâtiments
     sur = np.where(sur < 1.5, 0, sur)                      # bruit du sol
-    px, pz = Wkm * 1000 / W, Dkm * 1000 / H               # taille d'un pixel (m)
-    h = box(mnt, 1) * EXAG + box(sur, 1) * CANOPEE       # hauteur affichée (m, exagérée)
-    gx = np.gradient(h, axis=1) / px; gz = -np.gradient(h, axis=0) / pz   # z vers le sud dans Three.js : lignes du nord au sud
-    gz = -gz                                               # d(h)/d(z sud) = -d(h)/d(nord) ; les lignes vont déjà vers le sud
-    n = np.dstack([-gx, np.ones_like(h), -gz]); n /= np.linalg.norm(n, axis=2, keepdims=True)
-    nim = Image.fromarray(np.uint8(np.clip((n * 0.5 + 0.5) * 255, 0, 255)))
-    # occlusion ambiante : creux par rapport aux alentours (~40 m et ~150 m), surtout au pied des arbres et des murs
-    hs = mnt + sur
-    occ = np.clip(box(hs, 3) - hs, 0, None) * 0.05 + np.clip(box(hs, 12) - hs, 0, None) * 0.02
-    ao = np.clip(1 - occ, 0.45, 1)
-    # l'occlusion ne dépend pas du soleil : elle est appliquée à la photo une fois pour toutes
-    big = np.asarray(ph.resize((W, H), Image.LANCZOS), dtype=np.float64) * ao[:, :, None]
-    phw = Image.fromarray(np.uint8(np.clip(big, 0, 255)))
-    # hauteur du sursol en niveaux de gris (0–40 m), pour les ombres portées des forêts et des bâtiments
+    cim = dessiner(t, W, H, 1, CULTURES)
+    sur = np.where((np.asarray(cim) > 0) & (sur < 5), 0, sur)      # pas d'arbres dans un champ : écart de date entre MNS et MNT
     sim = Image.fromarray(np.uint8(np.clip(sur / 40 * 255, 0, 255)), "L")
-    wim = masque_eau(t, W, H)
+    wim = dessiner(t, W, H, 2, [(255, p) for p in EAU]).resize((W, H), Image.BOX)       # réduit après coup, pour garder les petites rivières
+    bim = dessiner(t, W, H, 2, batiments(t)).resize((W, H), Image.BOX).filter(ImageFilter.MaxFilter(3))
+    # petit relief (talus, ravins) que la grille d'altitude de 140 m ne montre pas : écart en dm autour de 128
+    a = M["alti"]["bureau"]; z = np.frombuffer(open("tools/relief/" + a["fichier"].split("?")[0], "rb").read(), dtype="<u2").reshape(a["ny"], a["nx"]) * M["scale"] + M["min"]
+    fx = (t["lo0"] + (np.arange(W) + .5) / W * (t["lo1"] - t["lo0"]) - a["lo0"]) / a["dx"]; fy = (a["la1"] - t["la1"] + (np.arange(H) + .5) / H * (t["la1"] - t["la0"])) / a["dy"]
+    i, j = np.minimum(fx.astype(int), a["nx"] - 2), np.minimum(fy.astype(int), a["ny"] - 2); u, v = fx - i, (fy - j)[:, None]
+    lisse = (z[j][:, i] * (1 - u) + z[j][:, i + 1] * u) * (1 - v) + (z[j + 1][:, i] * (1 - u) + z[j + 1][:, i + 1] * u) * v
+    mim = Image.fromarray(np.uint8(np.clip((mnt - lisse) * 10 + 128, 0, 255)), "L")
     def images(w, q):
         r = lambda im, k, f=Image.LANCZOS: im if k == W else im.resize((k, int(H * k / W)), f)
-        return {"photo": webp(r(phw, w), q), "normales": webp(r(nim, w), q), "sursol": webp(r(sim, w // 2, Image.BILINEAR), q), "eau": webp(r(wim, w, Image.BOX), 60)}
+        return {"photo": webp(r(ph, w), q), "sursol": webp(r(sim, w, Image.BOX), 70 if q > 70 else 45), "bati": webp(r(bim, w // 2, Image.BOX), 50),
+            "micro": webp(r(mim, w // 2, Image.BOX), 75), "cultures": webp(r(cim, w if q > 70 else w // 2, Image.NEAREST), 0), "eau": webp(r(wim, w, Image.BOX), 60)}
     for v, w, q in (("bureau", W, 82), ("mobile", W // 2, 78)): paquet(f"{name}-{v}.bin", images(w, q))
-    for v, w in (("bureau", W // 4), ("mobile", W // 8)):
-        for k, b in images(w, 62).items(): APERCU[v][f"{name}/{k}"] = b
-    t.pop("hd", None); t.pop("fichiers", None); t["paquet"] = f"{name}-%s.bin"
     print(name, "fait", W, H, round(float(np.nanmax(sur)), 1), flush=True)
+    return {v: {f"{name}/{k}": b for k, b in images(w, 62).items()} for v, w in (("bureau", W // 4), ("mobile", W // 8))}
 
+with ProcessPoolExecutor(3) as ex:
+    for parts in ex.map(tuile, M["tuiles"]):
+        for v in parts: APERCU[v].update(parts[v])
+for t in M["tuiles"]: t.pop("hd", None); t.pop("fichiers", None); t["paquet"] = f"{t['nom']}-%s.bin"
 for v, parts in APERCU.items(): paquet(f"apercu-{v}.bin", parts)
 M["exag"] = EXAG; M["canopee"] = CANOPEE; M["apercu"] = "apercu-%s.bin"
 json.dump(M, open(f"{OUT}/tuiles.json", "w"), indent=1)

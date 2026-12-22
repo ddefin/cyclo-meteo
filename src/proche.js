@@ -8,7 +8,7 @@ import {
   IcosahedronGeometry, ConeGeometry, CylinderGeometry, PlaneGeometry, InstancedBufferAttribute, Matrix4, CanvasTexture, SRGBColorSpace, DoubleSide,
   Color, Object3D, ShapeUtils, BoxGeometry, Vector2, Vector3, MathUtils, Group, SphereGeometry, TorusGeometry, Quaternion
 } from "three/webgpu";
-import { attribute, uniform, uv, texture, abs, min, pow, interleavedGradientNoise, screenCoordinate, vertexColor, vec2, vec3, vec4, float, floor, fract, step, sin, dot, mix, smoothstep, clamp, fwidth, max, select, positionView, positionGeometry, positionLocal, length, normalize, normalViewGeometry, positionViewDirection, positionWorld, texture3D } from "three/tsl";
+import { attribute, uniform, uv, texture, abs, pow, interleavedGradientNoise, screenCoordinate, vertexColor, vec2, vec3, vec4, float, floor, fract, step, sin, dot, mix, smoothstep, clamp, fwidth, max, select, positionView, positionGeometry, positionLocal, cameraPosition, diffuseColor, length, normalize, normalViewGeometry, positionViewDirection, positionWorld, texture3D } from "three/tsl";
 import { mergeGeometries, mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 const GEO = "https://data.geopf.fr";
@@ -119,14 +119,14 @@ function branchTexture(s, cv = document.createElement("canvas")) {
 
 function leafTexture() {
   // une touffe de feuilles : petites ellipses claires (teintées par arbre), plus denses au centre, fond transparent
-  const s = 256, cv = document.createElement("canvas"); cv.width = cv.height = s;
+  const s = 512, cv = document.createElement("canvas"); cv.width = cv.height = s;
   const g = cv.getContext("2d");
   let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  for (let k = 0; k < 900; k++) {
+  for (let k = 0; k < 3000; k++) {
     const a = rnd() * 6.283, r = Math.sqrt(rnd()) * s * 0.46, x = s / 2 + Math.cos(a) * r, y = s / 2 + Math.sin(a) * r;
     const l = 150 + rnd() * 105 - r / s * 90;
     g.fillStyle = `rgb(${l * 0.92 | 0},${l | 0},${l * 0.8 | 0})`;
-    g.beginPath(); g.ellipse(x, y, 3.4 + rnd() * 3.6, 1.7 + rnd() * 1.7, rnd() * 3.14, 0, 6.283); g.fill();
+    g.beginPath(); g.ellipse(x, y, 4 + rnd() * 4.5, 2 + rnd() * 2, rnd() * 3.14, 0, 6.283); g.fill();
   }
   const t = new CanvasTexture(cv); t.colorSpace = SRGBColorSpace; t.anisotropy = 4; return t;
 }
@@ -192,60 +192,50 @@ export function makeProche(E) {
 
   // --- photo très fine autour du cycliste : tuiles WMTS de l'IGN (~0,2 m par pixel, ~400 m de côté), servies par un
   // cache, donc bien plus vite que le WMS ; seules les tuiles nouvelles sont téléchargées quand on avance ---
-  const dcv = E.hiU.detCv, dg = dcv.getContext("2d"), TN = dcv.width / 256, TZ = light ? 18 : 19, N2 = 2 ** TZ;
-  const tuiles = new Map(); let detAt = null, detN = 0, detDraw = 0;
-  const mX = lon => (lon + 180) / 360 * N2, mY = lat => { const r = rad0(lat); return (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * N2; };
-  const iX = x => x / N2 * 360 - 180, iY = y => Math.atan(Math.sinh(Math.PI * (1 - 2 * y / N2))) * 180 / Math.PI;
-  function detail(lon, lat) {
-    // par pas de deux tuiles (~100 m) : redessiner et renvoyer la texture au GPU a un coût
-    const i = Math.round((mX(lon) - TN / 2) / 2) * 2, j = Math.round((mY(lat) - TN / 2) / 2) * 2;
-    if (!detAt || detAt.i !== i || detAt.j !== j) {
-      detAt = { i, j, neuf: true };
-      for (const [k, t] of tuiles) if (Math.abs(t.x - i - TN / 2) > TN || Math.abs(t.y - j - TN / 2) > TN) { if (t.img) t.img.close(); t.mort = true; tuiles.delete(k); }
-    }
-    // les plus proches du centre d'abord, douze à la fois
-    if (detN < 12) {
-      const l = [];
-      for (let y = 0; y < TN; y++) for (let x = 0; x < TN; x++) if (!tuiles.has((i + x) + "," + (j + y))) l.push([(x - TN / 2 + 0.5) ** 2 + (y - TN / 2 + 0.5) ** 2, i + x, j + y]);
-      l.sort((a, b) => a[0] - b[0]);
-      for (const [, x, y] of l.slice(0, 12 - detN)) {
-        const t = { x, y }; tuiles.set(x + "," + y, t); detN++;
-        fetch(`${GEO}/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=ORTHOIMAGERY.ORTHOPHOTOS&STYLE=normal&TILEMATRIXSET=PM&TILEMATRIX=${TZ}&TILECOL=${x}&TILEROW=${y}&FORMAT=image/jpeg`)
-          .then(r => { if (!r.ok) throw r.status; return r.blob(); }).then(createImageBitmap)
-          .then(img => { if (t.mort) img.close(); else { t.img = img; if (detAt) detAt.neuf = true; } }).catch(() => {}).finally(() => { detN--; E.kick(); });
+  // une nappe carrée de tuiles photo du niveau Z, qui glisse avec le cycliste ; dessinée dans un canevas, envoyée au GPU
+  function nappe(cv, tex, uK, uBox, Z) {
+    const g = cv.getContext("2d"), TN = cv.width / 256, N2 = 2 ** Z, pas = TN > 4 ? 2 : 1, tuiles = new Map(); let at = null, enCours = 0, dessin = 0;
+    const mX = lon => (lon + 180) / 360 * N2, mY = lat => { const r = rad0(lat); return (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * N2; };
+    const iX = x => x / N2 * 360 - 180, iY = y => Math.atan(Math.sinh(Math.PI * (1 - 2 * y / N2))) * 180 / Math.PI;
+    const poser = (lon, lat) => {
+      // par pas de deux tuiles : redessiner et renvoyer la texture au GPU a un coût
+      const i = Math.round((mX(lon) - TN / 2) / pas) * pas, j = Math.round((mY(lat) - TN / 2) / pas) * pas;
+      if (!at || at.i !== i || at.j !== j) {
+        at = { i, j, neuf: true };
+        for (const [k, t] of tuiles) if (Math.abs(t.x - i - TN / 2) > TN || Math.abs(t.y - j - TN / 2) > TN) { if (t.img) t.img.close(); t.mort = true; tuiles.delete(k); }
       }
-    }
-    const now = performance.now();
-    if (!detAt.neuf || now - detDraw < (detN ? 450 : 150)) return;
-    detDraw = now; detAt.neuf = false;
-    dg.clearRect(0, 0, dcv.width, dcv.height);
-    let n = 0;
-    for (const t of tuiles.values()) if (t.img && t.x >= i && t.y >= j && t.x < i + TN && t.y < j + TN) { dg.drawImage(t.img, (t.x - i) * 256, (t.y - j) * 256); n++; }
-    if (!n) { E.hiU.uDetK.value = 0; return; }
-    const lo0 = iX(i), lo1 = iX(i + TN), la1 = iY(j), la0 = iY(j + TN);
-    E.hiU.detTex.needsUpdate = true;
-    E.hiU.uDetBox.value.set(E.toX(lo0), E.toZ(la1), E.toX(lo1), E.toZ(la0)); E.hiU.uDetK.value = 1;
-  }
-
-  // --- survol d'ensemble : photo d'environ 8 km de côté (~4 m par pixel) autour et en avant du cycliste ---
-  const LLO = 0.11, LLA = 0.0725, LN = E.hiU.farCv.width;
-  let loinAt = null, loinBusy = false, loinOn = false;
-  function loin(p, dir) {
-    if (!p) { loinOn = false; loinAt = null; if (!on) E.hiU.uDetK.value = 0; return; }
-    if (!loinOn) { loinOn = true; loinAt = null; E.hiU.detNode.value = E.hiU.farTex; E.hiU.uDetK.value = 0; }
-    const i = Math.round(E.toLon(p.x + dir.x * 2.4) / (LLO / 4)), j = Math.round(E.toLat(p.z + dir.z * 2.4) / (LLA / 4));
-    if (loinBusy || (loinAt && loinAt.i === i && loinAt.j === j)) return;
-    const lo0 = i * LLO / 4 - LLO / 2, la0 = j * LLA / 4 - LLA / 2, lo1 = lo0 + LLO, la1 = la0 + LLA;
-    loinBusy = true;
-    fetch(`${GEO}/wms-r?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=ORTHOIMAGERY.ORTHOPHOTOS&STYLES=&CRS=EPSG:4326&BBOX=${la0},${lo0},${la1},${lo1}&WIDTH=${LN}&HEIGHT=${LN}&FORMAT=image/jpeg`)
-      .then(r => { if (!r.ok) throw r.status; return r.blob(); }).then(createImageBitmap).then(img => {
-        loinAt = { i, j };
-        if (loinOn && !on) {
-          E.hiU.farCv.getContext("2d").drawImage(img, 0, 0, LN, LN); E.hiU.farTex.needsUpdate = true;
-          E.hiU.uDetBox.value.set(E.toX(lo0), E.toZ(la1), E.toX(lo1), E.toZ(la0)); E.hiU.uDetK.value = 1; E.kick();
+      // les plus proches du centre d'abord, douze à la fois
+      if (enCours < 12) {
+        const l = [];
+        for (let y = 0; y < TN; y++) for (let x = 0; x < TN; x++) if (!tuiles.has((i + x) + "," + (j + y))) l.push([(x - TN / 2 + 0.5) ** 2 + (y - TN / 2 + 0.5) ** 2, i + x, j + y]);
+        l.sort((a, b) => a[0] - b[0]);
+        for (const [, x, y] of l.slice(0, 12 - enCours)) {
+          const t = { x, y }; tuiles.set(x + "," + y, t); enCours++;
+          fetch(`${GEO}/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=ORTHOIMAGERY.ORTHOPHOTOS&STYLE=normal&TILEMATRIXSET=PM&TILEMATRIX=${Z}&TILECOL=${x}&TILEROW=${y}&FORMAT=image/jpeg`)
+            .then(r => { if (!r.ok) throw r.status; return r.blob(); }).then(createImageBitmap)
+            .then(img => { if (t.mort) img.close(); else { t.img = img; if (at) at.neuf = true; } }).catch(() => {}).finally(() => { enCours--; E.kick(); });
         }
-        img.close && img.close();
-      }).catch(() => { loinAt = { i, j }; }).finally(() => { loinBusy = false; });
+      }
+      const now = performance.now();
+      if (!at.neuf || now - dessin < (enCours ? 450 : 150)) return;
+      dessin = now; at.neuf = false;
+      g.clearRect(0, 0, cv.width, cv.height);
+      let n = 0;
+      for (const t of tuiles.values()) if (t.img && t.x >= i && t.y >= j && t.x < i + TN && t.y < j + TN) { g.drawImage(t.img, (t.x - i) * 256, (t.y - j) * 256); n++; }
+      if (!n) { uK.value = 0; return; }
+      const lo0 = iX(i), lo1 = iX(i + TN), la1 = iY(j), la0 = iY(j + TN);
+      tex.needsUpdate = true;
+      uBox.value.set(E.toX(lo0), E.toZ(la1), E.toX(lo1), E.toZ(la0)); uK.value = 1;
+    };
+    const vider = () => { for (const t of tuiles.values()) { if (t.img) t.img.close(); t.mort = true; } tuiles.clear(); at = null; uK.value = 0; };
+    return { poser, vider };
+  }
+  const { hiU } = E, fine = nappe(hiU.detCv, hiU.detTex, hiU.uDetK, hiU.uDetBox, light ? 18 : 19), detail = fine.poser;
+  // survol d'ensemble : ~13 km de côté à 6 m par pixel, et ~6,5 km à 3 m, autour du cycliste
+  const nappes = [nappe(hiU.farCv, hiU.farTex, hiU.uFarK, hiU.uFarBox, 14), nappe(hiU.far2Cv, hiU.far2Tex, hiU.uFar2K, hiU.uFar2Box, 15)];
+  function loin(p, dir) {
+    if (!p) return nappes.forEach(n => n.vider());
+    nappes.forEach((n, k) => { const a = k ? 0.2 : light ? 0.6 : 2; n.poser(E.toLon(p.x + dir.x * a), E.toLat(p.z + dir.z * a)); });
   }
 
   // --- chargement d'une case : photo, bâtiments, végétation ---
@@ -313,7 +303,7 @@ export function makeProche(E) {
     const [rp, rv, rb, , rc] = await Promise.allSettled([photo, veg, bat, wat, chm]);
     if (rb.status === "fulfilled") c.feats = rb.value;
     c.ok = rp.status === "fulfilled" || rv.status === "fulfilled" || rb.status === "fulfilled";
-    if (c.feats && !c.dead) buildHouses(c);
+    if (c.feats && !c.dead) { buildHouses(c); toitures(c); }
     if (!c.dead) decor.charger(c, wfs);
     if (rc.status === "fulfilled" && !c.dead) {
       // masque des bâtiments (le sursol les contient aussi) et de l'eau, puis les arbres un par un
@@ -400,6 +390,12 @@ export function makeProche(E) {
     const vitre = mix(vec3(0.025, 0.035, 0.045), E.ciel, rase.mul(0.6).add(alea.mul(0.22)));
     let c = mix(crepi, vec3(0.62, 0.61, 0.58), cadre);
     c = mix(mix(mix(c, vitre, isWin), teinteV, volets), teinteV.mul(0.8), huis);
+    // hangars, ateliers, granges : bardage nervuré sur un soubassement de béton, grande porte au milieu des longs murs
+    const nu = step(abs(win), 0.25).mul(step(0.01, abs(wuv.x).add(abs(wuv.y)))), onde = sin(wuv.x.mul(2 * Math.PI / 0.36));
+    const bardage = mix(1, onde.mul(0.13).add(0.95), clamp(float(1).sub(fwidth(wuv.x).mul(6)), 0, 1)).mul(tache.mul(0.7).add(0.3)), beton = smoothstep(0.75, 0.85, wuv.y).oneMinus();
+    const pu = fwidth(wuv.x).add(1e-3), pv = fwidth(wuv.y).add(1e-3), mil = abs(wuv.x.sub(mur.x.mul(1.6)));
+    const portail = step(3.5, mur.x).mul(step(0.35, fract(gr.mul(5.9)))).mul(smoothstep(0, pu, float(2.1).sub(mil))).mul(smoothstep(0, pv, float(3.5).sub(wuv.y)));
+    c = mix(c, mix(mix(c.mul(bardage), vec3(0.3, 0.295, 0.28).mul(tache), beton), teinteV.mul(0.7).add(0.05).mul(smoothstep(0.02, 0.05, mil).mul(0.6).add(0.4)), portail), nu);
     houseMat.colorNode = vec4(c.mul(mix(1, roofK, roof)), 1);
     houseMat.roughnessNode = mix(float(0.88), 0.2, isWin);
     const lit = isWin.mul(step(0.62, fract(alea.mul(17.3))));
@@ -415,6 +411,7 @@ export function makeProche(E) {
     "Sportif": [0xd0d0cc, 0xbfc5c9],
   };
   const _c = new Color(), _w = new Color();
+  const TUILES = [0x8a5a45, 0x7b5342, 0x97664e, 0x6d4f43, 0x885f50, 0x7f4c39].map(c => new Color(c)), ardoise = new Color(0x555a62);
   function roofColour(c, x, z, flat) {
     // couleur du toit lue sur la photo aérienne, au centre du bâtiment
     if (c.px) {
@@ -425,11 +422,25 @@ export function makeProche(E) {
       // un toit n'est pas vert : si la photo tombe sur un arbre, on revient à une tuile ou un gris
       if (_c.g > _c.r * 1.08 && _c.g > _c.b) _c.lerp(_w.set(flat ? 0x8d8d8a : 0x9a5a44), 0.7);
       // la photo est prise à la verticale, un peu bleutée : on ramène vers la tuile ou l'ardoise
-      if (flat) _c.lerp(_w.set(0x85827b), 0.45); else _c.lerp(_w.set(_c.r > _c.b * 1.04 ? 0x945f49 : 0x555a62), 0.4);
+      if (flat) _c.lerp(_w.set(0x85827b), 0.45); else _c.lerp(_c.r > _c.b * 1.04 ? TUILES[Math.floor(hash(x * 900, z * 700) * TUILES.length)] : ardoise, 0.62);
       return _c;
     }
     return _c.set(flat ? 0x8d8d8a : 0x9a5a44);
   }
+  // hauteur approchée des toits (m), pour que la caméra passe au-dessus des maisons au lieu d'être masquée par elles
+  function toitures(c) {
+    const cv = document.createElement("canvas"); cv.width = cv.height = 512; const g = cv.getContext("2d", { willReadFrequently: true });
+    for (const f of c.feats) {
+      if (!f.geometry) continue; const h = Math.min(60, (f.properties.hauteur || 4) + 3); g.fillStyle = `rgb(${h * 4 | 0},0,0)`; g.beginPath();
+      for (const poly of f.geometry.type === "Polygon" ? [f.geometry.coordinates] : f.geometry.coordinates) poly[0].forEach((p, k) => g[k ? "lineTo" : "moveTo"]((p[0] - c.lo0) / CLO * 512, (c.la1 - p[1]) / CLA * 512));
+      g.fill();
+    }
+    const d = g.getImageData(0, 0, 512, 512).data; c.toits = new Uint8Array(512 * 512); for (let i = 0; i < c.toits.length; i++) c.toits[i] = d[i * 4];
+  }
+  const toitAt = (x, z) => {
+    const lon = E.toLon(x), lat = E.toLat(z), c = cells.get(Math.floor(lon / CLO) + "," + Math.floor(lat / CLA)); if (!c || !c.toits) return 0;
+    return c.toits[Math.min(511, (c.la1 - lat) / CLA * 512 | 0) * 512 + Math.min(511, (lon - c.lo0) / CLO * 512 | 0)] / 4 * VS;
+  };
   function buildHouses(c) {
     const pos = [], col = [], wuv = [], win = [], mur = [];
     let nb = 0, graine = 0;                          // travées du mur en cours, graine du bâtiment
@@ -483,13 +494,15 @@ export function makeProche(E) {
           if (!best || ar < best.ar) best = { ar, ax, az, a0, a1, b0, b1 };
         }
         const fill = Math.abs(area) / best.ar;
-        const pitched = dr > 0.8 && am2 < 2500 && fill > 0.6;
+        // la BD TOPO donne rarement la hauteur du faîte : sans elle, toit à pans pour les maisons et les petits bâtiments
+        const large = Math.min(best.a1 - best.a0, best.b1 - best.b0) * 1000;
+        const pitched = am2 < 2500 && fill > 0.6 && (dr > 0.8 || (!dr && large > 2.5 && large < 15 && h < 16 && am2 < (/Industriel|Commercial|Sportif/.test(use) ? 260 : 900) && (am2 > 22 || h1 > 0.5)));
         rc.copy(roofColour(c, gx, gz, !pitched)); nb = 0;
         if (pitched) {
           let { ax, az, a0, a1, b0, b1 } = best;
           if (b1 - b0 > a1 - a0) { [ax, az] = [-az, ax]; [a0, a1, b0, b1] = [b0, b1, -a1, -a0]; }
           const wd = b1 - b0, am = (a0 + a1) / 2, bm = (b0 + b1) / 2, pignon = ring.length === 4 && fill > 0.88 && h1 > 0.4, half = Math.max(0, (a1 - a0) / 2 - (pignon ? 0 : wd / 2));
-          const rh = Math.min(dr, wd * 1000 * 0.9) * VS;
+          const rh = Math.min(dr || wd * 500 * (0.68 + 0.27 * hash(h1, 3)), wd * 1000 * 0.9) * VS;
           const P = (a, b) => [a * ax - b * az, a * az + b * ax];            // (a, b) → (x, z)
           const ridge = (x, z) => { const a = MathUtils.clamp(x * ax + z * az, am - half, am + half); const [rx, rz] = P(a, bm); return [rx, yE + rh, rz]; };
           // débord de toit d'un demi-mètre ; sur un pignon, le triangle du mur monte jusqu'au faîte
@@ -570,14 +583,16 @@ export function makeProche(E) {
   leafGeo.scale(0.8, 0.8, 0.8);                          // cœur plein, un peu plus petit, sous les touffes
   // feuillage : le bruit 3D des nuages, à l'échelle des branches, creuse la couronne (clair-obscur) et déchire son contour
   const feuillu = (m, taille) => {
-    const n = texture3D(E.bruit, positionWorld.mul(1000 / taille), 0).r;
-    m.colorNode = vec4(vec3(1).mul(smoothstep(0.2, 0.85, n).mul(1.25).add(0.4)), 1);
+    const p = positionWorld.mul(1000 / taille), n = texture3D(E.bruit, p, 0).r, n2 = texture3D(E.bruit, p.mul(3.3).add(0.37), 0).r, n3 = texture3D(E.bruit, p.zxy.mul(2.3).add(0.71), 0).r;
+    m.colorNode = vec4(vec3(1).mul(smoothstep(0.2, 0.85, n).mul(1.25).add(0.4)).mul(smoothstep(0.25, 0.7, n2).mul(0.62).add(0.7)), 1);
+    // masses de feuilles : la lumière accroche des bosses au lieu de glisser sur une boule lisse
+    m.normalNode = normalize(normalize(normalViewGeometry).add(vec3(n2, n3, n).sub(0.46).mul(1.7)));
     const face = clamp(dot(normalize(normalViewGeometry), positionViewDirection), 0, 1);
-    m.opacityNode = (m.opacityNode || float(1)).mul(step(n.oneMinus().mul(0.75), face.add(0.12)));
+    m.opacityNode = (m.opacityNode || float(1)).mul(step(mix(n, n2, 0.45).oneMinus().mul(0.95), face.add(0.16)));
     m.alphaTest = 0.45; return m;
   };
   const leaves = mk(leafGeo, feuillu(treeMat({ roughness: 0.95 }), 13), MAXT, true);
-  const cards = mk(cardsGeometry(light ? 14 : 20), treeMat({ map: leafTexture(), side: DoubleSide, alphaTest: 0.28, roughness: 0.85 }), Math.round(MAXT / 4), false);
+  const cards = mk(cardsGeometry(light ? 14 : 24), treeMat({ map: leafTexture(), side: DoubleSide, alphaTest: 0.28, roughness: 0.85 }), Math.round(MAXT / 4), false);
   const cones = mk(coneGeo, treeMat({ roughness: 0.95, flatShading: true }), MAXT, true);
   const bareMat = treeMat({ alphaTest: 0.3, side: DoubleSide, roughness: 1 });
   {
@@ -591,6 +606,10 @@ export function makeProche(E) {
     const gr = floor(uv().mul(vec2(34, 46))), al = fract(sin(dot(gr, vec2(12.9898, 78.233))).mul(43758.5453));
     bareMat.maskShadowNode = b.a.mul(0.85).greaterThan(al.mul(0.92).add(0.06));
   }
+  // branches éclairées par derrière : on n'en voit que le côté à l'ombre ; feuilles traversées par le soleil : elles rayonnent
+  const contre = dot(positionWorld.sub(cameraPosition).normalize(), E.sunDir);
+  if (CS) bareMat.receivedShadowNode = o => o.mul(contre.mul(-0.42).add(0.52));
+  cards.material.emissiveNode = diffuseColor.rgb.mul(E.uSoleil).mul(pow(max(contre, 0), 3)).mul(vec3(0.3, 0.33, 0.1)).div(Math.PI);
   const bare = mk(avecEspece(bareGeo, MAXT), bareMat, MAXT, true);
   bare.layers.set(1); cards.layers.set(1);              // hors de la passe d'occlusion ambiante, qui ignore la transparence
   leaves.material.positionNode = balance(float(0.85)); cones.material.positionNode = balance(positionGeometry.y.mul(0.7));
@@ -601,7 +620,7 @@ export function makeProche(E) {
   }
   for (const m of [leaves, cards, cones, bare]) m.setColorAt(0, _c.set(0x557744));
   const all = [trunks, leaves, cards, cones, bare];
-  const _o = new Object3D(), tc = new Color(), green = new Color(0x4f6b35), dark = new Color(0x2c4430), barec = new Color(0x6d6255);
+  const _o = new Object3D(), tc = new Color(), green = new Color(0x4f6b35), dark = new Color(0x2c4430), barec = new Color(0x5a5047);
 
   function sampleCell(lon, lat) {
     const c = cells.get(Math.floor(lon / CLO) + "," + Math.floor(lat / CLA));
@@ -638,14 +657,14 @@ export function makeProche(E) {
       } else {
         _o.position.set(x, y, z); _o.rotation.set(0, rot, 0); _o.scale.set(0.0005, Hs - crownH, 0.0005); _o.updateMatrix(); trunks.setMatrixAt(nT++, _o.matrix);
         // de près : un petit cœur sombre sous des touffes de feuilles ; plus loin, le cœur seul, à la taille de la couronne
-        const pres = nF < cards.instanceMatrix.count && (x - xp) ** 2 + (z - zp) ** 2 < (light ? 0.05 : 0.085), ko = pres ? 0.6 : 1.2;
+        const pres = nF < cards.instanceMatrix.count && (x - xp) ** 2 + (z - zp) ** 2 < (light ? 0.05 : 0.085), ko = pres ? 0.5 : 1.2;
         _o.position.set(x, y + Hs - crownH * 0.95, z);
         if (pres) { _o.scale.set(wR, crownH, wR); _o.updateMatrix(); cards.setMatrixAt(nF, _o.matrix); }
         _o.scale.set(wR * ko, crownH * ko, wR * ko); _o.updateMatrix(); leaves.setMatrixAt(nL, _o.matrix);
         tc.setRGB(r, g, b, SRGBColorSpace).lerp(green, 0.45).offsetHSL((hA - 0.5) * 0.04, 0, (hB - 0.5) * 0.08);
         if (autumn) tc.lerp(_w.set(hA < 0.5 ? 0xb0742c : 0xc29a3a), 0.45);
         if (pres) cards.setColorAt(nF++, _w.copy(tc).multiplyScalar(1.7));
-        leaves.setColorAt(nL++, tc.multiplyScalar(pres ? 0.5 : 0.8));        // l'intérieur de la couronne est à l'ombre
+        leaves.setColorAt(nL++, tc.multiplyScalar(pres ? 0.2 : 0.8));        // l'intérieur de la couronne est à l'ombre
       }
     };
     const vegClass = (c, k) => c.veg && c.veg[k + 3] > 120 ? Math.round(c.veg[k] / 30) : 0;
@@ -724,7 +743,7 @@ export function makeProche(E) {
       tube(V(-0.21, 0.93, 0.36), V(0.21, 0.93, 0.36), 0.013, 0.013, N), tube(V(-0.21, 0.93, 0.36), V(-0.21, 0.88, 0.47), 0.014, 0.014, N), tube(V(0.21, 0.93, 0.36), V(0.21, 0.88, 0.47), 0.014, 0.014, N),
       tube(BB.clone().lerp(HEAD, 0.35), BB.clone().lerp(HEAD, 0.62), 0.036, 0.036, 0xe9ecef),
       // le coureur : bassin, dos penché, épaules, bras, tête casquée
-      boule(V(0, 0.98, -0.2), 0.15, 0.12, 0.15, N), tube(HIP, SH, 0.125, 0.155, J, 12), boule(SH, 0.2, 0.11, 0.11, J), boule(V(0, 1.17, -0.02), 0.14, 0.15, 0.2, J),
+      boule(V(0, 0.98, -0.2), 0.15, 0.12, 0.15, N), tube(HIP, SH, 0.125, 0.155, J, 12), boule(SH, 0.2, 0.11, 0.11, J), boule(V(0, 1.15, -0.01), 0.142, 0.15, 0.135, J),
       tube(V(0, 1.36, 0.24), V(0, 1.46, 0.32), 0.05, 0.05, P), boule(V(0, 1.49, 0.35), 0.075, 0.1, 0.09, P), boule(V(0, 1.55, 0.32), 0.1, 0.085, 0.15, casque),
       ...[-1, 1].flatMap(k => [tube(V(0.18 * k, 1.32, 0.21), V(0.23 * k, 1.11, 0.33), 0.055, 0.045, J), tube(V(0.23 * k, 1.11, 0.33), V(0.21 * k, 0.95, 0.44), 0.036, 0.028, P)]));
     const m = o => { o.castShadow = CS; g.add(o); return o; };
@@ -776,18 +795,17 @@ export function makeProche(E) {
     const av = light ? 0.12 : 0.09; detail(E.toLon(p.x + dir.x * av), E.toLat(p.z + dir.z * av));
   }
   function setOn(v) {
-    on = !!v; loinOn = false; E.hiU.uDetK.value = 0;
-    if (on) E.hiU.detNode.value = E.hiU.detTex;
+    on = !!v; if (on) loin(null); else fine.vider();
     E.hiU.uHiK.value = on ? 1 : 0;
     for (const m of all) m.visible = on;
     for (const r of PELOTON) { r.g.visible = on; r.lastP = null; }
     for (const c of cells.values()) { if (c.mesh) c.mesh.visible = on; if (c.decor) c.decor.visible = on; }
     decor.setOn(on);
-    if (!on) { centre = null; popAt = null; queue.length = 0; detAt = null; E.hiU.uDetK.value = 0; for (const t of tuiles.values()) { if (t.img) t.img.close(); t.mort = true; } tuiles.clear(); }
+    if (!on) { centre = null; popAt = null; queue.length = 0; }
     E.kick();
   }
   function setNight(k) { night.value = k; for (const r of PELOTON) r.feux.visible = k > 0.3; }
   // libère les images décodées (elles ne passent pas par le ramasse-miettes assez vite)
-  function destroy() { setOn(false); for (const c of cells.values()) { c.dead = true; decor.oublier(c); if (c.img && c.img.close) c.img.close(); } cells.clear(); }
-  return { destroy, modeles: { feuillu, bareGeo, bareMat, leafGeo, avecEspece, lisiere, foret, ESP, pousser }, setOn, update, loin, setNight, isOn: () => on, routeChanged: () => { decor.colorer(); } };
+  function destroy() { setOn(false); loin(null); for (const c of cells.values()) { c.dead = true; decor.oublier(c); if (c.img && c.img.close) c.img.close(); } cells.clear(); }
+  return { destroy, setOn, update, toitAt, loin, setNight, isOn: () => on, routeChanged: () => { decor.colorer(); } };
 }
