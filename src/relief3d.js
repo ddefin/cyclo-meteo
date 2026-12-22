@@ -324,7 +324,7 @@ export async function start(host, opts) {
     geo.setAttribute("position", new BufferAttribute(pos, 3)); geo.setAttribute("uv", new BufferAttribute(uv, 2)); geo.setIndex(idx);
     geo.computeVertexNormals();
     s.nu = new Mesh(geo, matOmbre); s.nu.receiveShadow = true; s.nu.visible = false; world.add(s.nu);
-    s.nu.layers.set(1);                            // hors de l'occlusion ambiante, qui ignore les cases masquées
+    s.nu.renderOrder = 2; s.nu.layers.set(1);                            // hors de l'occlusion ambiante, qui ignore les cases masquées
     s.x0 = toX(t.lo0); s.x1 = toX(t.lo1); s.z0 = toZ(t.la1); s.z1 = toZ(t.la0); s.pres = [];
     surface.mettre(s, await images(apercu, t.nom + "/"));
   }));
@@ -334,7 +334,9 @@ export async function start(host, opts) {
   // fin : sol fin de terrain.js, avec ses propres normales ; bord : morceau à cheval sur deux dalles, coupé à celle-ci
   function solProche(s, fin = false, bord = false) {
     const m = new MeshStandardNodeMaterial({ roughness: 1, metalness: 0 }), wp = positionWorld, { uWet, uFrost } = roadU;
-    const vUv = vec2(wp.x.sub(s.x0).div(s.x1 - s.x0), float(s.z1).sub(wp.z).div(s.z1 - s.z0));
+    // en variable et non en constante : le programme est le même pour toutes les dalles, donc compilé une seule fois
+    const cadreD = uniform(new Vector4(s.x0, s.z1, 1 / (s.x1 - s.x0), 1 / (s.z1 - s.z0)));
+    const vUv = vec2(wp.x.sub(cadreD.x).mul(cadreD.z), cadreD.y.sub(wp.z).mul(cadreD.w));
     if (!fin) m.maskNode = terrain.masque().lessThan(0.5);
     else if (bord) m.maskNode = vUv.x.greaterThanEqual(0).and(vUv.x.lessThan(1)).and(vUv.y.greaterThanEqual(0)).and(vUv.y.lessThan(1));
     const fond = texture(s.fond.texture, vUv), geo = texture(s.geo.texture, vUv);
@@ -369,7 +371,7 @@ export async function start(host, opts) {
     m.colorNode = vec4(mix(col, rgb, rk), 1);
     m.roughnessNode = mix(float(1).sub(uWet.mul(kBois.oneMinus()).mul(0.55)), 0.1, kEau);   // sol mouillé : moins rugueux ; eau : lisse
     const gn = decoder(geo.rg).mul(kBois.oneMinus());
-    const nW = normalize((fin ? normalWorldGeometry : vec3(gn.x, sqrt(max(float(1).sub(dot(gn, gn)), 0.05)), gn.y)).add(rides(wp, kEau)));
+    const nW = normalize((fin ? mix(normalWorldGeometry, vec3(0, 1, 0), kEau) : vec3(gn.x, sqrt(max(float(1).sub(dot(gn, gn)), 0.05)), gn.y)).add(rides(wp, kEau)));
     m.normalNode = normalize(cameraViewMatrix.mul(vec4(nW, 0)).xyz);
     m.emissiveNode = reflets(nW, wp, kEau, kBois).add(rgb.mul(rk).mul(0.5)).add(lampes(wp, geo.a));
     return m;
@@ -1240,13 +1242,13 @@ export async function start(host, opts) {
     const cum = [0]; for (let i = 1; i < rp.length; i++) cum.push(cum[i - 1] + rp[i].distanceTo(rp[i - 1]));
     const L = cum[cum.length - 1];
     const at = d => { let a = 0, b = cum.length - 1; d = MathUtils.clamp(d, 0, L); while (b - a > 1) { const m = (a + b) >> 1; if (cum[m] <= d) a = m; else b = m; } return rp[a].clone().lerp(rp[b], (d - cum[a]) / (cum[b] - cum[a] || 1)); };
-    // virages arrondis sur une dizaine de mètres
-    const doux = d => at(d - 0.006).add(at(d + 0.006)).multiplyScalar(0.5);
-    roadCurve = { getPointAt: u => doux(u * L), getTangentAt: u => at(u * L + 0.008).sub(at(u * L - 0.008)).normalize() };
+    // virages arrondis sur une vingtaine de mètres : à l'entrée d'un rond-point, le tracé de l'IGN tourne à angle droit
+    const doux = d => { const p = at(d - 0.009); for (const e of [-0.0045, 0, 0.0045, 0.009]) p.add(at(d + e)); return p.multiplyScalar(0.2); };
+    roadCurve = { L, getPointAt: u => doux(u * L), getTangentAt: u => doux(u * L + 0.004).sub(doux(u * L - 0.004)).normalize() };
   }
   terrain = makeTerrain({ light, shadows, scene: world, toX, toZ, toLon: x => (x + cx) / kx + M.lonc, toLat: z => M.latc - (z + cz) / KM_LAT, kx, hy, EXAG, ext, brut, kick: () => kick(), dalles: () => sols,
     matiere: (s, bord) => s.pres[bord ? 1 : 0] ||= (matieres.dessiner(), solProche(s, true, bord)) });
-  proche = makeProche({ terrain, bruit, uSoleil, sunDir: skyU.sunDir, msaa: fsr, ciel: roadU.uSkyCol, uWet: roadU.uWet, uFrost: roadU.uFrost, uHiver: roadU.uHiver, vent: filU, temps: () => t, scene, light, gpu, shadows, hiU, kx, toX, toZ, hy, elevXZ: elevMesh, surAt, kick: () => kick(), route: road, colors: C, windFrom: () => wx.from,
+  proche = makeProche({ terrain, bruit, uSoleil, sunDir: skyU.sunDir, msaa: fsr, ciel: roadU.uSkyCol, uWet: roadU.uWet, uFrost: roadU.uFrost, uHiver: roadU.uHiver, vent: filU, temps: () => t, scene, light, gpu, shadows, hiU, kx, toX, toZ, hy, elevXZ: elevMesh, surAt, kick: () => kick(), route: road, courbe: roadCurve, colors: C, windFrom: () => wx.from,
     toLon: x => (x + cx) / kx + M.lonc, toLat: z => M.latc - (z + cz) / KM_LAT, time: () => wx.time || Date.now() });
   const villages = makeVillages({ light, scene, kick: () => kick(), roadU, ensoleiller, nuees, lire, base, toX, toZ, hy, elevXZ });
 

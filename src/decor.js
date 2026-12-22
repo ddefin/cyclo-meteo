@@ -114,7 +114,11 @@ export function makeDecor(E, VS) {
   }
   function ouvrages(O, A) {
     if (!O.length) return null;
-    const pos = [], libre = (x, z, soi, m) => A.every(r => r === soi || r.pts === soi || r.pts.every(q => Math.hypot(x - q.x, z - q.z) * 1000 > Math.hypot(r.w + m, 2.5)));
+    const pos = [], libre = (x, z, soi, m, y) => A.every(r => r.pts === soi || r.pts.every((q, i) => {
+      if (!i) return true;
+      const p = r.pts[i - 1], ux = q.x - p.x, uz = q.z - p.z, t = Math.min(1, Math.max(0, ((x - p.x) * ux + (z - p.z) * uz) / (ux * ux + uz * uz || 1e-12)));
+      return Math.hypot(p.x + ux * t - x, p.z + uz * t - z) * 1000 > r.w + m || (y != null && Math.abs((q.y ??= sol(q.x, q.z)) - y) > 2.5 * VS);
+    }));
     const quad = (a, b, c, d) => pos.push(...a, ...b, ...c, ...a, ...c, ...d);
     for (const { pts, w } of O) {
       const W = w + 0.9; let av = null;
@@ -122,7 +126,7 @@ export function makeDecor(E, VS) {
         const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], d = Math.hypot(b.x - a.x, b.z - a.z) || 1e-9, nx = -(b.z - a.z) / d * M, nz = (b.x - a.x) / d * M;
         const P = (o, h) => [q.x + nx * o, q.y + h * VS, q.z + nz * o];
         // pas de garde-corps là où une autre route rejoint le pont
-        const g = [-1, 1].map(e => libre(q.x + nx * W * e, q.z + nz * W * e, pts, 0.4) ? 1 : 0.02);
+        const g = [-1, 1].map(e => libre(q.x + nx * W * e, q.z + nz * W * e, pts, 0.2, q.y) ? 1 : 0.02);
         const T = [P(-W, g[0]), P(-W, -1.15), P(W, -1.15), P(W, g[1]), P(W - 0.25, g[1]), P(W - 0.25, 0.01), P(0.25 - W, 0.01), P(0.25 - W, g[0])];
         if (av) for (let k = 0; k < 8; k++) quad(av[k], T[k], T[(k + 1) % 8], av[(k + 1) % 8]);
         av = T;
@@ -354,13 +358,10 @@ export function makeDecor(E, VS) {
     if (n) a.needsUpdate = true;
   }
   function tracer() {
-    if (ruban || !E.route) return;
-    const pts = []; let S = 0;
-    for (const p of E.route) {
-      const x = E.toX(p[1]), z = E.toZ(p[0]), a = pts[pts.length - 1];
-      if (a) { const d = Math.hypot(x - a.x, z - a.z) * 1000, n = Math.ceil(d / 6); if (d < 0.5) continue; for (let k = 1; k < n; k++) pts.push({ x: a.x + (x - a.x) * k / n, z: a.z + (z - a.z) * k / n, s: S + d * k / n }); S += d; }
-      pts.push({ x, z, s: S });
-    }
+    if (ruban || !E.courbe) return;
+    // la même courbe que celle du cycliste, un point tous les 6 m
+    const C = E.courbe, pts = [], nb = Math.ceil(C.L * 1000 / 6);
+    for (let k = 0; k <= nb; k++) { const p = C.getPointAt(k / nb); pts.push({ x: p.x, z: p.z, s: C.L * 1000 * k / nb }); }
     const n = pts.length, pos = new Float32Array(n * 6), cote = new Float32Array(n * 6), dist = new Float32Array(n * 2), idx = [];
     pts.forEach((q, i) => {
       const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)], d = Math.hypot(b.x - a.x, b.z - a.z) || 1e-9, y = route(q.x, q.z, b.x - a.x, b.z - a.z);

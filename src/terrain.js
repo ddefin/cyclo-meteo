@@ -126,7 +126,10 @@ export function makeTerrain(E) {
       for (const q of [A, B]) { const v = N0.get(q.k); N0.set(q.k, v ? [(v[0] + q.h) / 2, (v[1] + q.h) / 2] : [q.h, q.h]); }
     }
     if (N0.size) {
-      for (const r of L) if (r.pont) { const P = r.pts, A = P[0], B = P[P.length - 1], ea = N0.get(A.k)[0] - A.h, eb = N0.get(B.k)[0] - B.h; for (const q of P) q.h += ea + (eb - ea) * q.s / (B.s || 1); }
+      for (const r of L) if (r.pont) { 
+        const P = r.pts, n = P.length - 1, A = P[0], B = P[n], ea = N0.get(A.k)[0] - A.h, eb = N0.get(B.k)[0] - B.h; for (const q of P) q.h += ea + (eb - ea) * q.s / (B.s || 1);
+        for (let it = 0; it < 12; it++) { const H = P.map(q => q.h); for (let i = 1; i < n; i++) P[i].h = (H[i - 1] + 2 * H[i] + H[i + 1]) / 4; }       // sans à-coup aux deux bouts
+      }
       // la contrainte se propage le long des routes qui partent du pont
       for (let n = 0; n < 6; n++) for (const r of L) if (!r.pont) {
         const P = r.pts, tirer = (q, p) => { const d = Math.abs(q.s - p.s) * PENTE; q.lo = Math.max(q.lo, p.lo - d); q.hi = Math.min(q.hi, p.hi + d); };
@@ -169,6 +172,18 @@ export function makeTerrain(E) {
       await souffle();
     }
     for (let k = 0; k < n; k++) if (Wt[k]) { const q = 1 - lisse(plat, plat + talus, E0[k]); c.z[k] += (S[k] / Wt[k] - c.z[k]) * q; }
+    // sous un pont, le sol ne dépasse jamais du tablier
+    for (const r of L) if (r.pont) {
+      const R = (r.w + plat) / PM, ky = DZ / DX, V = new Map(), der = r.pts.length - 1;       // point du relevé → [distance, altitude] du tablier le plus proche
+      for (let i = 1; i <= der; i++) {
+        const a = r.pts[i - 1], b = r.pts[i], ax = (a.x - c.x0) / DX * N + MG, ay = (a.z - c.z0) / DZ * N + MG, ux = (b.x - a.x) / DX * N, uy = (b.z - a.z) / DZ * N * ky, l2 = ux * ux + uy * uy || 1e-9;
+        for (let y = Math.max(0, Math.ceil(Math.min(ay, ay + uy / ky) - R)); y <= Math.min(NX - 1, Math.max(ay, ay + uy / ky) + R); y++) for (let x = Math.max(0, Math.ceil(Math.min(ax, ax + ux) - R)); x <= Math.min(NX - 1, Math.max(ax, ax + ux) + R); x++) {
+          const q = ((x - ax) * ux + (y - ay) * ky * uy) / l2, t = Math.min(1, Math.max(0, q)), d = Math.hypot(x - ax - ux * t, (y - ay) * ky - uy * t), k = y * NX + x, v = V.get(k);
+          if (d <= R && (!v || d < v[0])) V.set(k, [d, (i === 1 && q < 0) || (i === der && q > 1) ? 1e9 : a.h + (b.h - a.h) * t - 0.06]);
+        }
+      }
+      for (const [k, v] of V) if (c.z[k] > v[1]) c.z[k] = v[1];
+    }
   }
 
   // --- maillage ---
@@ -176,18 +191,19 @@ export function makeTerrain(E) {
     const Z = c.z, ex = E.EXAG / 1000, pas = DX / N, pz = DZ / N;
     c.mor = [];
     for (let qj = 0; qj < Q; qj++) for (let qi = 0; qi < Q; qi++) {
+      // sommets comptés depuis le centre du morceau : le moteur dessine alors les plus proches d'abord, et ne calcule pas ce qu'ils cachent
+      const cx = c.x0 + (qi + 0.5) * NQ * pas, cz = c.z0 + (qj + 0.5) * NQ * pz;
       const pos = new Float32Array((NS * NS + 4 * NS) * 3), nor = new Float32Array(pos.length); let y0 = 1e9, y1 = -1e9;
       const poser = (o, i, j, bas) => {
         const k = (j + MG) * NX + i + MG, y = hy(Z[k]), gx = (Z[k + 1] - Z[k - 1]) * ex / (2 * pas), gz = (Z[k + NX] - Z[k - NX]) * ex / (2 * pz), l = 1 / Math.sqrt(gx * gx + gz * gz + 1);
-        pos[o] = c.x0 + i * pas; pos[o + 1] = y - bas; pos[o + 2] = c.z0 + j * pz; nor[o] = -gx * l; nor[o + 1] = l; nor[o + 2] = -gz * l;
+        pos[o] = c.x0 + i * pas - cx; pos[o + 1] = y - bas; pos[o + 2] = c.z0 + j * pz - cz; nor[o] = -gx * l; nor[o + 1] = l; nor[o + 2] = -gz * l;
         if (y < y0) y0 = y; if (y > y1) y1 = y;
       };
       for (let j = 0, o = 0; j < NS; j++) for (let i = 0; i < NS; i++, o += 3) poser(o, qi * NQ + i, qj * NQ + j, 0);
       for (let b = 0; b < 4; b++) for (let q = 0; q < NS; q++) poser((NS * NS + b * NS + q) * 3, qi * NQ + [q, NQ, NQ - q, 0][b], qj * NQ + [0, q, NQ, NQ - q][b], 0.006);
       const g = new BufferGeometry(); g.setAttribute("position", new BufferAttribute(pos, 3)); g.setAttribute("normal", new BufferAttribute(nor, 3)); g.setIndex(indices); g.setDrawRange(0, niveaux[0][1]);
-      const cx = c.x0 + (qi + 0.5) * NQ * pas, cz = c.z0 + (qj + 0.5) * NQ * pz;
-      g.boundingSphere = new Sphere(new Vector3(cx, (y0 + y1) / 2, cz), Math.hypot(NQ * pas / 2, NQ * pz / 2, (y1 - y0) / 2 + 0.006));
-      c.mor.push({ g, cx, cz, m: habiller(g, cx, cz, NQ * pas / 2, NQ * pz / 2) });
+      g.boundingSphere = new Sphere(new Vector3(0, (y0 + y1) / 2, 0), Math.hypot(NQ * pas / 2, NQ * pz / 2, (y1 - y0) / 2 + 0.006));
+      c.mor.push({ g, cx, cz, m: habiller(g, cx, cz, NQ * pas / 2, NQ * pz / 2, cx, cz) });
       await souffle();
     }
     // bord vers une case non chargée : une bande verticale rejoint la grille grossière
@@ -203,11 +219,11 @@ export function makeTerrain(E) {
     });
   }
   // une case peut chevaucher deux dalles photo : le morceau est alors dessiné une fois par dalle, chacune gardant sa part
-  function habiller(g, cx, cz, rx, rz) {
+  function habiller(g, cx, cz, rx, rz, ox = 0, oz = 0) {
     const D = E.dalles().filter(s => cx + rx > s.x0 && cx - rx < s.x1 && cz + rz > s.z0 && cz - rz < s.z1);
     return D.map(s => {
       const plein = cx - rx >= s.x0 - 1e-6 && cx + rx <= s.x1 + 1e-6 && cz - rz >= s.z0 - 1e-6 && cz + rz <= s.z1 + 1e-6;
-      const m = new Mesh(g, E.matiere(s, !plein)); m.receiveShadow = m.castShadow = E.shadows; m.visible = false; m.matrixAutoUpdate = false; scene.add(m); return m;
+      const m = new Mesh(g, E.matiere(s, !plein)); m.receiveShadow = m.castShadow = E.shadows; m.visible = false; m.renderOrder = 1; m.position.set(ox, 0, oz); m.updateMatrix(); m.matrixAutoUpdate = false; scene.add(m); return m;
     });
   }
   const chaque = (c, f) => { for (const q of c.mor || []) q.m.forEach(f); for (const q of c.bords || []) q.m.forEach(f); };
@@ -250,10 +266,18 @@ export function makeTerrain(E) {
   function maj(p) {
     const rx = NQ * DX / N / 2, rz = NQ * DZ / N / 2, k = light ? 0.75 : 1;
     for (const c of cases.values()) for (const q of c.mor || []) {
-      const d = Math.hypot(Math.max(0, Math.abs(p.x - q.cx) - rx), Math.max(0, Math.abs(p.z - q.cz) - rz)), n = d < 0.32 * k ? 0 : d < 0.85 * k ? 1 : d < 1.7 * k ? 2 : 3;
+      const d = Math.hypot(Math.max(0, Math.abs(p.x - q.cx) - rx), Math.max(0, Math.abs(p.z - q.cz) - rz)), n = d < 0.22 * k ? 0 : d < 0.6 * k ? 1 : d < 1.3 * k ? 2 : 3;
       if (q.n !== n) { q.n = n; q.g.setDrawRange(...niveaux[n]); }
     }
   }
-  function setOn(v) { on = v; for (const c of cases.values()) if (c.pret) chaque(c, m => { m.visible = v; }); bordures(); }
+  // les deux programmes du sol sont compilés dès l'arrivée en vue rapprochée, avec un triangle invisible : sinon l'image
+  // s'arrêterait un quart de seconde à la première case à cheval sur deux dalles
+  let pret = false;
+  function chauffer() {
+    if (pret) return; pret = true;
+    const g = new BufferGeometry(); for (const n of ["position", "normal"]) g.setAttribute(n, new BufferAttribute(new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0]), 3)); g.setIndex(new BufferAttribute(new Uint16Array([0, 1, 2]), 1));
+    for (const b of [false, true]) { const m = new Mesh(g, E.matiere(E.dalles()[0], b)); m.frustumCulled = false; m.receiveShadow = m.castShadow = E.shadows; scene.add(m); }
+  }
+  function setOn(v) { if (v) chauffer(); on = v; for (const c of cases.values()) if (c.pret) chaque(c, m => { m.visible = v; }); bordures(); }
   return { at, tablier, charger, oublier, maj, setOn, masque, profil: (c, l) => c.sol && c.sol.profils ? c.sol.profils.get(l) : null };
 }
