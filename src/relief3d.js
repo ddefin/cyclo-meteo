@@ -826,8 +826,8 @@ export async function start(host, opts) {
     filU.dir.value.set(wind.x, wind.z); filU.v.value = wx.speed; filU.g.value = Math.min(65, wx.gust);
     activeClouds = Math.round(MathUtils.clamp(wx.cloud, 0, 100) / 100 * maxClouds);
     clouds.forEach((c, i) => { c.visible = i < activeClouds; });
-    const night = !wx.day, grey = MathUtils.clamp((wx.cloud - 50) / 50, 0, 1) * 0.6 + (wx.rain > 0 ? 0.4 : 0);
     const sun = sunPos(wx.time ? new Date(wx.time) : new Date(), M.latc, M.lonc);
+    const night = !wx.day || sun.el < rad(-6), grey = MathUtils.clamp((wx.cloud - 50) / 50, 0, 1) * 0.6 + (wx.rain > 0 ? 0.4 : 0);
     const sd = new Vector3(Math.sin(sun.az) * Math.cos(sun.el), Math.sin(sun.el), -Math.cos(sun.az) * Math.cos(sun.el));
     sunDir.copy(sd); if (proche) proche.setNight(night || sun.el < rad(-2) ? 1 : MathUtils.clamp(1 - sun.el / rad(6), 0, 1) * 0.6);
     // part du soleil cachée : vues d'avion, des taches d'ombre nettes passent sur le sol (voir couvert) et le soleil
