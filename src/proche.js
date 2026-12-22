@@ -192,60 +192,50 @@ export function makeProche(E) {
 
   // --- photo très fine autour du cycliste : tuiles WMTS de l'IGN (~0,2 m par pixel, ~400 m de côté), servies par un
   // cache, donc bien plus vite que le WMS ; seules les tuiles nouvelles sont téléchargées quand on avance ---
-  const dcv = E.hiU.detCv, dg = dcv.getContext("2d"), TN = dcv.width / 256, TZ = light ? 18 : 19, N2 = 2 ** TZ;
-  const tuiles = new Map(); let detAt = null, detN = 0, detDraw = 0;
-  const mX = lon => (lon + 180) / 360 * N2, mY = lat => { const r = rad0(lat); return (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * N2; };
-  const iX = x => x / N2 * 360 - 180, iY = y => Math.atan(Math.sinh(Math.PI * (1 - 2 * y / N2))) * 180 / Math.PI;
-  function detail(lon, lat) {
-    // par pas de deux tuiles (~100 m) : redessiner et renvoyer la texture au GPU a un coût
-    const i = Math.round((mX(lon) - TN / 2) / 2) * 2, j = Math.round((mY(lat) - TN / 2) / 2) * 2;
-    if (!detAt || detAt.i !== i || detAt.j !== j) {
-      detAt = { i, j, neuf: true };
-      for (const [k, t] of tuiles) if (Math.abs(t.x - i - TN / 2) > TN || Math.abs(t.y - j - TN / 2) > TN) { if (t.img) t.img.close(); t.mort = true; tuiles.delete(k); }
-    }
-    // les plus proches du centre d'abord, douze à la fois
-    if (detN < 12) {
-      const l = [];
-      for (let y = 0; y < TN; y++) for (let x = 0; x < TN; x++) if (!tuiles.has((i + x) + "," + (j + y))) l.push([(x - TN / 2 + 0.5) ** 2 + (y - TN / 2 + 0.5) ** 2, i + x, j + y]);
-      l.sort((a, b) => a[0] - b[0]);
-      for (const [, x, y] of l.slice(0, 12 - detN)) {
-        const t = { x, y }; tuiles.set(x + "," + y, t); detN++;
-        fetch(`${GEO}/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=ORTHOIMAGERY.ORTHOPHOTOS&STYLE=normal&TILEMATRIXSET=PM&TILEMATRIX=${TZ}&TILECOL=${x}&TILEROW=${y}&FORMAT=image/jpeg`)
-          .then(r => { if (!r.ok) throw r.status; return r.blob(); }).then(createImageBitmap)
-          .then(img => { if (t.mort) img.close(); else { t.img = img; if (detAt) detAt.neuf = true; } }).catch(() => {}).finally(() => { detN--; E.kick(); });
+  // une nappe carrée de tuiles photo du niveau Z, qui glisse avec le cycliste ; dessinée dans un canevas, envoyée au GPU
+  function nappe(cv, tex, uK, uBox, Z) {
+    const g = cv.getContext("2d"), TN = cv.width / 256, N2 = 2 ** Z, pas = TN > 4 ? 2 : 1, tuiles = new Map(); let at = null, enCours = 0, dessin = 0;
+    const mX = lon => (lon + 180) / 360 * N2, mY = lat => { const r = rad0(lat); return (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * N2; };
+    const iX = x => x / N2 * 360 - 180, iY = y => Math.atan(Math.sinh(Math.PI * (1 - 2 * y / N2))) * 180 / Math.PI;
+    const poser = (lon, lat) => {
+      // par pas de deux tuiles : redessiner et renvoyer la texture au GPU a un coût
+      const i = Math.round((mX(lon) - TN / 2) / pas) * pas, j = Math.round((mY(lat) - TN / 2) / pas) * pas;
+      if (!at || at.i !== i || at.j !== j) {
+        at = { i, j, neuf: true };
+        for (const [k, t] of tuiles) if (Math.abs(t.x - i - TN / 2) > TN || Math.abs(t.y - j - TN / 2) > TN) { if (t.img) t.img.close(); t.mort = true; tuiles.delete(k); }
       }
-    }
-    const now = performance.now();
-    if (!detAt.neuf || now - detDraw < (detN ? 450 : 150)) return;
-    detDraw = now; detAt.neuf = false;
-    dg.clearRect(0, 0, dcv.width, dcv.height);
-    let n = 0;
-    for (const t of tuiles.values()) if (t.img && t.x >= i && t.y >= j && t.x < i + TN && t.y < j + TN) { dg.drawImage(t.img, (t.x - i) * 256, (t.y - j) * 256); n++; }
-    if (!n) { E.hiU.uDetK.value = 0; return; }
-    const lo0 = iX(i), lo1 = iX(i + TN), la1 = iY(j), la0 = iY(j + TN);
-    E.hiU.detTex.needsUpdate = true;
-    E.hiU.uDetBox.value.set(E.toX(lo0), E.toZ(la1), E.toX(lo1), E.toZ(la0)); E.hiU.uDetK.value = 1;
-  }
-
-  // --- survol d'ensemble : photo d'environ 8 km de côté (~4 m par pixel) autour et en avant du cycliste ---
-  const LLO = 0.11, LLA = 0.0725, LN = E.hiU.farCv.width;
-  let loinAt = null, loinBusy = false, loinOn = false;
-  function loin(p, dir) {
-    if (!p) { loinOn = false; loinAt = null; if (!on) E.hiU.uDetK.value = 0; return; }
-    if (!loinOn) { loinOn = true; loinAt = null; E.hiU.detNode.value = E.hiU.farTex; E.hiU.uDetK.value = 0; }
-    const i = Math.round(E.toLon(p.x + dir.x * 2.4) / (LLO / 4)), j = Math.round(E.toLat(p.z + dir.z * 2.4) / (LLA / 4));
-    if (loinBusy || (loinAt && loinAt.i === i && loinAt.j === j)) return;
-    const lo0 = i * LLO / 4 - LLO / 2, la0 = j * LLA / 4 - LLA / 2, lo1 = lo0 + LLO, la1 = la0 + LLA;
-    loinBusy = true;
-    fetch(`${GEO}/wms-r?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=ORTHOIMAGERY.ORTHOPHOTOS&STYLES=&CRS=EPSG:4326&BBOX=${la0},${lo0},${la1},${lo1}&WIDTH=${LN}&HEIGHT=${LN}&FORMAT=image/jpeg`)
-      .then(r => { if (!r.ok) throw r.status; return r.blob(); }).then(createImageBitmap).then(img => {
-        loinAt = { i, j };
-        if (loinOn && !on) {
-          E.hiU.farCv.getContext("2d").drawImage(img, 0, 0, LN, LN); E.hiU.farTex.needsUpdate = true;
-          E.hiU.uDetBox.value.set(E.toX(lo0), E.toZ(la1), E.toX(lo1), E.toZ(la0)); E.hiU.uDetK.value = 1; E.kick();
+      // les plus proches du centre d'abord, douze à la fois
+      if (enCours < 12) {
+        const l = [];
+        for (let y = 0; y < TN; y++) for (let x = 0; x < TN; x++) if (!tuiles.has((i + x) + "," + (j + y))) l.push([(x - TN / 2 + 0.5) ** 2 + (y - TN / 2 + 0.5) ** 2, i + x, j + y]);
+        l.sort((a, b) => a[0] - b[0]);
+        for (const [, x, y] of l.slice(0, 12 - enCours)) {
+          const t = { x, y }; tuiles.set(x + "," + y, t); enCours++;
+          fetch(`${GEO}/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=ORTHOIMAGERY.ORTHOPHOTOS&STYLE=normal&TILEMATRIXSET=PM&TILEMATRIX=${Z}&TILECOL=${x}&TILEROW=${y}&FORMAT=image/jpeg`)
+            .then(r => { if (!r.ok) throw r.status; return r.blob(); }).then(createImageBitmap)
+            .then(img => { if (t.mort) img.close(); else { t.img = img; if (at) at.neuf = true; } }).catch(() => {}).finally(() => { enCours--; E.kick(); });
         }
-        img.close && img.close();
-      }).catch(() => { loinAt = { i, j }; }).finally(() => { loinBusy = false; });
+      }
+      const now = performance.now();
+      if (!at.neuf || now - dessin < (enCours ? 450 : 150)) return;
+      dessin = now; at.neuf = false;
+      g.clearRect(0, 0, cv.width, cv.height);
+      let n = 0;
+      for (const t of tuiles.values()) if (t.img && t.x >= i && t.y >= j && t.x < i + TN && t.y < j + TN) { g.drawImage(t.img, (t.x - i) * 256, (t.y - j) * 256); n++; }
+      if (!n) { uK.value = 0; return; }
+      const lo0 = iX(i), lo1 = iX(i + TN), la1 = iY(j), la0 = iY(j + TN);
+      tex.needsUpdate = true;
+      uBox.value.set(E.toX(lo0), E.toZ(la1), E.toX(lo1), E.toZ(la0)); uK.value = 1;
+    };
+    const vider = () => { for (const t of tuiles.values()) { if (t.img) t.img.close(); t.mort = true; } tuiles.clear(); at = null; uK.value = 0; };
+    return { poser, vider };
+  }
+  const { hiU } = E, fine = nappe(hiU.detCv, hiU.detTex, hiU.uDetK, hiU.uDetBox, light ? 18 : 19), detail = fine.poser;
+  // survol d'ensemble : ~13 km de côté à 6 m par pixel, et ~6,5 km à 3 m, autour du cycliste
+  const nappes = [nappe(hiU.farCv, hiU.farTex, hiU.uFarK, hiU.uFarBox, 14), nappe(hiU.far2Cv, hiU.far2Tex, hiU.uFar2K, hiU.uFar2Box, 15)];
+  function loin(p, dir) {
+    if (!p) return nappes.forEach(n => n.vider());
+    nappes.forEach((n, k) => { const a = k ? 0.2 : light ? 0.6 : 2; n.poser(E.toLon(p.x + dir.x * a), E.toLat(p.z + dir.z * a)); });
   }
 
   // --- chargement d'une case : photo, bâtiments, végétation ---
@@ -776,18 +766,17 @@ export function makeProche(E) {
     const av = light ? 0.12 : 0.09; detail(E.toLon(p.x + dir.x * av), E.toLat(p.z + dir.z * av));
   }
   function setOn(v) {
-    on = !!v; loinOn = false; E.hiU.uDetK.value = 0;
-    if (on) E.hiU.detNode.value = E.hiU.detTex;
+    on = !!v; if (on) loin(null); else fine.vider();
     E.hiU.uHiK.value = on ? 1 : 0;
     for (const m of all) m.visible = on;
     for (const r of PELOTON) { r.g.visible = on; r.lastP = null; }
     for (const c of cells.values()) { if (c.mesh) c.mesh.visible = on; if (c.decor) c.decor.visible = on; }
     decor.setOn(on);
-    if (!on) { centre = null; popAt = null; queue.length = 0; detAt = null; E.hiU.uDetK.value = 0; for (const t of tuiles.values()) { if (t.img) t.img.close(); t.mort = true; } tuiles.clear(); }
+    if (!on) { centre = null; popAt = null; queue.length = 0; }
     E.kick();
   }
   function setNight(k) { night.value = k; for (const r of PELOTON) r.feux.visible = k > 0.3; }
   // libère les images décodées (elles ne passent pas par le ramasse-miettes assez vite)
-  function destroy() { setOn(false); for (const c of cells.values()) { c.dead = true; decor.oublier(c); if (c.img && c.img.close) c.img.close(); } cells.clear(); }
-  return { destroy, modeles: { feuillu, bareGeo, bareMat, leafGeo, avecEspece, lisiere, foret, ESP, pousser }, setOn, update, loin, setNight, isOn: () => on, routeChanged: () => { decor.colorer(); } };
+  function destroy() { setOn(false); loin(null); for (const c of cells.values()) { c.dead = true; decor.oublier(c); if (c.img && c.img.close) c.img.close(); } cells.clear(); }
+  return { destroy, setOn, update, loin, setNight, isOn: () => on, routeChanged: () => { decor.colorer(); } };
 }

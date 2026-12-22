@@ -5,7 +5,7 @@ import { positionWorld, vec2, vec3, vec4, float, atan, texture, luminance, smoot
 
 const R = 200, T = 45, K = Math.atan(R / T);
 
-export function makeLointain({ light, W, D, cx, cz, hy, photo, hiver, couvert, uCouvert, uShare, uWet, uFrost, uNuit }) {
+export function makeLointain({ light, W, D, cx, cz, hy, photo, saison, couvert, uCouvert, uShare, uWet, uFrost, uNuit }) {
   // une image d'un pixel en attendant la vraie : le matériau du sol est déjà prêt à s'y fondre
   const vide = document.createElement("canvas"); vide.width = vide.height = 1; { const g = vide.getContext("2d"); g.fillStyle = "#5a5f45"; g.fillRect(0, 0, 1, 1); }
   const t0 = new Texture(vide); t0.colorSpace = SRGBColorSpace; t0.needsUpdate = true;
@@ -16,7 +16,8 @@ export function makeLointain({ light, W, D, cx, cz, hy, photo, hiver, couvert, u
     const c = photo(nPhoto.sample(uvDe(xz)).rgb), l = luminance(c);
     // forêts : vert sombre sur la photo ; l'hiver, elles virent au gris-brun comme celles des tuiles
     const bois = smoothstep(0, 0.012, c.g.sub(c.r.mul(0.95))).mul(smoothstep(0.02, 0.07, l).oneMinus()).mul(smoothstep(0, 0.004, c.g.sub(c.b)));
-    return mix(hiver(c, l, bois, xz), vec3(0.88, 0.91, 0.95), uFrost.mul(0.7).mul(smoothstep(0.01, 0.03, c.r))).mul(uWet.mul(0.28).oneMinus());
+    const sol = mix(saison.couleurChamps(c, l, xz), saison.couleurBois(c, l, xz).mul(0.9), bois);
+    return mix(sol, vec3(0.88, 0.91, 0.95), uFrost.mul(0.7).mul(smoothstep(0.01, 0.03, c.r))).mul(uWet.mul(0.28).oneMinus());
   };
 
   let mesh = null, tex = t0;

@@ -1,5 +1,5 @@
 {
- "exag": 4,
+ "exag": 2,
  "lonc": 2.9,
  "latc": 48.870000000000005,
  "min": 34.8,
@@ -32,9 +32,11 @@
    "la0": 48.980000000000004,
    "la1": 49.2,
    "paquet": "t-00-%s.bin",
+   "bati": "t-00-bati.bin",
    "fichiers": {
-    "bureau": "t-00-bureau.bin?v=c0fbe0f60b",
-    "mobile": "t-00-mobile.bin?v=35e3516393"
+    "bureau": "t-00-bureau.bin?v=ad2d406126",
+    "mobile": "t-00-mobile.bin?v=ad3f0d4029",
+    "bati": "t-00-bati.bin?v=a8c3aabc5e"
    }
   },
   {
@@ -44,9 +46,11 @@
    "la0": 48.760000000000005,
    "la1": 48.980000000000004,
    "paquet": "t-01-%s.bin",
+   "bati": "t-01-bati.bin",
    "fichiers": {
-    "bureau": "t-01-bureau.bin?v=9a64f0e272",
-    "mobile": "t-01-mobile.bin?v=e7e674bffb"
+    "bureau": "t-01-bureau.bin?v=cd60328fa0",
+    "mobile": "t-01-mobile.bin?v=4aec0289bf",
+    "bati": "t-01-bati.bin?v=00d4c43c2d"
    }
   },
   {
@@ -56,9 +60,11 @@
    "la0": 48.540000000000006,
    "la1": 48.760000000000005,
    "paquet": "t-02-%s.bin",
+   "bati": "t-02-bati.bin",
    "fichiers": {
-    "bureau": "t-02-bureau.bin?v=5b29ae0087",
-    "mobile": "t-02-mobile.bin?v=2bb3aef2be"
+    "bureau": "t-02-bureau.bin?v=72067acb38",
+    "mobile": "t-02-mobile.bin?v=2fdae28ded",
+    "bati": "t-02-bati.bin?v=b554430479"
    }
   },
   {
@@ -68,9 +74,11 @@
    "la0": 48.980000000000004,
    "la1": 49.2,
    "paquet": "t-10-%s.bin",
+   "bati": "t-10-bati.bin",
    "fichiers": {
-    "bureau": "t-10-bureau.bin?v=9b2fe6c7dc",
-    "mobile": "t-10-mobile.bin?v=3bda63a10e"
+    "bureau": "t-10-bureau.bin?v=75626a8fb8",
+    "mobile": "t-10-mobile.bin?v=6f0c2abcbe",
+    "bati": "t-10-bati.bin?v=d86b4bea73"
    }
   },
   {
@@ -80,9 +88,11 @@
    "la0": 48.760000000000005,
    "la1": 48.980000000000004,
    "paquet": "t-11-%s.bin",
+   "bati": "t-11-bati.bin",
    "fichiers": {
-    "bureau": "t-11-bureau.bin?v=b451475bba",
-    "mobile": "t-11-mobile.bin?v=a09b67986f"
+    "bureau": "t-11-bureau.bin?v=455f611bb7",
+    "mobile": "t-11-mobile.bin?v=b5cdef6c58",
+    "bati": "t-11-bati.bin?v=dbc06b9bcd"
    }
   },
   {
@@ -92,17 +102,19 @@
    "la0": 48.540000000000006,
    "la1": 48.760000000000005,
    "paquet": "t-12-%s.bin",
+   "bati": "t-12-bati.bin",
    "fichiers": {
-    "bureau": "t-12-bureau.bin?v=98f655cb8e",
-    "mobile": "t-12-mobile.bin?v=6afcecebb1"
+    "bureau": "t-12-bureau.bin?v=1c98070ea7",
+    "mobile": "t-12-mobile.bin?v=45ba3c71af",
+    "bati": "t-12-bati.bin?v=4354c48a48"
    }
   }
  ],
- "canopee": 3,
+ "canopee": 1.6,
  "apercu": "apercu-%s.bin",
  "fichiers": {
-  "bureau": "apercu-bureau.bin?v=ccc11a14da",
-  "mobile": "apercu-mobile.bin?v=0fdcef93e3"
+  "bureau": "apercu-bureau.bin?v=32be82fe54",
+  "mobile": "apercu-mobile.bin?v=11ce6ebe63"
  },
  "lointain": {
   "paquet": "lointain-%s.bin",
