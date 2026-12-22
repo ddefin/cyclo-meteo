@@ -35,7 +35,8 @@ function prepare(raw){
   for(let i=0;i<res.length;i++){const a=res[Math.max(0,i-1)],b=res[Math.min(res.length-1,i+1)];res[i].brg=bearing(a,b);res[i].grade=b.d>a.d?(b.ele-a.ele)/(b.d-a.d):0}
   let up=0,dn=0;for(let i=1;i<res.length;i++){const dz=res[i].ele-res[i-1].ele;if(dz>0)up+=dz;else dn-=dz}
   const loop=haversine(res[0],res[res.length-1])<1500;
-  return {pts:res,total,up,dn,hasEle,loop};
+  // trace : tous les points du fichier, pour la vue 3D (pts n'en garde qu'un tous les 100 m et coupe les virages)
+  return {pts:res,trace:pts,total,up,dn,hasEle,loop};
 }
 // ---------- modèle de vitesse : effort constant, freiné par la pente et le vent ----------
 // Puissance calée sur la vitesse sur le plat sans vent, un peu plus d'effort en montée, roue libre
@@ -62,7 +63,8 @@ function timeline(r,M,pauseMin,W,start){
 }
 function reverseRoute(r){
   const pts=r.pts.slice().reverse().map(p=>({...p,d:r.total-p.d,brg:(p.brg+180)%360,grade:-p.grade}));
-  return {...r,pts,up:r.dn,dn:r.up,reversed:!r.reversed};
+  const trace=r.trace&&r.trace.slice().reverse().map(p=>({...p,d:r.total-p.d}));
+  return {...r,pts,trace,up:r.dn,dn:r.up,reversed:!r.reversed};
 }
 
 // ---------- météo ----------

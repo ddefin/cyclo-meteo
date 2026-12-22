@@ -1017,3 +1017,20 @@ Revoir	View again	Ver de nuevo
 Arrêter	Stop	Detener
 Cette sortie n'est plus surveillée sur cet appareil.	This ride is no longer being watched on this device.	Esta salida ya no se vigila en este dispositivo.
 La sortie est trop loin pour être analysée aujourd'hui.	This ride is too far ahead to analyse today.	La salida es demasiado lejana para analizarla hoy.
+# --- analyse : vue 3D du parcours ---
+Vue #D	#D view	Vista #D
+Vue #D du parcours	#D view of the route	Vista #D del recorrido
+Type de carte	Map type	Tipo de mapa
+Chargement de la vue #D…	Loading the #D view…	Cargando la vista #D…
+La vue #D n'a pas pu s'afficher sur cet appareil ou avec ce réseau. La carte reste disponible.	The #D view could not be displayed on this device or with this connection. The map is still available.	La vista #D no se ha podido mostrar en este dispositivo o con esta conexión. El mapa sigue disponible.
+Suspendre	Pause	Pausa
+Survoler	Fly over	Sobrevolar
+Plein écran	Full screen	Pantalla completa
+Tout le parcours	Whole route	Todo el recorrido
+Zoomer	Zoom in	Acercar
+Dézoomer	Zoom out	Alejar
+Position sur le parcours	Position on the route	Posición en el recorrido
+Vitesse du survol	Flyover speed	Velocidad del sobrevuelo
+vent de face	headwind	viento en contra
+vent de dos	tailwind	viento a favor
+vent de travers	crosswind	viento de costado
