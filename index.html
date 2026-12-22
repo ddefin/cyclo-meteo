@@ -37,7 +37,7 @@
 (function(){
   "use strict";
   // <dict-v>
-  const DICT_V = {"en":"792cbe063c","es":"97813c1e36"};
+  const DICT_V = {"en":"a1c9c702e0","es":"5578ddd5bc"};
   // </dict-v>
   const LANGS = ["fr","en","es"];
   const NAMES = {fr:"Français",en:"English",es:"Español"};
@@ -896,7 +896,7 @@ details p{color:var(--muted);margin-top:10px;max-width:46rem}
 
   <h3 class="sub">Les 7 prochains jours</h3>
   <div class="days" id="days"></div>
-  <p class="note" id="confNote" style="margin-top:12px" hidden>Au sec&nbsp;: part des 51 scénarios du modèle européen (ECMWF) qui donnent moins de 0,3 mm de pluie entre 8 h et 18 h. Confiance&nbsp;: élevée quand presque tous les scénarios sont d'accord, faible quand ils se partagent.</p>
+  <p class="note" id="confNote" style="margin-top:12px" hidden>Au sec&nbsp;: part des 51 scénarios du modèle européen (ECMWF) qui donnent moins de 0,3 mm de pluie entre 8 h et 18 h. Confiance&nbsp;: élevée quand presque tous les scénarios sont d'accord, faible quand ils se partagent ou contredisent la prévision principale. La pluie en mm compte toute la journée, nuit comprise.</p>
 
   <div class="x-foot">
     <div class="panel"><h3>Tenue pour le créneau</h3><ul id="xKit"><li>…</li></ul></div>
@@ -1453,7 +1453,7 @@ window.Chaussee=(function(){
   }
   const cls=p=>p<1.2?"ok":p<4?"warn":"bad";
 
-  let H=[],D=[],place=SERRIS,dur=3,nowWx=null,ENS=null,dayConf=[],ensSeq=0;
+  let H=[],D=[],place=SERRIS,dur=3,nowWx=null,ENS=null,DH=null,dayConf=[],ensSeq=0;
 
   /* --- lieu --- */
   function saved(){try{const s=JSON.parse(localStorage.getItem("lieu")||"null");if(s&&isFinite(s.lat)&&isFinite(s.lon))return s}catch(e){}return null}
@@ -1470,7 +1470,7 @@ window.Chaussee=(function(){
     const base="https://api.open-meteo.com/v1/forecast?latitude="+place.lat.toFixed(4)+"&longitude="+place.lon.toFixed(4)+"&timezone=auto";
     const hv="temperature_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,is_day";
     const u1=base+"&current="+hv+"&hourly="+hv+",relative_humidity_2m,dew_point_2m&past_days=1&forecast_days=3"+(fr?"&models=meteofrance_seamless":"");
-    const u2=base+"&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant,sunrise,sunset&forecast_days=7";
+    const u2=base+"&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant,sunrise,sunset&hourly=precipitation&forecast_days=7";
     try{
       const [a,b]=await Promise.all([fetch(u1).then(r=>{if(!r.ok)throw r.status;return r.json()}),fetch(u2).then(r=>r.ok?r.json():null).catch(()=>null)]);
       const c=a.current,h=a.hourly;
@@ -1480,7 +1480,7 @@ window.Chaussee=(function(){
         H.push({t:h.time[i],temp:h.temperature_2m[i],app:h.apparent_temperature[i],rain:(h.precipitation[i+1]??h.precipitation[i])||0,code:h.weather_code[i],ws:h.wind_speed_10m[i],wd:h.wind_direction_10m[i],gust:h.wind_gusts_10m[i]??h.wind_speed_10m[i],day:h.is_day[i],road:window.Chaussee?Chaussee.etat(h,i):null})}
       H.forEach(x=>{x.vg=vgAt(x.t);x.p=pen(x)});
       nowWx={...c,rain3:H.slice(0,3).reduce((s,x)=>s+x.rain,0),road:H.length?H[0].road:null};
-      D=b&&b.daily?b.daily:null;
+      D=b&&b.daily?b.daily:null;DH=b&&b.hourly?new Map(b.hourly.time.map((t,i)=>[t,b.hourly.precipitation[i]])):null;
       $("xSrc").textContent="Prévision "+(fr?"Météo-France (AROME, ARPEGE)":"du meilleur modèle disponible")+" via Open-Meteo, consultée à "+new Date().toLocaleTimeString((window.I18N?I18N.loc:"fr-FR"),{hour:"2-digit",minute:"2-digit"})+". Les notes et la tenue sont des estimations.";
       $("cSrc").textContent=fr?"Météo-France AROME":"Open-Meteo";
       ENS=window.Scenarios?Scenarios.ouvrir([place],{forecast_days:"7"}):null;dayConf=[];
@@ -1576,8 +1576,11 @@ window.Chaussee=(function(){
     const ens=ENS;if(!ens||!D||!nowWx)return;
     const auj=nowWx.time.slice(0,10),h=+nowWx.time.slice(11,13);
     // de 8 h à 18 h ; aujourd'hui, seulement ce qui reste (au moins 2 heures)
-    const r=await ens(D.time.map(t=>{const d=t===auj?Math.max(8,h):8,l=[];if(18-d>=2)for(let k=d;k<18;k++)l.push({t:Scenarios.cle(t,k+1)});return l}));
+    const L=D.time.map(t=>{const d=t===auj?Math.max(8,h):8,l=[];if(18-d>=2)for(let k=d;k<18;k++)l.push({t:Scenarios.cle(t,k+1)});return l}),r=await ens(L);
     if(ens!==ENS)return;
+    // même règle que pour le créneau : si la prévision principale dit le contraire entre 8 h et 18 h, la confiance est faible
+    r.forEach((c,i)=>{if(!c)return;c.reste=D.time[i]===auj&&h>8;
+      if(DH){const p=L[i].reduce((s,x)=>s+(DH.get(x.t)||0),0);if(p<Scenarios.SEC?c.p<50:c.p>=65){c.mot="faible";c.cls="bad"}}});
     dayConf=r;$("confNote").hidden=!r.some(Boolean);if(r.some(Boolean))drawDays();
   }
   function kit(a,rain,night,gust,ws,road){
@@ -1606,7 +1609,7 @@ window.Chaussee=(function(){
       const dn=i===0?"Auj.":i===1?"Demain":new Date(t+"T12:00").toLocaleDateString((window.I18N?I18N.loc:"fr-FR"),{weekday:"short",day:"numeric"});
       const vd=i<2?vgDay(t):null,cf=dayConf[i];
       return `<article class="d ${c}"><span class="dn">${dn}</span><span class="pill ${c}">${lab}</span>${vd&&vd.l>=2?Vigi.pastille(vd).replace("Vigilance ",""):""}<span class="sky">${icon(D.weather_code[i],1,r/6)}</span><span class="tt">${nf(tx)}° <small>/ ${nf(tn)}°</small></span>
-      <dl><dt>Pluie</dt><dd>${r<0.1?"—":nf(r,1)+" mm"}</dd><dt>Vent</dt><dd>${dirTxt(D.wind_direction_10m_dominant[i]??0)} ${nf(ws)}</dd><dt>Rafales</dt><dd>${nf(g)} km/h</dd>${cf?`<dt>Au sec</dt><dd>${cf.pct.replace("<","&lt;")}</dd><dt>Confiance</dt><dd class="${cf.cls}">${cf.mot}</dd>`:""}</dl></article>`}).join("");
+      <dl><dt>Pluie</dt><dd>${r<0.1?"—":nf(r,1)+" mm"}</dd><dt>Vent</dt><dd>${dirTxt(D.wind_direction_10m_dominant[i]??0)} ${nf(ws)}</dd><dt>Rafales</dt><dd>${nf(g)} km/h</dd>${cf?`<dt>${cf.reste?"Sec d'ici 18 h":"Au sec"}</dt><dd>${cf.pct.replace("<","&lt;")}</dd><dt>Confiance</dt><dd class="${cf.cls}">${cf.mot}</dd>`:""}</dl></article>`}).join("");
   }
 
   $("dur").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;dur=+b.dataset.h;
