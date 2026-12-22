@@ -682,7 +682,7 @@ export function makeProche(E) {
       // couronne : du sommet jusqu'à mi-hauteur environ, moins pour un arbre bas et large
       const crownH = Math.min(Hs * (narrow ? 0.48 : 0.42), Math.max(wR * 1000 * VS * 1.1, Hs * 0.3));
       if (winter) {
-        _o.position.set(x, y, z); _o.rotation.set(0, rot, 0); _o.scale.set(wR * 2.3, Hs, wR * 2.3); _o.updateMatrix(); bare.setMatrixAt(ici(bare, nB), _o.matrix); bare.geometry.attributes.espece.array[nB] = Math.floor(hB * ESP);
+        _o.position.set(x, y, z); _o.rotation.set(0, rot, 0); _o.scale.set(Math.min(wR * 2.3, Hs * 1.3), Hs, Math.min(wR * 2.3, Hs * 1.3)); _o.updateMatrix(); bare.setMatrixAt(ici(bare, nB), _o.matrix); bare.geometry.attributes.espece.array[nB] = Math.floor(hB * ESP);
         bare.setColorAt(nB++, tc.copy(barec).offsetHSL((hB - 0.5) * 0.03, 0, (hA - 0.5) * 0.14));
       } else {
         _o.position.set(x, y, z); _o.rotation.set(0, rot, 0); _o.scale.set(0.0005, Hs - crownH, 0.0005); _o.updateMatrix(); trunks.setMatrixAt(ici(trunks, nT++), _o.matrix);
@@ -716,6 +716,7 @@ export function makeProche(E) {
       const o = q * 7, x = near[o + 1], z = near[o + 2], lon = near[o + 3], lat = near[o + 4], s = sampleCell(lon, lat); if (!s) continue;
       const hA = hash(lon * 5e3, lat * 7e3), hB = hash(lat * 3e3 + 0.5, lon * 4e3);
       const cls = vegClass(s.c, s.k) || 9;
+      if (cls === 9 && near[o + 5] < 4) continue;          // buisson isolé, botte de paille ou machine au milieu d'un champ
       plant(x, z, s.c, s.k, cls, near[o + 5], near[o + 6], hA, hB);
     }
 
