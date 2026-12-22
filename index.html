@@ -1366,7 +1366,7 @@ window.Scenarios=(function(){
    relative_humidity_2m, is_day facultatif) et l'index de l'heure voulue. Il faut au moins
    12 heures de passé avant l'index pour savoir s'il a plu (past_days=1 ou start_date la veille).
    Règles (estimation, pas une mesure de la chaussée) :
-   - mouillée : pluie dans l'heure ou plus de 0,3 mm sur 3 h ;
+   - mouillée : pluie dans l'heure passée ou en cours, ou plus de 0,3 mm sur 3 h ;
    - humide : plus de 0,5 mm sur 12 h par temps frais et humide (la route sèche mal en hiver),
      ou brouillard/rosée (humidité ≥ 97 % sous 6 °C) ;
    - verglas : route mouillée ou humide et air ≤ 1 °C (≤ 2 °C la nuit, le bitume est plus froid que l'air) ;
@@ -1385,7 +1385,9 @@ window.Chaussee=(function(){
     const T=v("temperature_2m",i);if(T==null)return null;
     const Td=v("dew_point_2m",i),rh=v("relative_humidity_2m",i),day=v("is_day",i);
     let r1=0,r3=0,r12=0;
-    for(let k=0;k<12;k++){const p=v("precipitation",i-k)||0;if(k<1)r1+=p;if(k<3)r3+=p;r12+=p}
+    for(let k=0;k<12;k++){const p=v("precipitation",i-k)||0;if(k<1)r1=p;if(k<3)r3+=p;r12+=p}
+    // la pluie notée à l'heure suivante tombe pendant l'heure qui commence : la chaussée se mouille tout de suite
+    r1=Math.max(r1,v("precipitation",i+1)||0);
     const mouille=r1>=0.1||r3>=0.3;
     const humide=mouille||(r12>=0.5&&T<8&&(rh==null||rh>=85))||(rh!=null&&rh>=97&&T<6);
     const seuil=day===0?2:1;
@@ -1917,6 +1919,8 @@ function brg(p,q){const a=rad(p[0]),b=rad(q[0]),dl=rad(q[1]-p[1]);return(Math.at
       const r=await fetch(u);if(!r.ok)throw 0;const h=(await r.json()).hourly;
       const hh=24+(+new Intl.DateTimeFormat("en-GB",{hour:"numeric",hourCycle:"h23",timeZone:"Europe/Paris"}).format(new Date(depart)));
       const k=Object.fromEntries(Object.keys(h).map(n=>[n,h[n][hh]]));
+      // la pluie notée à 10 h est tombée entre 9 h et 10 h : au départ de 9 h, on lit donc celle de 10 h
+      k.precipitation=h.precipitation[hh+1]??k.precipitation;
       if(k.wind_direction_10m==null)throw 0;
       return {...k,time:h.time[hh],route:window.Chaussee?Chaussee.etat(h,hh):null,quand:"Prévision pour "+jour(new Date(depart))+" à "+fmtH(h.time[hh])+(ahead<=3.5?", modèle Météo-France":"")};
     }
@@ -1974,9 +1978,11 @@ function brg(p,q){const a=rad(p[0]),b=rad(q[0]),dl=rad(q[1]-p[1]);return(Math.at
       const hr=Math.min(71,h0+km/speed),hi=Math.floor(hr),b=hr-hi;
       const v=(S,n)=>{const x=S.h[n];if(!x||x[hi]==null)return null;return x[Math.min(71,hi+1)]!=null?x[hi]*(1-b)+x[Math.min(71,hi+1)]*b:x[hi]};
       const m=n=>{const p=v(P,n),q=v(Q,n);return p==null?q:q==null?p:p*(1-a)+q*a};
+      // pluie : cumul de l'heure en cours, noté à la fin de cette heure (sans mélange avec l'heure d'avant)
+      const pl=S=>S.h.precipitation[Math.min(71,hi+1)],p0=pl(P),p1=pl(Q),pluie=p0==null?p1:p1==null?p0:p0*(1-a)+p1*a;
       const near=a<.5?P:Q,hn=Math.min(71,Math.round(hr));
-      const c={time:near.h.time[hn],temperature_2m:m("temperature_2m"),apparent_temperature:m("apparent_temperature"),precipitation:m("precipitation"),cloud_cover:m("cloud_cover"),
-        weather_code:near.h.weather_code[hn],wind_speed_10m:m("wind_speed_10m"),wind_direction_10m:near.h.wind_direction_10m[hn],wind_gusts_10m:m("wind_gusts_10m"),is_day:near.h.is_day[hn],visibility:m("visibility"),route:window.Chaussee?Chaussee.etat(near.h,hn):null};
+      const c={time:near.h.time[hn],temperature_2m:m("temperature_2m"),apparent_temperature:m("apparent_temperature"),precipitation:pluie,cloud_cover:m("cloud_cover"),
+        weather_code:near.h.weather_code[hn],wind_speed_10m:m("wind_speed_10m"),wind_direction_10m:near.h.wind_direction_10m[hn],wind_gusts_10m:m("wind_gusts_10m"),is_day:near.h.is_day[hn],visibility:m("visibility"),route:window.Chaussee?Chaussee.etat(near.h,hi):null};
       if(c.wind_direction_10m==null)return null;
       const t=new Date(depart+km/speed*3600e3).toLocaleTimeString("fr-FR",{hour:"numeric",minute:"2-digit",timeZone:"Europe/Paris"}).replace(":"," h ");
       c.quand="Au km "+Math.round(km)+", passage vers "+t+" (moyenne "+speed+" km/h)";

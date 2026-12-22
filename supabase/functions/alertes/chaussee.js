@@ -5,7 +5,7 @@ globalThis.window ??= globalThis;
    relative_humidity_2m, is_day facultatif) et l'index de l'heure voulue. Il faut au moins
    12 heures de passé avant l'index pour savoir s'il a plu (past_days=1 ou start_date la veille).
    Règles (estimation, pas une mesure de la chaussée) :
-   - mouillée : pluie dans l'heure ou plus de 0,3 mm sur 3 h ;
+   - mouillée : pluie dans l'heure passée ou en cours, ou plus de 0,3 mm sur 3 h ;
    - humide : plus de 0,5 mm sur 12 h par temps frais et humide (la route sèche mal en hiver),
      ou brouillard/rosée (humidité ≥ 97 % sous 6 °C) ;
    - verglas : route mouillée ou humide et air ≤ 1 °C (≤ 2 °C la nuit, le bitume est plus froid que l'air) ;
@@ -24,7 +24,9 @@ window.Chaussee=(function(){
     const T=v("temperature_2m",i);if(T==null)return null;
     const Td=v("dew_point_2m",i),rh=v("relative_humidity_2m",i),day=v("is_day",i);
     let r1=0,r3=0,r12=0;
-    for(let k=0;k<12;k++){const p=v("precipitation",i-k)||0;if(k<1)r1+=p;if(k<3)r3+=p;r12+=p}
+    for(let k=0;k<12;k++){const p=v("precipitation",i-k)||0;if(k<1)r1=p;if(k<3)r3+=p;r12+=p}
+    // la pluie notée à l'heure suivante tombe pendant l'heure qui commence : la chaussée se mouille tout de suite
+    r1=Math.max(r1,v("precipitation",i+1)||0);
     const mouille=r1>=0.1||r3>=0.3;
     const humide=mouille||(r12>=0.5&&T<8&&(rh==null||rh>=85))||(rh!=null&&rh>=97&&T<6);
     const seuil=day===0?2:1;
