@@ -126,7 +126,10 @@ export function makeTerrain(E) {
       for (const q of [A, B]) { const v = N0.get(q.k); N0.set(q.k, v ? [(v[0] + q.h) / 2, (v[1] + q.h) / 2] : [q.h, q.h]); }
     }
     if (N0.size) {
-      for (const r of L) if (r.pont) { const P = r.pts, A = P[0], B = P[P.length - 1], ea = N0.get(A.k)[0] - A.h, eb = N0.get(B.k)[0] - B.h; for (const q of P) q.h += ea + (eb - ea) * q.s / (B.s || 1); }
+      for (const r of L) if (r.pont) { 
+        const P = r.pts, n = P.length - 1, A = P[0], B = P[n], ea = N0.get(A.k)[0] - A.h, eb = N0.get(B.k)[0] - B.h; for (const q of P) q.h += ea + (eb - ea) * q.s / (B.s || 1);
+        for (let it = 0; it < 12; it++) { const H = P.map(q => q.h); for (let i = 1; i < n; i++) P[i].h = (H[i - 1] + 2 * H[i] + H[i + 1]) / 4; }       // sans à-coup aux deux bouts
+      }
       // la contrainte se propage le long des routes qui partent du pont
       for (let n = 0; n < 6; n++) for (const r of L) if (!r.pont) {
         const P = r.pts, tirer = (q, p) => { const d = Math.abs(q.s - p.s) * PENTE; q.lo = Math.max(q.lo, p.lo - d); q.hi = Math.min(q.hi, p.hi + d); };
@@ -170,13 +173,16 @@ export function makeTerrain(E) {
     }
     for (let k = 0; k < n; k++) if (Wt[k]) { const q = 1 - lisse(plat, plat + talus, E0[k]); c.z[k] += (S[k] / Wt[k] - c.z[k]) * q; }
     // sous un pont, le sol ne dépasse jamais du tablier
-    for (const r of L) if (r.pont) for (let i = 1; i < r.pts.length; i++) {
-      const a = r.pts[i - 1], b = r.pts[i], R = (r.w + plat) / PM, ky = DZ / DX;
-      const ax = (a.x - c.x0) / DX * N + MG, ay = (a.z - c.z0) / DZ * N + MG, ux = (b.x - a.x) / DX * N, uy = (b.z - a.z) / DZ * N * ky, l2 = ux * ux + uy * uy || 1e-9;
-      for (let y = Math.max(0, Math.ceil(Math.min(ay, ay + uy / ky) - R)); y <= Math.min(NX - 1, Math.max(ay, ay + uy / ky) + R); y++) for (let x = Math.max(0, Math.ceil(Math.min(ax, ax + ux) - R)); x <= Math.min(NX - 1, Math.max(ax, ax + ux) + R); x++) {
-        const t = Math.min(1, Math.max(0, ((x - ax) * ux + (y - ay) * ky * uy) / l2)); if (Math.hypot(x - ax - ux * t, (y - ay) * ky - uy * t) > R) continue;
-        const k = y * NX + x, h = a.h + (b.h - a.h) * t - 0.06; if (c.z[k] > h) c.z[k] = h;
+    for (const r of L) if (r.pont) {
+      const R = (r.w + plat) / PM, ky = DZ / DX, V = new Map(), der = r.pts.length - 1;       // point du relevé → [distance, altitude] du tablier le plus proche
+      for (let i = 1; i <= der; i++) {
+        const a = r.pts[i - 1], b = r.pts[i], ax = (a.x - c.x0) / DX * N + MG, ay = (a.z - c.z0) / DZ * N + MG, ux = (b.x - a.x) / DX * N, uy = (b.z - a.z) / DZ * N * ky, l2 = ux * ux + uy * uy || 1e-9;
+        for (let y = Math.max(0, Math.ceil(Math.min(ay, ay + uy / ky) - R)); y <= Math.min(NX - 1, Math.max(ay, ay + uy / ky) + R); y++) for (let x = Math.max(0, Math.ceil(Math.min(ax, ax + ux) - R)); x <= Math.min(NX - 1, Math.max(ax, ax + ux) + R); x++) {
+          const q = ((x - ax) * ux + (y - ay) * ky * uy) / l2, t = Math.min(1, Math.max(0, q)), d = Math.hypot(x - ax - ux * t, (y - ay) * ky - uy * t), k = y * NX + x, v = V.get(k);
+          if (d <= R && (!v || d < v[0])) V.set(k, [d, (i === 1 && q < 0) || (i === der && q > 1) ? 1e9 : a.h + (b.h - a.h) * t - 0.06]);
+        }
       }
+      for (const [k, v] of V) if (c.z[k] > v[1]) c.z[k] = v[1];
     }
   }
 
