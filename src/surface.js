@@ -122,8 +122,8 @@ export function makeSurface(E) {
   });
 
   // --- matériau du sol vu d'avion ---
-  const uCam = uniform(new Vector3()), uPas = uniform(light ? 2.4 : 4.5), uCan = uniform(1);
-  const { uWet, uFrost, uNuit } = E.roadU, { uShare } = E.sunU;
+  const uCam = uniform(new Vector3()), uPas = uniform(light ? 2.4 : 3.8), uCan = uniform(1);
+  const { uWet, uFrost } = E.roadU;
   const surface = [];
   const nCime = u => texture(cimes.texture, u);
   function materiau(s) {
@@ -163,7 +163,7 @@ export function makeSurface(E) {
     // ombres : arbres et toits (calculées une fois), nuages
     const vis = texture(s.vis.texture, vUv).r, nuees = E.nuees(wp);
     const soleil = mix(1, vis, fondu.oneMinus()).mul(nuees.oneMinus());
-    col = col.mul(mix(1, soleil, uShare));
+    col = E.ensoleiller(m, col, soleil);
     const { rgb, k: rk } = E.radar(wp);
     m.colorNode = vec4(mix(col, rgb, rk), 1);
     m.aoNode = mix(float(1), geo.b.mul(mix(float(1), cime.mul(0.5).add(0.6), kBois)), fondu.oneMinus());

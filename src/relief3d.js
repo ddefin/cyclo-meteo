@@ -22,9 +22,9 @@ import {
   InstancedBufferGeometry, NoToneMapping, Vector2, NoColorSpace, RepeatWrapping, PlaneGeometry, IcosahedronGeometry, BoxGeometry, Vector4, Matrix4
 } from "three/webgpu";
 import {
-  uniform, uniformArray, texture, uv, positionWorld, positionLocal, positionViewDirection, normalView, normalFlat, cameraViewMatrix,
+  uniform, uniformArray, texture, uv, positionWorld, positionLocal, positionViewDirection, normalView, cameraViewMatrix,
   vec2, vec3, vec4, float, Fn, Loop, If, mix, smoothstep, clamp, max, min, exp, sin, sqrt, pow, dot, normalize, select,
-  instancedBufferAttribute, interleavedGradientNoise, texture3D, attribute, vertexColor, varying, cross, floor, fract, abs, mod, fog, renderOutput, convertToTexture, luminance, modelWorldMatrixInverse, cameraPosition,
+  instancedBufferAttribute, interleavedGradientNoise, texture3D, attribute, vertexColor, varying, cross, floor, fract, abs, mod, renderOutput, convertToTexture, luminance, modelWorldMatrixInverse, cameraPosition,
   screenCoordinate, cameraProjectionMatrix, modelViewMatrix, Break, length, pass, mrt, output, screenUV, builtinAOContext
 } from "three/tsl";
 import { ao } from "three/examples/jsm/tsl/display/GTAONode.js";
@@ -33,6 +33,7 @@ import { fsr1 } from "three/examples/jsm/tsl/display/FSR1Node.js";
 import { makeProche } from "./proche.js";
 import { makeLointain } from "./lointain.js";
 import { makeSaison } from "./saison.js";
+import { makeCiel } from "./ciel.js";
 import { decoder, makeSurface } from "./surface.js";
 import { makeVillages } from "./villages.js";
 
@@ -273,6 +274,11 @@ export async function start(host, opts) {
   };
   const nuees = wp => texture(cloudRT.texture, vec2(wp.x.div(W).add(0.5), wp.z.div(D).add(0.5))).r;
   const radar = wp => { const c = texture(radTex, boxUv(radarU.uRadBox)); return { rgb: c.rgb, k: clamp(c.a.mul(1.25), 0, 0.85).mul(radarU.uRadarK) }; };
+  const skyU = { top: uniform(new Color()), horizon: uniform(new Color()), disc: uniform(new Color()),
+    sunDir: uniform(new Vector3(0, 0.2, 1).normalize()), voile: uniform(0), nuit: uniform(0), derive: uniform(new Vector2()), bas: uniform(0), lit: uniform(new Color()), ombre: uniform(new Color()), cum: uniform(0), gris: uniform(0) };
+  // ciel clair calculé d'après la physique (ciel.js), mêlé au gris des nuages ou au bleu nuit ; dy : hauteur sur l'horizon
+  const ciel = makeCiel();
+  const cielDe = (d, dy) => mix(ciel.lire(d, dy, skyU.sunDir), mix(skyU.horizon, skyU.top, pow(smoothstep(0, 0.5, dy), 0.62)), skyU.gris);
   // rides de l'eau, poussées par le temps ; elles s'effacent au loin au lieu de scintiller
   const rides = wp => {
     const q = wp.xz.mul(900), k = smoothstep(0.02, 1.2, length(wp.sub(cameraPosition))).oneMinus().mul(0.045).add(0.005);
@@ -280,16 +286,27 @@ export async function start(host, opts) {
       sin(q.y.mul(1.1).sub(uTime.mul(1.4))).add(sin(q.y.mul(2.1).add(q.x.mul(0.7)).sub(uTime.mul(2))).mul(0.6))).mul(k);
   };
   // reflet du ciel : l'eau, et le sol mouillé en lumière rasante
-  const reflets = (nW, wp, kEau, kBois) => {
-    const v = normalize(cameraPosition.sub(wp)), f = pow(clamp(dot(nW, v), 0, 1).oneMinus(), 5);
-    return roadU.uSkyCol.mul(roadU.uWet.mul(f).mul(kBois.oneMinus()).mul(0.3).add(kEau.mul(f.mul(0.9).add(0.03))));
-  };
+  const reflets = (nW, wp, kEau, kBois) => Fn(() => {
+    const v = normalize(cameraPosition.sub(wp)), f = pow(clamp(dot(nW, v), 0, 1).oneMinus(), 5), r = vec3(0).toVar();
+    If(kEau.greaterThan(0.01), () => { const d = v.negate().add(nW.mul(dot(nW, v).mul(2))); r.assign(cielDe(d, max(d.y, 0.02)).mul(kEau).mul(f.mul(0.95).add(0.025))); });
+    return r.add(roadU.uSkyCol.mul(roadU.uWet.mul(f).mul(kBois.oneMinus()).mul(0.3)));
+  })();
   // la nuit, les villes s'allument
   const lampes = (wp, bati) => {
     const q = wp.xz.mul(22), alea = fract(sin(dot(floor(q), vec2(12.99, 78.23))).mul(43758.55)), point = smoothstep(0.42, 0.05, length(fract(q).sub(0.5)));
     return vec3(1, 0.62, 0.27).mul(smoothstep(0.25, 0.7, bati)).mul(point.mul(alea.mul(3)).add(0.12)).mul(roadU.uNuit);
   };
-  const surface = makeSurface({ light, scene, M, A, W, D, kx, EXAG, altTex, bruit, photo, saison, tiles, toX, toZ, hy, elevXZ, sunU, roadU, uBord, lointain: xz => loin.couleur(xz), finesse, nuees, radar, rides, reflets, lampes });
+  await moteurPret;
+  const gpu = !!renderer.backend.isWebGPUBackend;           // sinon : repli WebGL 2
+  // ombres portées : sur ordinateur, et sur mobile quand WebGPU est là (plus économe)
+  const shadows = !light || gpu;
+  // à l'ombre, il reste la lumière du ciel, bleutée : l'ombre ne retire que le soleil. Sans carte d'ombre (repli WebGL 2
+  // sur mobile), la part du soleil est retirée de la couleur
+  const ensoleiller = (m, col, soleil) => {
+    if (!shadows) return col.mul(mix(1, soleil, sunU.uShare));
+    m.receivedShadowNode = o => o.mul(soleil); return col;
+  };
+  const surface = makeSurface({ light, scene, M, A, W, D, kx, EXAG, altTex, bruit, photo, saison, tiles, toX, toZ, hy, elevXZ, sunU, roadU, uBord, lointain: xz => loin.couleur(xz), finesse, nuees, radar, rides, reflets, lampes, ensoleiller });
   const sols = surface.sols;                       // une entrée par tuile : textures calculées, matériau de la vue rapprochée
   // terrain nu au maillage de la grille d'altitude : sol de la vue rapprochée ; vu d'avion, il ne sert qu'aux ombres
   const matOmbre = new MeshBasicNodeMaterial();
@@ -339,7 +356,7 @@ export async function start(host, opts) {
     col = mix(col, vec3(0.016, 0.026, 0.021), kEau);
     col = mix(col, vec3(0.88, 0.91, 0.95), uFrost.mul(mix(0.8, 0.3, kBois)).mul(kEau.oneMinus())).mul(uWet.mul(0.28).oneMinus());
     const soleil = mix(1, texture(s.vis.texture, vUv).r, 0.85).mul(nuees(wp).oneMinus());
-    col = col.mul(mix(1, soleil, sunU.uShare));
+    col = ensoleiller(m, col, soleil);
     const { rgb, k: rk } = radar(wp);
     m.colorNode = vec4(mix(col, rgb, rk), 1);
     m.roughnessNode = mix(float(1).sub(uWet.mul(kBois.oneMinus()).mul(0.55)), 0.1, kEau);   // sol mouillé : moins rugueux ; eau : lisse
@@ -351,9 +368,7 @@ export async function start(host, opts) {
   }
 
   // --- moteur ---
-  await moteurPret;
   if (opts.moteur) opts.moteur(renderer);                    // pour les tests
-  const gpu = !!renderer.backend.isWebGPUBackend;           // sinon : repli WebGL 2
   // la scène est calculée à une fraction (ech) de la définition de l'écran, puis agrandie avec FSR 1 ; cette fraction
   // s'adapte à l'appareil. Sans WebGPU sur mobile : rendu direct, et c'est la définition de l'écran qui s'adapte.
   const fsr = !light || gpu;
@@ -363,8 +378,6 @@ export async function start(host, opts) {
   renderer.setPixelRatio(dpr0);
   renderer.outputColorSpace = SRGBColorSpace;
   renderer.toneMapping = ACESFilmicToneMapping; renderer.toneMappingExposure = 1.3;
-  // ombres portées : sur ordinateur, et sur mobile quand WebGPU est là (plus économe)
-  const shadows = !light || gpu;
   if (shadows) { renderer.shadowMap.enabled = true; renderer.shadowMap.type = PCFShadowMap; }
   host.appendChild(renderer.domElement);
   renderer.domElement.setAttribute("aria-hidden", "true");
@@ -375,62 +388,59 @@ export async function start(host, opts) {
   // pleins et assombriraient le sol. Une caméra à part, car Three.js range la liste des objets par caméra.
   const camPre = camera.clone(); camPre.layers.set(0);
 
-  // post-traitement (ordinateur) : occlusion ambiante GTAO (creux du relief, pieds des murs, sous-bois) appliquée à
-  // la seule lumière du ciel, et halo autour du soleil et des reflets les plus vifs
+  // post-traitement. Vue d'avion : halo autour du soleil et des reflets les plus vifs (l'occlusion du sol est déjà calculée
+  // par tuile, voir surface.js). Vue rapprochée, sur ordinateur : en plus, occlusion ambiante GTAO (pieds des murs,
+  // sous-bois) appliquée à la seule lumière du ciel.
   // enfin agrandissement FSR 1 (contours nets, léger renforcement), vignettage et grain contre les dégradés en bandes
-  let post = null, aoN = null, passes = [];
-  const uAoR = uniform(0.35);
-  function chaine(effets) {
-    if (post) { post.dispose(); passes.forEach(p => p.dispose()); if (aoN) aoN.dispose(); aoN = null; }
-    const sp = pass(scene, camera, { samples: 4 }); passes = [sp];
-    if (effets) {
+  let post = null, passes = [], ton = ACESFilmicToneMapping, effets = !light;
+  const chaines = new Map();                       // une par vue, gardée pour passer de l'une à l'autre sans attendre
+  function chaine(pres) {
+    const cle = effets ? pres ? 2 : 1 : 0;
+    if (!chaines.has(cle)) chaines.set(cle, monter(cle));
+    ({ post, passes } = chaines.get(cle)); regler();
+  }
+  const regler = () => { passes.forEach(p => p.setResolutionScale(ech)); passes.rendu.setResolutionScale(ech); };
+  const demonter = () => { for (const c of chaines.values()) { c.post.dispose(); c.passes.forEach(p => p.dispose()); if (c.aoN) c.aoN.dispose(); } chaines.clear(); };
+  function monter(cle) {
+    const sp = pass(scene, camera, { samples: 4 }), passes = [sp]; let aoN = null;
+    if (cle === 2) {
       const pre = pass(scene, camPre, { samples: 0 });   // passe rapide : profondeur et normales, sans les objets transparents
       pre.transparent = false; pre.overrideMaterial = new MeshBasicNodeMaterial();
-      pre.setMRT(mrt({ output: normalFlat }));      // normales tirées de la surface dessinée : forêts et maisons comprises
+      pre.setMRT(mrt({ output: normalView }));
       aoN = ao(pre.getTextureNode("depth"), pre.getTextureNode(), camera);
-      aoN.resolutionScale = 0.5; aoN.samples.value = 12;
+      aoN.resolutionScale = 0.5; aoN.samples.value = 12; aoN.radius.value = 0.02; aoN.thickness.value = 0.04;
       sp.contextNode = builtinAOContext(aoN.getTextureNode().sample(screenUV).r);
       passes.push(pre);
     }
-    passes.forEach(p => p.setResolutionScale(ech));
     let col = sp.getTextureNode();
     // halo plafonné : le disque du soleil est bien plus lumineux que le reste
-    if (effets) col = col.add(bloom(vec4(min(col.rgb, vec3(5)), 1), 0.22, 0.35, 1.6));
-    post = new RenderPipeline(renderer);
+    if (cle) col = col.add(bloom(vec4(min(col.rgb, vec3(5)), 1), 0.22, 0.35, 1.6));
+    const post = new RenderPipeline(renderer);
     post.outputColorTransform = false;
-    const rendu = convertToTexture(renderOutput(col, ACESFilmicToneMapping, SRGBColorSpace), null, null, { depthBuffer: false });
-    rendu.setResolutionScale(ech); passes.rendu = rendu;
+    const rendu = convertToTexture(renderOutput(col, ton, SRGBColorSpace), null, null, { depthBuffer: false });
+    passes.rendu = rendu;
     const net = fsr1(rendu, 0.35).getTextureNode();
     const q = screenUV.sub(0.5), vig = float(1).sub(dot(q, q).mul(0.42));
     const grain = interleavedGradientNoise(screenCoordinate.xy).sub(0.5).div(170);
     post.outputNode = vec4(net.rgb.mul(vig).add(grain), 1);
+    return { post, passes, aoN };
   }
-  // rayon de l'occlusion : quelques centaines de mètres sur le relief, quelques mètres en vue rapprochée
-  const setAO = r => { uAoR.value = r; if (aoN) { aoN.radius.value = r; aoN.thickness.value = r * 2; } };
-  if (fsr) { chaine(!light); setAO(0.35); }
+  if (fsr) chaine(false);
 
   // ciel et brume : la même formule donne la couleur de l'horizon et celle de la brume, teintées du côté du soleil ;
   // le relief se fond ainsi dans le lointain, et les bords des tuiles disparaissent dans la brume
-  const skyU = { top: uniform(new Color()), horizon: uniform(new Color()), glow: uniform(new Color()), disc: uniform(new Color()),
-    sunDir: uniform(new Vector3(0, 0.2, 1).normalize()), voile: uniform(0), nuit: uniform(0), derive: uniform(new Vector2()), bas: uniform(0), lit: uniform(new Color()), ombre: uniform(new Color()), cum: uniform(0) };
-  const brume = Fn(([d0]) => {
-    const d = normalize(d0), h = normalize(vec3(d.x, 0.0001, d.z)), s = normalize(vec3(skyU.sunDir.x, 0.0001, skyU.sunDir.z));
-    const k = dot(h, s).mul(0.5).add(0.5);
-    // sous l'horizon, la brume s'assombrit vers le bleu profond : le relief semble flotter dedans
-    const bas = smoothstep(0, 0.85, d.y.negate());
-    return skyU.horizon.add(skyU.glow.mul(pow(k, 6))).mul(mix(vec3(1), vec3(0.16, 0.22, 0.32), bas));
-  });
+  const brume = Fn(([d0]) => cielDe(normalize(d0), float(0.03)));
   const skyMat = new MeshBasicNodeMaterial({ side: BackSide, depthWrite: false, fog: false });
   skyMat.colorNode = Fn(() => {
     // vue de haut, l'horizon visible est plus bas que l'horizontale (uniforme « bas »)
     const d = normalize(positionLocal), h = max(d.y.add(skyU.bas), 0);
-    const c = mix(brume(d), skyU.top, pow(smoothstep(0, float(0.5).sub(skyU.bas.mul(4)), h), 0.62)).toVar();
+    const c = cielDe(d, h.add(0.012)).mul(mix(vec3(1), vec3(0.3, 0.38, 0.5), smoothstep(-0.05, -0.6, d.y))).toVar();
     const s = max(dot(d, skyU.sunDir), 0);
     // voile de nuages hauts, qui file avec le vent
     const q = d.xz.div(h.add(0.12)).mul(0.16).add(skyU.derive);
     const n = texture3D(bruit, vec3(q.x, 0.3, q.y), 0).r.mul(0.6).add(texture3D(bruit, vec3(q.y.mul(2.7), 0.7, q.x.mul(2.1)), 0).r.mul(0.4));
     const v = smoothstep(float(0.62).sub(skyU.voile.mul(0.4)), 0.95, n).mul(smoothstep(0.02, 0.22, h)).mul(skyU.voile.mul(0.65).add(0.12));
-    c.assign(mix(c, skyU.horizon.mul(1.15).add(skyU.disc.mul(pow(s, 8).mul(0.02))), v));
+    c.assign(mix(c, mix(skyU.ombre, skyU.lit, 0.45).add(skyU.disc.mul(pow(s, 8).mul(0.02))), v));
     // au loin, des bancs de cumulus à base plate, serrés près de l'horizon
     const az = normalize(d.xz), e = h.mul(7.5);
     const a1 = texture3D(bruit, vec3(az.x.mul(1.9).add(skyU.derive.x), e.mul(0.55), az.y.mul(1.9).add(skyU.derive.y)), 0).r, a2 = texture3D(bruit, vec3(az.x.mul(7.3), e.mul(2.2).add(0.4), az.y.mul(7.3)), 0).r;
@@ -438,7 +448,7 @@ export async function start(host, opts) {
     const nb = smoothstep(0.5, 0.72, a1.mul(0.75).add(a2.mul(0.3)).add(skyU.cum.mul(0.2)).sub(0.12)).mul(banc).mul(skyU.cum);
     c.assign(mix(c, mix(mix(skyU.ombre, skyU.lit, clamp(a2.mul(0.9).add(e.mul(0.7)).sub(0.15), 0, 1)), skyU.horizon, smoothstep(0.75, 0, e).mul(0.75)), nb.mul(0.9)));
     // soleil : disque, couronne, lueur large
-    c.addAssign(skyU.disc.mul(smoothstep(0.99985, 0.99995, s).mul(6).add(pow(s, 700).mul(0.5)).add(pow(s, 60).mul(0.07)).add(pow(s, 9).mul(0.03))).mul(smoothstep(-0.02, 0.01, d.y)));
+    c.addAssign(skyU.disc.mul(smoothstep(0.99985, 0.99995, s).mul(6).add(pow(s, 900).mul(0.35))).mul(smoothstep(-0.02, 0.01, d.y)));
     // étoiles
     const g = floor(d.mul(170)), r = fract(sin(dot(g, vec3(12.99, 78.23, 37.72))).mul(43758.55));
     const pt = smoothstep(0.45, 0.1, length(fract(d.mul(170)).sub(0.5)));
@@ -460,12 +470,14 @@ export async function start(host, opts) {
   const uBrume = uniform(0.012);
   {
     const v = positionWorld.sub(cameraPosition), dist = length(v);
-    const od = dist.mul(uBrume), f = float(1).sub(exp(od.mul(od).negate()));
+    // l'air efface d'abord le bleu : les lointains bleuissent dans l'ombre et pâlissent au soleil
+    const od = dist.mul(uBrume).mul(mix(vec3(0.8, 1, 1.32), vec3(1), skyU.gris)), f = vec3(1).sub(exp(pow(od, vec3(1.5)).negate()));
     const b = min(float(W / 2).sub(abs(positionWorld.x)), float(D / 2).sub(abs(positionWorld.z)));
     const n = texture3D(bruit, vec3(positionWorld.x.mul(0.05), 0.5, positionWorld.z.mul(0.05)), 0).r;
     // le paysage lointain s'efface avant sa limite, à 200 km
     const lim = smoothstep(105, 185, length(positionWorld.xz));
-    scene.fogNode = fog(brume(v), max(max(f, lim), smoothstep(0.3, 6, b.add(n.mul(4)).sub(2)).oneMinus().mul(uBord)));
+    const k = max(max(f, vec3(lim)), vec3(smoothstep(0.3, 6, b.add(n.mul(4)).sub(2)).oneMinus().mul(uBord)));
+    scene.fogNode = Fn(() => vec4(mix(output.rgb, brume(v), k), output.a))();
   }
   let fogK = 1, fogBase = 30, snow = false;
   const applyFog = () => { uBrume.value = (near ? 0.85 : fly ? 0.55 : 1) / (fogBase * 3.4 * fogK) + fogAmt * (fly ? 0.09 : 0.012); };
@@ -795,6 +807,7 @@ export async function start(host, opts) {
   sunL.shadow.autoUpdate = false;
 
   let premiere = true, nueesVues = true;
+  const reglage = { expo: 1 };
   // --- météo : ciel, lumière du sol, nuages ---
   const wx = { from: 215, speed: 12, gust: 20, cloud: 40, rain: 0, day: 1 };
   const wind = new Vector3(); let activeClouds = 0;
@@ -817,20 +830,29 @@ export async function start(host, opts) {
     const veil = (ens ? bouche : MathUtils.clamp((wx.cloud - 25) / 70, 0, 1)) * 0.85 + (wx.rain > 0 ? 0.13 : 0);
     tacheU.k.value = night || !ens || wx.cloud < 8 ? 0 : 0.88 - bouche * 0.45;
     tacheU.seuil.value = tirages[Math.round((1 - MathUtils.clamp(wx.cloud / 100, 0.05, 0.9) * 0.85) * (tirages.length - 1))];
-    // ciel : bleu profond au zénith, horizon clair, doré du côté du soleil quand il est bas ; gris si couvert ; nuit étoilée
-    const top = night ? new Color(0x030a16) : new Color(0x0d47a6).lerp(new Color(0x1d3f86), (1 - low) * 0.6).lerp(new Color(0x77838f), grey);
-    const hor = night ? new Color(0x14243a) : new Color(0x86b9ec).lerp(new Color(0xf0c6a0), (1 - low) ** 1.5 * (1 - veil) * 0.42).lerp(new Color(0xa9b2ba), grey);
+    // ciel clair d'après la physique : couleur du soleil à travers l'air, éclairement du ciel, horizon. L'air est plus
+    // trouble sous les nuages et quand la visibilité baisse
+    const E0 = ciel.uK.value, air = ciel.maj(Math.max(sun.el, rad(-9)), 1.5 + wx.cloud / 100 + MathUtils.clamp((18 - (wx.vis ?? 30)) / 4, 0, 4));
+    const lum = c => c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722, haut = Math.max(0, Math.sin(sun.el));
+    const crep = MathUtils.clamp(-sun.el / rad(9), 0, 1);                  // 0 : soleil levé, 1 : nuit noire
+    // sous les nuages : lumière grise, venue de partout
+    const gris0 = E0 * (lum(air.soleil) * haut * 0.3 + lum(air.ciel) * 0.9), hor = night ? new Color(0x14243a) : new Color(0.97, 1, 1.05).multiplyScalar(gris0 / Math.PI * 1.25);
+    const top = night ? new Color(0x030a16) : hor.clone().multiplyScalar(0.62);
+    skyU.gris.value = night ? Math.max(0.35, crep) : grey;
     roadU.uNuit.value = night ? 1 : MathUtils.clamp(1 - sun.el / rad(2), 0, 1) * 0.5;
     skyU.voile.value = MathUtils.clamp(wx.cloud / 100, 0, 1); skyU.nuit.value = night ? 1 : 0;
     fogK = 1 - grey * 0.35;
-    // lumière : soleil chaud quand il est bas, voilé par les nuages ; ciel bleuté ou gris ; nuit bleue et faible
-    const sunCol = new Color(1, 0.62, 0.36).lerp(new Color(1, 0.96, 0.9), low);
-    sunL.color.copy(sunCol); sunL.intensity = night || sun.el < 0 ? 0 : 7 * Math.max(0, 1 - veil) * (wx.rain > 0 && ens ? 0.4 : 1) * MathUtils.clamp(sun.el / rad(4), 0, 1);
-    hemi.color.copy(night ? new Color(0x34466a) : new Color(0xaecbec).lerp(new Color(0xc8ccd0), grey));
-    hemi.groundColor.copy(night ? new Color(0x10141c) : new Color(0x6b5a44));
-    hemi.intensity = night ? 4.6 : 1.9 + veil * 1.4 + (1 - low) * 0.5;
-    sunU.uShare.value = sunL.intensity / (sunL.intensity + hemi.intensity * 0.55 + 1e-3);
-    renderer.toneMappingExposure = night ? 1.2 : 1.12 + veil * 0.2 + (1 - low) * (1 - veil) * 0.65;
+    // lumière : soleil filtré par l'air, voilé par les nuages ; ciel bleu ou gris ; nuit bleue et faible
+    const fort = Math.max(air.soleil.r, air.soleil.g, air.soleil.b, 1e-3), sunCol = air.soleil.clone().multiplyScalar(1 / fort);
+    sunL.color.copy(sunCol); sunL.intensity = night || sun.el < 0 ? 0 : E0 * fort * Math.max(0, 1 - veil) * (wx.rain > 0 && ens ? 0.4 : 1);
+    hemi.color.copy(air.ciel).multiplyScalar(E0 * 1.15).lerp(new Color(0.94, 1, 1.08).multiplyScalar(gris0 * 1.25), 0.25 + 0.6 * Math.max(grey, veil));
+    if (night) hemi.color.lerp(new Color(0x34466a).multiplyScalar(4.6), Math.max(0.5, crep));
+    hemi.intensity = 1;
+    const recu = sunL.intensity * lum(sunCol) * haut + lum(hemi.color);      // éclairement du sol
+    hemi.groundColor.copy(hemi.color).multiplyScalar(0.25).lerp(new Color(0.3, 0.26, 0.18).multiplyScalar(recu * 0.5), 0.6);
+    sunU.uShare.value = 1 - lum(hemi.color) / (recu + 1e-3);
+    // l'œil (ou l'appareil photo) s'adapte, mais pas tout à fait : une matinée d'hiver reste plus sombre que midi en juillet
+    renderer.toneMappingExposure = night ? 1.2 : MathUtils.clamp(reglage.expo * (6.5 / Math.max(recu, 0.05)) ** 0.62, 0.5, 6);
     // ombres : recalculées seulement quand le soleil a bougé d'un tiers de degré (en vue rapprochée : à chaque image)
     const bouge = sd.angleTo(ombreDir) > rad(0.33);
     if (bouge) { ombreDir.copy(sd); surface.soleil(); }
@@ -845,9 +867,9 @@ export async function start(host, opts) {
     const cc = night ? 0.22 : 1 - grey * 0.35;
     cloudMats.forEach(m => { m.color.setScalar(cc); m.opacity = wx.rain > 0 ? 0.75 : 0.6; });
     // nuages en volume : face au soleil, sa couleur ; côté ombre, la teinte du ciel ; plus épais et gris s'il pleut
-    cloudU.uLit.value.copy(sunCol).lerp(new Color(1, 1, 1), 0.45).multiplyScalar(night ? 0 : (1.6 - grey * 0.75) * (sun.el < 0 ? 0.5 : 1));
+    cloudU.uLit.value.copy(air.soleil).multiplyScalar(E0 * 0.27 * (1 - grey * 0.45)).add(new Color().copy(hemi.color).multiplyScalar(0.25));
     if (night) cloudU.uLit.value.setRGB(0.05, 0.065, 0.095);
-    cloudU.uShade.value.copy(hemi.color).multiplyScalar(night ? 0.06 : (near ? 0.36 : 0.52) - grey * 0.06);
+    cloudU.uShade.value.copy(hemi.color).lerp(new Color(1, 1, 1).multiplyScalar(lum(hemi.color)), 0.55).multiplyScalar(night ? 0.06 : 0.36);
     cloudU.uDens.value = wx.rain > 0 ? 11 : 6 + grey * 4;
     skyU.lit.value.copy(cloudU.uLit.value).multiplyScalar(0.8); skyU.ombre.value.copy(cloudU.uShade.value).multiplyScalar(1.15);
     // brouillard : code météo 45/48, ou visibilité réduite
@@ -863,12 +885,12 @@ export async function start(host, opts) {
     if (saison.setDate(wx.time || Date.now()) && !premiere) reteindre();
     roadU.uHiver.value = saison.uHiver.value * 0.75;
     roadU.uWet.value = MathUtils.clamp(wx.wet || 0, 0, 1); roadU.uFrost.value = MathUtils.clamp(wx.frost || 0, 0, 1);
-    roadU.uSkyCol.value.copy(hor).multiplyScalar(night ? 0.5 : 1.05);
+    roadU.uSkyCol.value.copy(night ? hor : air.horizon).multiplyScalar(night ? 0.5 : E0).lerp(hor, night ? 0 : grey);
     const brumeC = hor.clone();
-    if (fogAmt > 0) brumeC.lerp(new Color(night ? 0x202a36 : 0xdfe4e8), fogAmt * 0.8);
+    if (fogAmt > 0) { if (!night) brumeC.multiplyScalar(1 + fogAmt * 0.25); skyU.gris.value = MathUtils.lerp(skyU.gris.value, 1, fogAmt * 0.95); }
     skyU.top.value.copy(top).lerp(brumeC, fogAmt * 0.8); skyU.horizon.value.copy(brumeC);
     const clair = night || sun.el < rad(-1) ? 0 : (1 - veil) * (1 - fogAmt * 0.7) * MathUtils.clamp(sun.el / rad(3) + 0.35, 0, 1);
-    skyU.disc.value.copy(sunCol).multiplyScalar(clair * 3); skyU.glow.value.copy(sunCol).multiplyScalar(clair * (0.18 + (1 - low) ** 2 * 0.7));
+    skyU.disc.value.copy(sunCol).multiplyScalar(clair * 4);
     applyFog();
     // neige : flocons blancs et lents à la place des traits de pluie
     snow = (wx.code >= 71 && wx.code <= 77) || wx.code === 85 || wx.code === 86;
@@ -958,7 +980,7 @@ export async function start(host, opts) {
     if (fps < Math.min(40, fpsBest * 0.75)) {
       // la définition qui ramait n'est pas retentée avant une minute (pas de va-et-vient)
       if (ech > echMin + 0.01) { capEch = ech; capUntil = performance.now() + 60000; echelle(Math.max(echMin, ech - (fps < 22 ? 0.2 : 0.1))); }
-      else if (aoN && ++perfSlow >= 2) chaine(false);
+      else if (post && effets && ++perfSlow >= 2) { effets = false; chaine(near); }
     } else if (fps > Math.min(57, fpsBest * 0.93)) {
       perfSlow = 0;
       const top = performance.now() < capUntil ? capEch - 0.1 : echMax;
@@ -967,7 +989,7 @@ export async function start(host, opts) {
   }
   function echelle(k) {
     ech = k;
-    if (post) { passes.forEach(p => p.setResolutionScale(k)); passes.rendu.setResolutionScale(k); } else renderer.setPixelRatio(dpr0 * k);
+    if (post) regler(); else renderer.setPixelRatio(dpr0 * k);
   }
   // petits rendus préparatoires : ombres des arbres et des toits (une tuile par image, quand il le faut), ombres des nuages
   const quad = new QuadMesh();
@@ -1125,8 +1147,8 @@ export async function start(host, opts) {
     proche.destroy();
     io.disconnect(); ro.disconnect(); document.removeEventListener("visibilitychange", kick);
     scene.traverse(o => { if (o.geometry) o.geometry.dispose(); const m = o.material; if (m) [].concat(m).forEach(x => { if (x.map) x.map.dispose(); x.dispose(); }); });
-    surface.dispose();
-    cloudRT.dispose(); loin.dispose(); if (post) { post.dispose(); passes.forEach(p => p.dispose()); }
+    surface.dispose(); ciel.dispose();
+    cloudRT.dispose(); loin.dispose(); demonter();
     renderer.dispose(); renderer.domElement.remove();
   }
   // hauteur du sursol lue par le processeur, pour la vue rapprochée : décodée au premier passage près du sol
@@ -1187,7 +1209,7 @@ export async function start(host, opts) {
   }
   proche = makeProche({ bruit, msaa: fsr, ciel: roadU.uSkyCol, uWet: roadU.uWet, uFrost: roadU.uFrost, uHiver: roadU.uHiver, vent: filU, temps: () => t, scene, light, gpu, shadows, hiU, kx, toX, toZ, hy, elevXZ: elevMesh, surAt, kick: () => kick(), route: road, colors: C, windFrom: () => wx.from,
     toLon: x => (x + cx) / kx + M.lonc, toLat: z => M.latc - (z + cz) / KM_LAT, time: () => wx.time || Date.now() });
-  const villages = makeVillages({ light, scene, kick: () => kick(), roadU, sunU, nuees, lire, base, toX, toZ, hy, elevXZ });
+  const villages = makeVillages({ light, scene, kick: () => kick(), roadU, ensoleiller, nuees, lire, base, toX, toZ, hy, elevXZ });
 
   function fitShadow(p, dir) {
     if (!sunL.castShadow) return;
@@ -1212,7 +1234,7 @@ export async function start(host, opts) {
     // sol nu et détaillé près du cycliste ; vu d'avion, ce maillage ne sert qu'à l'ombre du relief
     for (const x of sols) { if (v && !x.proche) x.proche = solProche(x); x.nu.material = v ? x.proche : matOmbre; x.nu.layers.set(v ? 0 : 2); }
     if (v) lireSursol();
-    fogBase = v ? 1 : 9; applyFog(); setAO(v ? 0.02 : 0.35);
+    fogBase = v ? 1 : 9; applyFog(); if (post) chaine(v);
     fly.first = true;
     setWeather(wx);
     kick(); return near;
@@ -1266,5 +1288,5 @@ export async function start(host, opts) {
   function setSpeed(k) { speedK = k; kick(); return speedK; }
   function pauseFly(v) { if (fly) { fly.paused = !!v; kick(); } return !!(fly && fly.paused); }
   return { setWeather, destroy, flyover, stopFly, pauseFly, setSpeed, paused: () => !!(fly && fly.paused), flying: () => !!fly, setNear, near: () => near, addMarkers, setRadar, extent: () => ({ ...ext }),
-    interne: { renderer, scene, camera, chaine, echelle, clouds, filets: filU.mesh, world, fines: () => fines, ech: () => ech, aller: u => { if (fly) { fly.u = u; fly.first = true; } }, plonge: v => { arrivee = v; }, cadre, surface, villages, hiU, hemi, sunL, tourne: a => { az = a; idle = -1e9; }, resize, uBord, tacheU, roadU, skyU } };   // pour les tests
+    interne: { renderer, scene, camera, chaine, echelle, clouds, filets: filU.mesh, world, fines: () => fines, ech: () => ech, aller: u => { if (fly) { fly.u = u; fly.first = true; } }, plonge: v => { arrivee = v; }, cadre, surface, villages, hiU, hemi, sunL, ciel, reglage, setWeather: () => setWeather({}), ton: t => { ton = t; demonter(); chaine(near); }, effets: v => { effets = v; chaine(near); }, tourne: a => { az = a; idle = -1e9; }, resize, uBord, tacheU, roadU, skyU } };   // pour les tests
 }

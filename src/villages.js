@@ -36,7 +36,7 @@ export function makeVillages(E) {
   const lin = rgb.mul(rgb).mul(rgb.mul(0.2).add(0.8)), l = luminance(lin);
   let col = mix(crepi.mul(0.62).mul(smoothstep(0, 1, hy).mul(0.45).add(0.55)), max(mix(vec3(l), lin, 1.35), 0).mul(1.02), step(0.5, t));
   col = mix(col, vec3(0.86, 0.9, 0.95), uFrost.mul(t).mul(0.7)).mul(uWet.mul(0.25).oneMinus());
-  m.colorNode = vec4(col.mul(mix(1, E.nuees(positionWorld).oneMinus(), E.sunU.uShare)), 1);
+  m.colorNode = vec4(E.ensoleiller(m, col, E.nuees(positionWorld).oneMinus()), 1);
   m.emissiveNode = vec3(1, 0.62, 0.28).mul(uNuit).mul(t.oneMinus()).mul(step(0.45, fract(g.mul(11.3)))).mul(0.5);
 
   const tuiles = new Map();
@@ -68,7 +68,7 @@ export function makeVillages(E) {
     g.setAttribute("position", aPos); g.setAttribute("normal", aNor); g.setAttribute("toit", aToit);
     g.setAttribute("bat", new InstancedBufferAttribute(A, 4)); g.setAttribute("bat2", new InstancedBufferAttribute(B, 4)); g.setAttribute("coul", new InstancedBufferAttribute(C, 4, true));
     g.instanceCount = q.nb; g.boundingSphere = new Sphere(new Vector3(q.x, y0, q.z), 1.25);
-    q.mesh = new Mesh(g, m); scene.add(q.mesh);
+    q.mesh = new Mesh(g, m); q.mesh.receiveShadow = true; scene.add(q.mesh);
   }
   let actif = false, nb = 0;
   function maj(camera) {
