@@ -960,3 +960,36 @@ Vitesse lente	Slow speed	Velocidad lenta
 Vitesse très lente	Very slow speed	Velocidad muy lenta
 Vitesse rapide	Fast speed	Velocidad rápida
 Vitesse du survol : plus lent pour mieux voir les bâtiments et les forêts	Flyover speed: slower to see buildings and forests better	Velocidad del sobrevuelo: más lenta para ver mejor los edificios y los bosques
+· radar et pluie au quart d'heure	· radar and quarter-hourly rain	· radar y lluvia por cuartos de hora
+, une image toutes les # minutes. Pluie par quart d'heure : Météo-France AROME via Open-Meteo, recalculée toutes les heures. Hors de France, # heures seulement.	, one frame every # minutes. Quarter-hourly rain: Météo-France AROME via Open-Meteo, recalculated every hour. Outside France, # hours only.	, una imagen cada # minutos. Lluvia por cuartos de hora: Météo-France AROME vía Open-Meteo, recalculada cada hora. Fuera de Francia, solo # horas.
+Quelques gouttes possibles, rien de sérieux d'ici # h #.	A few drops possible, nothing serious before #:#.	Posibles gotas, nada serio hasta las #:#.
+prévue d'ici # h #.	expected before #:#.	prevista hasta las #:#.
+, et ça continue jusqu'à # h # au moins. Fenêtre au sec : de # h # à # h #.	, and it continues until at least #:#. Dry window: #:# to #:#.	, y sigue al menos hasta las #:#. Tramo seco: de #:# a #:#.
+, accalmie prévue vers # h #. Fenêtre au sec : de # h # à # h #.	, easing expected around #:#. Dry window: #:# to #:#.	, tregua prevista hacia las #:#. Tramo seco: de #:# a #:#.
+Au sec jusqu'à # h #	Dry until #:#	Seco hasta las #:#
+, puis environ # mm de pluie d'ici # h #.	, then about # mm of rain by #:#.	, luego unos # mm de lluvia hasta las #:#.
+, puis environ # mm de pluie d'ici # h #. Fenêtre au sec : de # h # à # h #.	, then about # mm of rain by #:#. Dry window: #:# to #:#.	, luego unos # mm de lluvia hasta las #:#. Tramo seco: de #:# a #:#.
+Au sec : part des # scénarios du modèle européen (ECMWF) qui donnent moins de # mm de pluie entre # h et # h. Confiance : élevée quand presque tous les scénarios sont d'accord, faible quand ils se partagent ou contredisent la prévision principale. La pluie en mm compte toute la journée, nuit comprise.	Dry: share of the # scenarios of the European model (ECMWF) that give less than # mm of rain between #:00 and #:00. Confidence: high when nearly all scenarios agree, low when they are split or contradict the main forecast. Rain in mm covers the whole day, night included.	En seco: parte de los # escenarios del modelo europeo (ECMWF) que dan menos de # mm de lluvia entre las #:00 y las #:00. Confianza: alta cuando casi todos los escenarios coinciden, baja cuando se reparten o contradicen la previsión principal. La lluvia en mm cuenta todo el día, noche incluida.
+Confiance	Confidence	Confianza
+Confiance élevée	High confidence	Confianza alta
+Confiance moyenne	Medium confidence	Confianza media
+Confiance faible	Low confidence	Confianza baja
+élevée	high	alta
+moyenne	medium	media
+faible	low	baja
+de chances de rester au sec	chance of staying dry	de probabilidad de no mojarse
+# scénarios sur # sont secs.	# scenarios out of # are dry.	# escenarios de # son secos.
+# scénarios sur # sont secs. Météo-France voit du sec, mais la plupart des scénarios européens donnent de la pluie : prenez une veste.	# scenarios out of # are dry. Météo-France expects dry weather, but most European scenarios bring rain: take a jacket.	# escenarios de # son secos. Météo-France prevé tiempo seco, pero la mayoría de los escenarios europeos dan lluvia: lleva una chaqueta.
+# scénarios sur # sont secs. Météo-France voit de la pluie, mais la plupart des scénarios européens restent au sec : l'averse peut passer à côté.	# scenarios out of # are dry. Météo-France expects rain, but most European scenarios stay dry: the shower may miss you.	# escenarios de # son secos. Météo-France prevé lluvia, pero la mayoría de los escenarios europeos siguen secos: el chubasco puede pasar de largo.
+# scénarios du modèle européen (ECMWF) sur # donnent moins de # mm pendant votre sortie.	# of the # European model (ECMWF) scenarios give less than # mm during your ride.	# escenarios del modelo europeo (ECMWF) de # dan menos de # mm durante tu salida.
+# scénarios du modèle européen (ECMWF) sur # donnent moins de # mm pendant votre sortie. Dans les cas les plus humides, comptez # mm ou plus.	# of the # European model (ECMWF) scenarios give less than # mm during your ride. In the wettest cases, expect # mm or more.	# escenarios del modelo europeo (ECMWF) de # dan menos de # mm durante tu salida. En los casos más lluviosos, cuenta con # mm o más.
+# scénarios du modèle européen (ECMWF) sur # donnent moins de # mm pendant votre sortie. La prévision principale voit du sec, mais la plupart des scénarios européens donnent de la pluie : prenez une veste.	# of the # European model (ECMWF) scenarios give less than # mm during your ride. The main forecast expects dry weather, but most European scenarios bring rain: take a jacket.	# escenarios del modelo europeo (ECMWF) de # dan menos de # mm durante tu salida. La previsión principal ve tiempo seco, pero la mayoría de los escenarios europeos dan lluvia: lleva una chaqueta.
+# scénarios du modèle européen (ECMWF) sur # donnent moins de # mm pendant votre sortie. La prévision principale voit de la pluie, mais la plupart des scénarios européens restent au sec : l'averse peut passer à côté.	# of the # European model (ECMWF) scenarios give less than # mm during your ride. The main forecast expects rain, but most European scenarios stay dry: the shower may miss you.	# escenarios del modelo europeo (ECMWF) de # dan menos de # mm durante tu salida. La previsión principal ve lluvia, pero la mayoría de los escenarios europeos siguen secos: el chubasco puede pasar de largo.
+🎯 Chances de rester au sec : # % (confiance élevée)	🎯 Chance of staying dry: # % (high confidence)	🎯 Probabilidad de no mojarse: # % (confianza alta)
+🎯 Chances de rester au sec : # % (confiance moyenne)	🎯 Chance of staying dry: # % (medium confidence)	🎯 Probabilidad de no mojarse: # % (confianza media)
+🎯 Chances de rester au sec : # % (confiance faible)	🎯 Chance of staying dry: # % (low confidence)	🎯 Probabilidad de no mojarse: # % (confianza baja)
+🎯 Chances de rester au sec : ># % (confiance élevée)	🎯 Chance of staying dry: ># % (high confidence)	🎯 Probabilidad de no mojarse: ># % (confianza alta)
+🎯 Chances de rester au sec : <# % (confiance élevée)	🎯 Chance of staying dry: <# % (high confidence)	🎯 Probabilidad de no mojarse: <# % (confianza alta)
+🎯 Chances de rester au sec : ># % (confiance faible)	🎯 Chance of staying dry: ># % (low confidence)	🎯 Probabilidad de no mojarse: ># % (confianza baja)
+🎯 Chances de rester au sec : <# % (confiance faible)	🎯 Chance of staying dry: <# % (low confidence)	🎯 Probabilidad de no mojarse: <# % (confianza baja)
+Sec d'ici # h	Dry until #:00	Seco hasta las #:00

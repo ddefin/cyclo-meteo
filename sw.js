@@ -7,14 +7,14 @@
    La liste PRECACHE et VERSION sont réécrites par « node tools/version.mjs » : ne pas les modifier à la main. */
 
 // <precache>
-const VERSION = "feaa65a207";
+const VERSION = "bce4d5ac8d";
 const PRECACHE = [
   "/",
   "/analyse.html",
   "/comparer.html",
   "/hors-ligne.html",
-  "/js/i18n/en.js?v=45cf66ab9a",
-  "/js/i18n/es.js?v=0a24cb18da",
+  "/js/i18n/en.js?v=a1c9c702e0",
+  "/js/i18n/es.js?v=5578ddd5bc",
   "/icone-velo.svg",
   "/icone-velo-180.png",
   "/icones/icone-192.png",
@@ -117,7 +117,7 @@ self.addEventListener("fetch", e => {
   }
 
   const h = url.hostname;
-  if (h === "api.open-meteo.com" || h === "geocoding-api.open-meteo.com" || h === "data.geopf.fr")
+  if (h === "api.open-meteo.com" || h === "ensemble-api.open-meteo.com" || h === "geocoding-api.open-meteo.com" || h === "data.geopf.fr")
     return e.respondWith(networkFirst(req, C_DATA, 60));
   if (h === "fonts.googleapis.com" || h === "fonts.gstatic.com" || h === "cdnjs.cloudflare.com")
     return e.respondWith(cacheFirst(req, C_STATIC, 120));
