@@ -191,18 +191,19 @@ export function makeTerrain(E) {
     const Z = c.z, ex = E.EXAG / 1000, pas = DX / N, pz = DZ / N;
     c.mor = [];
     for (let qj = 0; qj < Q; qj++) for (let qi = 0; qi < Q; qi++) {
+      // sommets comptés depuis le centre du morceau : le moteur dessine alors les plus proches d'abord, et ne calcule pas ce qu'ils cachent
+      const cx = c.x0 + (qi + 0.5) * NQ * pas, cz = c.z0 + (qj + 0.5) * NQ * pz;
       const pos = new Float32Array((NS * NS + 4 * NS) * 3), nor = new Float32Array(pos.length); let y0 = 1e9, y1 = -1e9;
       const poser = (o, i, j, bas) => {
         const k = (j + MG) * NX + i + MG, y = hy(Z[k]), gx = (Z[k + 1] - Z[k - 1]) * ex / (2 * pas), gz = (Z[k + NX] - Z[k - NX]) * ex / (2 * pz), l = 1 / Math.sqrt(gx * gx + gz * gz + 1);
-        pos[o] = c.x0 + i * pas; pos[o + 1] = y - bas; pos[o + 2] = c.z0 + j * pz; nor[o] = -gx * l; nor[o + 1] = l; nor[o + 2] = -gz * l;
+        pos[o] = c.x0 + i * pas - cx; pos[o + 1] = y - bas; pos[o + 2] = c.z0 + j * pz - cz; nor[o] = -gx * l; nor[o + 1] = l; nor[o + 2] = -gz * l;
         if (y < y0) y0 = y; if (y > y1) y1 = y;
       };
       for (let j = 0, o = 0; j < NS; j++) for (let i = 0; i < NS; i++, o += 3) poser(o, qi * NQ + i, qj * NQ + j, 0);
       for (let b = 0; b < 4; b++) for (let q = 0; q < NS; q++) poser((NS * NS + b * NS + q) * 3, qi * NQ + [q, NQ, NQ - q, 0][b], qj * NQ + [0, q, NQ, NQ - q][b], 0.006);
       const g = new BufferGeometry(); g.setAttribute("position", new BufferAttribute(pos, 3)); g.setAttribute("normal", new BufferAttribute(nor, 3)); g.setIndex(indices); g.setDrawRange(0, niveaux[0][1]);
-      const cx = c.x0 + (qi + 0.5) * NQ * pas, cz = c.z0 + (qj + 0.5) * NQ * pz;
-      g.boundingSphere = new Sphere(new Vector3(cx, (y0 + y1) / 2, cz), Math.hypot(NQ * pas / 2, NQ * pz / 2, (y1 - y0) / 2 + 0.006));
-      c.mor.push({ g, cx, cz, m: habiller(g, cx, cz, NQ * pas / 2, NQ * pz / 2) });
+      g.boundingSphere = new Sphere(new Vector3(0, (y0 + y1) / 2, 0), Math.hypot(NQ * pas / 2, NQ * pz / 2, (y1 - y0) / 2 + 0.006));
+      c.mor.push({ g, cx, cz, m: habiller(g, cx, cz, NQ * pas / 2, NQ * pz / 2, cx, cz) });
       await souffle();
     }
     // bord vers une case non chargée : une bande verticale rejoint la grille grossière
@@ -218,11 +219,11 @@ export function makeTerrain(E) {
     });
   }
   // une case peut chevaucher deux dalles photo : le morceau est alors dessiné une fois par dalle, chacune gardant sa part
-  function habiller(g, cx, cz, rx, rz) {
+  function habiller(g, cx, cz, rx, rz, ox = 0, oz = 0) {
     const D = E.dalles().filter(s => cx + rx > s.x0 && cx - rx < s.x1 && cz + rz > s.z0 && cz - rz < s.z1);
     return D.map(s => {
       const plein = cx - rx >= s.x0 - 1e-6 && cx + rx <= s.x1 + 1e-6 && cz - rz >= s.z0 - 1e-6 && cz + rz <= s.z1 + 1e-6;
-      const m = new Mesh(g, E.matiere(s, !plein)); m.receiveShadow = m.castShadow = E.shadows; m.visible = false; m.matrixAutoUpdate = false; scene.add(m); return m;
+      const m = new Mesh(g, E.matiere(s, !plein)); m.receiveShadow = m.castShadow = E.shadows; m.visible = false; m.renderOrder = 1; m.position.set(ox, 0, oz); m.updateMatrix(); m.matrixAutoUpdate = false; scene.add(m); return m;
     });
   }
   const chaque = (c, f) => { for (const q of c.mor || []) q.m.forEach(f); for (const q of c.bords || []) q.m.forEach(f); };
