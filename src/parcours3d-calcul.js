@@ -145,17 +145,22 @@ async function plan({ trace, leger }) {
 }
 
 // là où l'IGN n'a pas de données (mer, pays voisin) : 0 rien à faire, 1 mer, 2 terre ; altitude en m
-function ailleurs(t, i, j, w, h) {
-  const a = borne(Math.round((t.lo0 + (i + 0.5) / w * (t.lo1 - t.lo0) - P.lo0) / P.dx), 0, P.nx - 1), b = borne(Math.round((P.la1 - t.la1 + (j + 0.5) / h * (t.la1 - t.la0)) / P.dy), 0, P.ny - 1), k = b * P.nx + a;
-  return P.hors[k] ? P.z[k] / 10 + P.z0 : null;
+function place(t, i, j, w, h) {
+  const a = borne(Math.round((t.lo0 + (i + 0.5) / w * (t.lo1 - t.lo0) - P.lo0) / P.dx), 0, P.nx - 1), b = borne(Math.round((P.la1 - t.la1 + (j + 0.5) / h * (t.la1 - t.la0)) / P.dy), 0, P.ny - 1); return b * P.nx + a;
 }
+const altitude = (t, i, j, w, h) => P.z[place(t, i, j, w, h)] / 10 + P.z0;
+function ailleurs(t, i, j, w, h) { const k = place(t, i, j, w, h); return P.hors[k] ? P.z[k] / 10 + P.z0 : null; }
 function mer(t, w, h, u) { if (P.hors) for (let j = 0, k = 0; j < h; j++) for (let i = 0; i < w; i++, k++) { const a = ailleurs(t, i, j, w, h); if (a !== null && a < 0.6) u[k] = 255; } return u; }
 // pas de photo hors de France : couleurs du sol selon l'altitude, bleu sombre pour la mer
 function sol(h, g) { return h > 2700 ? [205, 208, 212] : h > 2000 ? [128 + g, 124 + g, 112 + g] : h > 0.6 ? [84 + g, 98 + g, 66 + g * 0.6] : [28, 48, 66]; }
 async function photoDe(t, w, h, rang) {
   const b = await lire(wms(PHOTO, t, w, h, "image/jpeg"), "blob", rang); if (!P.hors) return b;
   const im = await createImageBitmap(b, { colorSpaceConversion: "none" }), [c, g] = toile(w, h); g.drawImage(im, 0, 0); im.close(); const d = g.getImageData(0, 0, w, h), p = d.data; let n = 0;
-  for (let j = 0, k = 0; j < h; j++) for (let i = 0; i < w; i++, k += 4) if (p[k] > 243 && p[k + 1] > 243 && p[k + 2] > 243) { const a = ailleurs(t, i, j, w, h); if (a !== null) { const s = sol(a, 0); p[k] = s[0]; p[k + 1] = s[1]; p[k + 2] = s[2]; n++; } }
+  // le relief de l'IGN déborde un peu de la frontière, pas la photo : un carré entièrement blanc est aussi un manque
+  const C = 16, cw = Math.ceil(w / C), ch = Math.ceil(h / C), plein = new Uint8Array(cw * ch).fill(1);
+  for (let j = 0, k = 0; j < h; j++) for (let i = 0; i < w; i++, k += 4) if (p[k] < 251 || p[k + 1] < 251 || p[k + 2] < 251) plein[(j / C | 0) * cw + (i / C | 0)] = 0;
+  const blanc = (i, j) => { const a = i / C | 0, b = j / C | 0; for (let y = Math.max(0, b - 1); y <= Math.min(ch - 1, b + 1); y++) for (let x = Math.max(0, a - 1); x <= Math.min(cw - 1, a + 1); x++) if (plein[y * cw + x]) return true; return false; };
+  for (let j = 0, k = 0; j < h; j++) for (let i = 0; i < w; i++, k += 4) if (p[k] > 243 && p[k + 1] > 243 && p[k + 2] > 243) { const a = ailleurs(t, i, j, w, h) ?? (blanc(i, j) ? altitude(t, i, j, w, h) : null); if (a !== null) { const s = sol(a, 0); p[k] = s[0]; p[k + 1] = s[1]; p[k + 2] = s[2]; n++; } }
   if (!n) return b; g.putImageData(d, 0, 0); return c.convertToBlob({ type: "image/jpeg", quality: 0.9 });
 }
 
