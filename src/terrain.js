@@ -169,6 +169,15 @@ export function makeTerrain(E) {
       await souffle();
     }
     for (let k = 0; k < n; k++) if (Wt[k]) { const q = 1 - lisse(plat, plat + talus, E0[k]); c.z[k] += (S[k] / Wt[k] - c.z[k]) * q; }
+    // sous un pont, le sol ne dépasse jamais du tablier
+    for (const r of L) if (r.pont) for (let i = 1; i < r.pts.length; i++) {
+      const a = r.pts[i - 1], b = r.pts[i], R = (r.w + plat) / PM, ky = DZ / DX;
+      const ax = (a.x - c.x0) / DX * N + MG, ay = (a.z - c.z0) / DZ * N + MG, ux = (b.x - a.x) / DX * N, uy = (b.z - a.z) / DZ * N * ky, l2 = ux * ux + uy * uy || 1e-9;
+      for (let y = Math.max(0, Math.ceil(Math.min(ay, ay + uy / ky) - R)); y <= Math.min(NX - 1, Math.max(ay, ay + uy / ky) + R); y++) for (let x = Math.max(0, Math.ceil(Math.min(ax, ax + ux) - R)); x <= Math.min(NX - 1, Math.max(ax, ax + ux) + R); x++) {
+        const t = Math.min(1, Math.max(0, ((x - ax) * ux + (y - ay) * ky * uy) / l2)); if (Math.hypot(x - ax - ux * t, (y - ay) * ky - uy * t) > R) continue;
+        const k = y * NX + x, h = a.h + (b.h - a.h) * t - 0.06; if (c.z[k] > h) c.z[k] = h;
+      }
+    }
   }
 
   // --- maillage ---

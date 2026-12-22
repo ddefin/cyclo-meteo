@@ -114,7 +114,7 @@ export function makeDecor(E, VS) {
   }
   function ouvrages(O, A) {
     if (!O.length) return null;
-    const pos = [], libre = (x, z, soi, m) => A.every(r => r === soi || r.pts === soi || r.pts.every(q => Math.hypot(x - q.x, z - q.z) * 1000 > Math.hypot(r.w + m, 2.5)));
+    const pos = [], libre = (x, z, soi, m, y) => A.every(r => r.pts === soi || r.pts.every(q => Math.hypot(x - q.x, z - q.z) * 1000 > Math.hypot(r.w + m, 2.5) || (y != null && Math.abs((q.y ??= sol(q.x, q.z)) - y) > 2.5 * VS)));
     const quad = (a, b, c, d) => pos.push(...a, ...b, ...c, ...a, ...c, ...d);
     for (const { pts, w } of O) {
       const W = w + 0.9; let av = null;
@@ -122,7 +122,7 @@ export function makeDecor(E, VS) {
         const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], d = Math.hypot(b.x - a.x, b.z - a.z) || 1e-9, nx = -(b.z - a.z) / d * M, nz = (b.x - a.x) / d * M;
         const P = (o, h) => [q.x + nx * o, q.y + h * VS, q.z + nz * o];
         // pas de garde-corps là où une autre route rejoint le pont
-        const g = [-1, 1].map(e => libre(q.x + nx * W * e, q.z + nz * W * e, pts, 0.4) ? 1 : 0.02);
+        const g = [-1, 1].map(e => libre(q.x + nx * W * e, q.z + nz * W * e, pts, 0.4, q.y) ? 1 : 0.02);
         const T = [P(-W, g[0]), P(-W, -1.15), P(W, -1.15), P(W, g[1]), P(W - 0.25, g[1]), P(W - 0.25, 0.01), P(0.25 - W, 0.01), P(0.25 - W, g[0])];
         if (av) for (let k = 0; k < 8; k++) quad(av[k], T[k], T[(k + 1) % 8], av[(k + 1) % 8]);
         av = T;
