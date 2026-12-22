@@ -269,6 +269,14 @@ export function makeTerrain(E) {
       if (q.n !== n) { q.n = n; q.g.setDrawRange(...niveaux[n]); }
     }
   }
-  function setOn(v) { on = v; for (const c of cases.values()) if (c.pret) chaque(c, m => { m.visible = v; }); bordures(); }
+  // les deux programmes du sol sont compilés dès l'arrivée en vue rapprochée, avec un triangle invisible : sinon l'image
+  // s'arrêterait un quart de seconde à la première case à cheval sur deux dalles
+  let pret = false;
+  function chauffer() {
+    if (pret) return; pret = true;
+    const g = new BufferGeometry(); for (const n of ["position", "normal"]) g.setAttribute(n, new BufferAttribute(new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0]), 3)); g.setIndex(new BufferAttribute(new Uint16Array([0, 1, 2]), 1));
+    for (const b of [false, true]) { const m = new Mesh(g, E.matiere(E.dalles()[0], b)); m.frustumCulled = false; m.receiveShadow = m.castShadow = E.shadows; scene.add(m); }
+  }
+  function setOn(v) { if (v) chauffer(); on = v; for (const c of cases.values()) if (c.pret) chaque(c, m => { m.visible = v; }); bordures(); }
   return { at, tablier, charger, oublier, maj, setOn, masque, profil: (c, l) => c.sol && c.sol.profils ? c.sol.profils.get(l) : null };
 }
