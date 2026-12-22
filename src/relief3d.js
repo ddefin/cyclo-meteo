@@ -17,7 +17,7 @@ import {
   CatmullRomCurve3, TubeGeometry, Vector3, SphereGeometry, Group, Shape, ShapeGeometry, BufferAttribute,
   InstancedMesh, Object3D, BufferGeometry, LineSegments, LineBasicMaterial, Sprite, SpriteMaterial,
   CanvasTexture, SRGBColorSpace, CylinderGeometry, DoubleSide, MathUtils, BackSide, NeutralToneMapping,
-  MeshStandardMaterial, Texture, DataTexture, Data3DTexture, DirectionalLight, HemisphereLight, PCFShadowMap,
+ Texture, DataTexture, Data3DTexture, DirectionalLight, HemisphereLight, PCFShadowMap,
   RenderTarget, QuadMesh, NodeMaterial, RedFormat, HalfFloatType, DataUtils, LinearFilter, LinearMipmapLinearFilter, ClampToEdgeWrapping,
   InstancedBufferGeometry, NoToneMapping, Vector2, NoColorSpace, RepeatWrapping, PlaneGeometry, IcosahedronGeometry, BoxGeometry, Vector4, Matrix4
 } from "three/webgpu";
@@ -298,7 +298,7 @@ export async function start(host, opts) {
   // la nuit, les villes s'allument
   const lampes = (wp, bati) => {
     const q = wp.xz.mul(22), alea = fract(sin(dot(floor(q), vec2(12.99, 78.23))).mul(43758.55)), point = smoothstep(0.42, 0.05, length(fract(q).sub(0.5)));
-    return vec3(1, 0.62, 0.27).mul(smoothstep(0.25, 0.7, bati)).mul(point.mul(alea.mul(3)).add(0.12)).mul(roadU.uNuit);
+    return vec3(1, 0.62, 0.27).mul(smoothstep(0.25, 0.7, bati)).mul(point.mul(alea.mul(3)).add(0.06)).mul(roadU.uNuit);
   };
   await moteurPret;
   const gpu = !!renderer.backend.isWebGPUBackend;           // sinon : repli WebGL 2
@@ -397,7 +397,7 @@ export async function start(host, opts) {
   // par tuile, voir surface.js). Vue rapprochée, sur ordinateur : en plus, occlusion ambiante GTAO (pieds des murs,
   // sous-bois) appliquée à la seule lumière du ciel.
   // enfin agrandissement FSR 1 (contours nets, léger renforcement), vignettage et grain contre les dégradés en bandes
-  let post = null, passes = [], ton = NeutralToneMapping, effets = !light;
+  let post = null, passes = [], ton = NeutralToneMapping, effets = !light; const uBlanc = uniform(new Color(1, 1, 1));
   const chaines = new Map();                       // une par vue, gardée pour passer de l'une à l'autre sans attendre
   function chaine(pres) {
     const cle = effets ? pres ? 2 : 1 : 0;
@@ -424,7 +424,7 @@ export async function start(host, opts) {
     if (cle) col = col.add(bloom(vec4(min(col.rgb, vec3(5)), 1), 0.22, 0.35, 1.6));
     const post = new RenderPipeline(renderer);
     post.outputColorTransform = false;
-    const rendu = convertToTexture(renderOutput(col, ton, SRGBColorSpace), null, null, { depthBuffer: false });
+    const rendu = convertToTexture(renderOutput(vec4(col.rgb.mul(uBlanc), 1), ton, SRGBColorSpace), null, null, { depthBuffer: false });
     passes.rendu = rendu;
     const net = fsr1(rendu, 0.35).getTextureNode();
     const q = screenUV.sub(0.5), vig = float(1).sub(dot(q, q).mul(0.42));
@@ -834,7 +834,6 @@ export async function start(host, opts) {
     const sun = sunPos(wx.time ? new Date(wx.time) : new Date(), M.latc, M.lonc);
     const sd = new Vector3(Math.sin(sun.az) * Math.cos(sun.el), Math.sin(sun.el), -Math.cos(sun.az) * Math.cos(sun.el));
     sunDir.copy(sd); if (proche) proche.setNight(night || sun.el < rad(-2) ? 1 : MathUtils.clamp(1 - sun.el / rad(6), 0, 1) * 0.6);
-    const low = MathUtils.clamp(sun.el / rad(25), 0, 1);                      // 0 au ras de l'horizon, 1 soleil haut
     // part du soleil cachée : vues d'avion, des taches d'ombre nettes passent sur le sol (voir couvert) et le soleil
     // garde sa force entre elles tant que le ciel n'est pas bouché ; au ras du sol, un voile uniforme
     const ens = near ? 0 : 1, bouche = MathUtils.clamp((wx.cloud - 80) / 20, 0, 1);
@@ -863,6 +862,9 @@ export async function start(host, opts) {
     const recu = sunL.intensity * lum(sunCol) * haut + lum(hemi.color);      // éclairement du sol
     hemi.groundColor.copy(hemi.color).multiplyScalar(0.25).lerp(new Color(0.3, 0.26, 0.18).multiplyScalar(recu * 0.5), 0.6);
     sunU.uShare.value = 1 - lum(hemi.color) / (recu + 1e-3);
+    // balance des blancs : l'œil corrige une partie de la teinte dorée du matin
+    const bl = c => (Math.max(sunL.intensity * sunCol[c] * haut + hemi.color[c], 1e-3) / Math.max(recu, 1e-3)) ** -0.38;
+    if (night) uBlanc.value.setRGB(1, 1, 1); else { uBlanc.value.setRGB(bl("r"), bl("g"), bl("b")); uBlanc.value.multiplyScalar(1 / lum(uBlanc.value)); }
     // l'œil (ou l'appareil photo) s'adapte, mais pas tout à fait : une matinée d'hiver reste plus sombre que midi en juillet
     renderer.toneMappingExposure = night ? 1.2 : MathUtils.clamp(reglage.expo * (6.5 / Math.max(recu, 0.05)) ** 0.62, 0.5, 6);
     uSig.value = 1 / renderer.toneMappingExposure; allLabels.forEach(l => l.sp.material.color.setScalar(uSig.value));
