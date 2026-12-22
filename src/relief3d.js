@@ -16,7 +16,7 @@ import {
   Scene, PerspectiveCamera, Color, Mesh, MeshBasicMaterial,
   CatmullRomCurve3, TubeGeometry, Vector3, SphereGeometry, Group, Shape, ShapeGeometry, BufferAttribute,
   InstancedMesh, Object3D, BufferGeometry, LineSegments, LineBasicMaterial, Sprite, SpriteMaterial,
-  CanvasTexture, SRGBColorSpace, CylinderGeometry, DoubleSide, MathUtils, BackSide, ACESFilmicToneMapping,
+  CanvasTexture, SRGBColorSpace, CylinderGeometry, DoubleSide, MathUtils, BackSide, NeutralToneMapping,
   MeshStandardMaterial, Texture, DataTexture, Data3DTexture, DirectionalLight, HemisphereLight, PCFShadowMap,
   RenderTarget, QuadMesh, NodeMaterial, RedFormat, HalfFloatType, DataUtils, LinearFilter, LinearMipmapLinearFilter, ClampToEdgeWrapping,
   InstancedBufferGeometry, NoToneMapping, Vector2, NoColorSpace, RepeatWrapping, PlaneGeometry, IcosahedronGeometry, BoxGeometry, Vector4, Matrix4
@@ -377,7 +377,8 @@ export async function start(host, opts) {
   let ech = fsr ? (fin ? (light ? 0.6 : 0.65) : 0.85) : 1;
   renderer.setPixelRatio(dpr0);
   renderer.outputColorSpace = SRGBColorSpace;
-  renderer.toneMapping = ACESFilmicToneMapping; renderer.toneMappingExposure = 1.3;
+  // courbe « neutre » de Khronos : couleurs fidèles à la photo, blancs doux
+  renderer.toneMapping = NeutralToneMapping; renderer.toneMappingExposure = 1.3;
   if (shadows) { renderer.shadowMap.enabled = true; renderer.shadowMap.type = PCFShadowMap; }
   host.appendChild(renderer.domElement);
   renderer.domElement.setAttribute("aria-hidden", "true");
@@ -392,7 +393,7 @@ export async function start(host, opts) {
   // par tuile, voir surface.js). Vue rapprochée, sur ordinateur : en plus, occlusion ambiante GTAO (pieds des murs,
   // sous-bois) appliquée à la seule lumière du ciel.
   // enfin agrandissement FSR 1 (contours nets, léger renforcement), vignettage et grain contre les dégradés en bandes
-  let post = null, passes = [], ton = ACESFilmicToneMapping, effets = !light;
+  let post = null, passes = [], ton = NeutralToneMapping, effets = !light;
   const chaines = new Map();                       // une par vue, gardée pour passer de l'une à l'autre sans attendre
   function chaine(pres) {
     const cle = effets ? pres ? 2 : 1 : 0;
@@ -486,13 +487,14 @@ export async function start(host, opts) {
 
   // --- tracés : celui du groupe choisi, et les autres groupes en plus fin pour comparer ---
   const tubSeg = light ? 500 : 1100, radSeg = light ? 5 : 8;
+  // uSig : l'inverse de l'exposition ; tracé, flèches et étiquettes gardent leurs couleurs quelle que soit la lumière
   // tracé lumineux : des éclats le parcourent dans le sens de la marche, et un halo diffus l'entoure
-  const uT = uniform(0), nEclats = Math.max(5, Math.round(route.reduce((a, p, i) => i ? a + Math.hypot((p[1] - route[i - 1][1]) * kx, (p[0] - route[i - 1][0]) * KM_LAT) : 0, 0) / 6));
+  const uT = uniform(0), uSig = uniform(1), nEclats = Math.max(5, Math.round(route.reduce((a, p, i) => i ? a + Math.hypot((p[1] - route[i - 1][1]) * kx, (p[0] - route[i - 1][0]) * KM_LAT) : 0, 0) / 6));
   const eclat = pow(fract(uv().x.mul(nEclats).sub(uT.mul(0.35))), 9);
   const tubeMat = new MeshBasicNodeMaterial({ fog: false });
-  tubeMat.colorNode = vec4(vertexColor().rgb.mul(eclat.mul(1.6).add(1.15)).add(eclat.mul(0.55)), 1);
+  tubeMat.colorNode = vec4(vertexColor().rgb.mul(eclat.mul(1.4).add(1.05)).add(eclat.mul(0.5)).mul(uSig), 1);
   const haloMat = new MeshBasicNodeMaterial({ fog: false, transparent: true, depthWrite: false });
-  haloMat.colorNode = vertexColor().rgb.mul(1.3);
+  haloMat.colorNode = vertexColor().rgb.mul(uSig).mul(1.15);
   haloMat.opacityNode = pow(clamp(dot(normalView, positionViewDirection), 0, 1), 3).mul(eclat.mul(0.35).add(0.22));
   const brg = (p, q) => {
     const a = rad(p[0]), b = rad(q[0]), dl = rad(q[1] - p[1]);
@@ -543,7 +545,7 @@ export async function start(host, opts) {
     rg.setAttribute("position", new BufferAttribute(rp, 3)); rg.setAttribute("uv", new BufferAttribute(ru, 2)); rg.setAttribute("color", rc); rg.setIndex(ri);
     const rm = new MeshBasicNodeMaterial({ fog: false, transparent: true, depthWrite: false, side: DoubleSide });
     const ph = fract(uv().x.mul(nEclats).sub(uT.mul(0.35))), doux = pow(ph, 3).mul(smoothstep(1, 0.86, ph));
-    rm.colorNode = vertexColor().rgb.mul(doux.mul(0.7).add(1.25)).add(doux.mul(0.12));
+    rm.colorNode = vertexColor().rgb.mul(doux.mul(0.7).add(1.15)).add(doux.mul(0.12)).mul(uSig);
     // plus dense au pied, des stries verticales qui montent doucement
     const strie = texture3D(bruit, vec3(uv().x.mul(nEclats * 1.7), uv().y.mul(0.35).sub(uT.mul(0.05)), 0.3), 0).r;
     rm.opacityNode = pow(uv().y.oneMinus(), 2.2).mul(strie.mul(0.45).add(0.22)).mul(doux.mul(0.8).add(0.8));
@@ -557,7 +559,7 @@ export async function start(host, opts) {
   }
   const others = extra.map((e, k) => buildRoute(e.pts, light ? 0.06 : 0.045, 0.07 + 0.03 * (k + 1)));
   // tracé fin pour le survol, vu de près (mêmes couleurs)
-  const thin = new TubeGeometry(curve, tubSeg, 0.022, radSeg, mainR.loop); thin.setAttribute("color", mainR.tube.attributes.color);
+  const thin = new TubeGeometry(curve, tubSeg, 0.014, radSeg, mainR.loop); thin.setAttribute("color", mainR.tube.attributes.color);
   const thinMesh = new Mesh(thin, tubeMat); thinMesh.visible = false; scene.add(thinMesh);
   let lastFrom = null;
   function colorRoute(windFrom) {
@@ -608,6 +610,7 @@ export async function start(host, opts) {
     g.fillStyle = fg; g.textBaseline = "middle"; g.fillText(text, 26 + pt, cv.height / 2 + 2);
     const tex = new CanvasTexture(cv); tex.colorSpace = SRGBColorSpace;
     const sp = new Sprite(new SpriteMaterial({ map: tex, depthTest: false, transparent: true, fog: false, toneMapped: false, sizeAttenuation: false }));
+    sp.material.color.setScalar(uSig.value);
     const s = (big ? 0.043 : kind === "km" ? 0.03 : 0.036) * (light ? 1.3 : 1); sp.scale.set(s * w / cv.height, s, 1);
     const x = toX(lon), zz = toZ(lat), y = hy(elevAt(lon, lat));
     sp.position.set(x, y + hpin + 0.12, zz); sp.renderOrder = 10;
@@ -649,9 +652,11 @@ export async function start(host, opts) {
   sh.lineTo(0, 0.5); sh.lineTo(-0.2, 0.1); sh.lineTo(-0.07, 0.14); sh.closePath();
   const arrowGeo = new ShapeGeometry(sh, 6); arrowGeo.rotateX(-Math.PI / 2);
   const nArrows = light ? 22 : 46;
+  const uFleche = uniform(0.95);
   const arrowMat = new MeshBasicNodeMaterial({ color: 0xffffff, transparent: true, side: DoubleSide, depthWrite: false, fog: false, toneMapped: false });
   // la queue de la flèche s'efface comme une traînée
-  arrowMat.opacityNode = smoothstep(0.5, -0.1, positionLocal.z).mul(0.95);
+  arrowMat.colorNode = vec4(vec3(uSig), 1);
+  arrowMat.opacityNode = smoothstep(0.5, -0.1, positionLocal.z).mul(uFleche);
   const arrows = new InstancedMesh(arrowGeo, arrowMat, nArrows);
   arrows.renderOrder = 5; scene.add(arrows);
   const aCol = new Color();
@@ -700,7 +705,7 @@ export async function start(host, opts) {
     const vie = pow(sin(fract(filU.t.mul(s.w.mul(0.08).add(0.12)).add(s.z.mul(7.7))).mul(Math.PI)), 1.5);
     const bord = clamp(min(R2.x.mul(0.5).sub(abs(tete.x.sub(filU.ctr.x))), R2.y.mul(0.5).sub(abs(tete.y.sub(filU.ctr.y)))).div(filU.k.mul(3)), 0, 1);
     const hors = clamp(min(float(W / 2 - 3).sub(abs(tete.x)), float(D / 2 - 3).sub(abs(tete.y))).div(3), 0, 1);
-    m.colorNode = varying(texture(pt, vec2(kmh.add(0.5).div(66), 0.5)).level(0).rgb).mul(1.15);
+    m.colorNode = varying(texture(pt, vec2(kmh.add(0.5).div(66), 0.5)).level(0).rgb).mul(uSig);
     m.opacityNode = varying(vie.mul(bord).mul(hors)).mul(pow(u.oneMinus(), 1.4)).mul(smoothstep(0, 0.05, u)).mul(filU.o);
     const filets = new Mesh(g, m); filets.frustumCulled = false; filets.renderOrder = 4; scene.add(filets);
     filU.mesh = filets;
@@ -832,7 +837,7 @@ export async function start(host, opts) {
     tacheU.seuil.value = tirages[Math.round((1 - MathUtils.clamp(wx.cloud / 100, 0.05, 0.9) * 0.85) * (tirages.length - 1))];
     // ciel clair d'après la physique : couleur du soleil à travers l'air, éclairement du ciel, horizon. L'air est plus
     // trouble sous les nuages et quand la visibilité baisse
-    const E0 = ciel.uK.value, air = ciel.maj(Math.max(sun.el, rad(-9)), 1.5 + wx.cloud / 100 + MathUtils.clamp((18 - (wx.vis ?? 30)) / 4, 0, 4));
+    const E0 = ciel.uK.value, air = ciel.maj(Math.max(sun.el, rad(-9)), 1.5 + wx.cloud / 100 + MathUtils.clamp((18 - (wx.vis ?? 30)) / 4, 0, 4), !!fly && !fly.first);
     const lum = c => c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722, haut = Math.max(0, Math.sin(sun.el));
     const crep = MathUtils.clamp(-sun.el / rad(9), 0, 1);                  // 0 : soleil levé, 1 : nuit noire
     // sous les nuages : lumière grise, venue de partout
@@ -853,6 +858,7 @@ export async function start(host, opts) {
     sunU.uShare.value = 1 - lum(hemi.color) / (recu + 1e-3);
     // l'œil (ou l'appareil photo) s'adapte, mais pas tout à fait : une matinée d'hiver reste plus sombre que midi en juillet
     renderer.toneMappingExposure = night ? 1.2 : MathUtils.clamp(reglage.expo * (6.5 / Math.max(recu, 0.05)) ** 0.62, 0.5, 6);
+    uSig.value = 1 / renderer.toneMappingExposure; allLabels.forEach(l => l.sp.material.color.setScalar(uSig.value));
     // ombres : recalculées seulement quand le soleil a bougé d'un tiers de degré (en vue rapprochée : à chaque image)
     const bouge = sd.angleTo(ombreDir) > rad(0.33);
     if (bouge) { ombreDir.copy(sd); surface.soleil(); }
@@ -1059,6 +1065,7 @@ export async function start(host, opts) {
     }
     sky.position.copy(camera.position);
     surface.maj(camera); villages.maj(camera);
+    if (ciel.avance() && fly) fly.tick = 0;
     // vue de haut, l'horizon paraît plus bas que l'horizontale ; il remonte quand le survol descend près du sol
     skyU.bas.value += ((fly ? 0 : Math.sin(cadre.creux)) - skyU.bas.value) * (1 - Math.exp(-dt * 2));
     if (uBord.value > 0 && loin.mesh()) uBord.value = reduced ? 0 : Math.max(0, uBord.value - dt / 1.2);
@@ -1067,8 +1074,8 @@ export async function start(host, opts) {
     filU.adv.value.x += wind.x * av; filU.adv.value.y += wind.z * av;
     tacheU.glisse.value.x += wind.x * (0.12 + wx.speed / 60) * anim; tacheU.glisse.value.y += wind.z * (0.12 + wx.speed / 60) * anim;
     skyU.derive.value.x -= wind.x * anim * 0.0012; skyU.derive.value.y -= wind.z * anim * 0.0012;
-    if (fly) { filU.k.value = 0.22; filU.o.value = 0.4; filU.R.value.set(13, 13); filU.ctr.value.set(p.x + fly.dir.x * 3, p.z + fly.dir.z * 3); }
-    else { filU.k.value = 0.6; filU.o.value = 0.75; filU.R.value.set(Math.min(W, AW + 14), Math.min(D, AD + 14)); filU.ctr.value.set(AX, AZ); }
+    if (fly) { filU.k.value = 0.22; filU.o.value = 0.26; uFleche.value = 0.6; filU.R.value.set(13, 13); filU.ctr.value.set(p.x + fly.dir.x * 3, p.z + fly.dir.z * 3); }
+    else { filU.k.value = 0.6; filU.o.value = 0.6; uFleche.value = 0.95; filU.R.value.set(Math.min(W, AW + 14), Math.min(D, AD + 14)); filU.ctr.value.set(AX, AZ); }
     rider.position.copy(p); rider.position.y += near ? 0.004 : 0.1;
     mists.forEach(({ tex, k }) => { if (tex.offset) { tex.offset.x += wind.x * anim * 0.004 * (k + 1); tex.offset.y -= wind.z * anim * 0.004 * (k + 1); } });
     halo.scale.setScalar(1 + 0.25 * Math.sin(t * 4));
@@ -1089,7 +1096,7 @@ export async function start(host, opts) {
       const edge = Math.min(1, (AW / 2 - Math.abs(a[0])) / 2, (AD / 2 - Math.abs(a[1])) / 2);
       const ax = AX + a[0], az2 = AZ + a[1];
       // en vue d'ensemble, à peu près la même taille à l'écran, de près comme de loin
-      const s = sc * fade * Math.max(0, edge) * (fly ? 0.35 : MathUtils.clamp(Math.hypot(ax - camera.position.x, az2 - camera.position.z) * 0.02, 0.08, 0.55)) + 1e-4;
+      const s = sc * fade * Math.max(0, edge) * (fly ? 0.2 : MathUtils.clamp(Math.hypot(ax - camera.position.x, az2 - camera.position.z) * 0.02, 0.08, 0.55)) + 1e-4;
       dummy.position.set(ax, hy(elevXZ(MathUtils.clamp(ax, -W / 2, W / 2), MathUtils.clamp(az2, -D / 2, D / 2))) + 0.55 + 0.08 * Math.sin(i + t), az2);
       // la flèche pivote autour de l'axe du vent pour montrer sa face : lisible aussi quand la caméra est basse
       _f.subVectors(camera.position, dummy.position); _u.copy(_f).addScaledVector(wind, -_f.dot(wind)).normalize(); _r.crossVectors(_u, _f.copy(wind).negate());
@@ -1228,7 +1235,7 @@ export async function start(host, opts) {
     for (const L of allLabels) { const k = v ? 0.09 : 1; L.pin.scale.set(v ? 0.05 : 1, k, v ? 0.05 : 1); L.pin.position.y = L.y + L.hpin * k / 2 + 0.02 * k; L.sp.position.y = L.y + (L.hpin + 0.12) * k; }
     surface.montrer(!v); villages.montrer(!v); arrows.visible = filU.mesh.visible = !v; ombreLoin = false;
     thinMesh.visible = !v;                       // en vue rapprochée, le tracé est un ruban posé sur la route (decor.js)
-    rider.scale.setScalar(0.6); rider.visible = !v;          // en vue rapprochée, un vrai cycliste (proche.js) remplace la boule
+    rider.scale.setScalar(0.36); rider.visible = !v;          // en vue rapprochée, un vrai cycliste (proche.js) remplace la boule
     camera.near = v ? 0.004 : 0.1; camera.far = v ? 60 : 500; camera.updateProjectionMatrix();
     if (loin.mesh()) loin.mesh().visible = !v;
     // sol nu et détaillé près du cycliste ; vu d'avion, ce maillage ne sert qu'à l'ombre du relief
@@ -1246,7 +1253,7 @@ export async function start(host, opts) {
     fly = { u: 0, seconds: opts.seconds || 50, wxAt: opts.wxAt || (() => null), onStep: opts.onStep, onEnd: opts.onEnd,
       cam: camera.position.clone(), look: target.clone(), dir: new Vector3(0, 0, -1), tick: 0, first: false };
     villages.montrer(true); for (const { t } of sols) if (routeDans(t)) villages.charger(t);
-    arrivee = 1; fogBase = 9; camera.fov = 55; tubeMesh.visible = false; thinMesh.visible = true; rider.scale.setScalar(0.6); camera.updateProjectionMatrix(); applyFog(); kick();
+    arrivee = 1; fogBase = 9; camera.fov = 55; tubeMesh.visible = false; thinMesh.visible = true; rider.scale.setScalar(0.36); camera.updateProjectionMatrix(); applyFog(); kick();
   }
   function stopFly(done) {
     if (!fly) return;

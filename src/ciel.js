@@ -67,11 +67,10 @@ export function makeCiel() {
 
   // élévation de la ligne v de l'image : plus fine près de l'horizon
   const elevDe = v => { const x = v * 2 - 1; return Math.sign(x) * x * x * PI / 2; };
-  let fait = null;
-  // el : hauteur du soleil (rad) ; trouble : 1 air très pur … 6 brumeux. Rend la couleur du soleil au sol et l'éclairement du ciel
-  function maj(el, trouble) {
-    const cle = Math.round(el * 400) + "," + Math.round(trouble * 4); if (fait && fait.cle === cle) return fait;
-    const b = 2.2e-3 * Math.round(trouble * 4) / 4; if (b !== bm || !psi.length) { bm = b; table(); multiples(); }
+  let fait = null, travail = null;
+  // une ligne de l'image à la fois
+  function* lignes(cle, el, b) {
+    if (b !== bm || !psi.length) { bm = b; table(); yield; multiples(); yield; }
     const sy = Math.sin(el), sx = Math.cos(el), E = [0, 0, 0], H = [0, 0, 0], hf = DataUtils.toHalfFloat;
     for (let j = 0, k = 0; j < NY; j++) {
       const e = elevDe((j + 0.5) / NY), dy = Math.sin(e), c0 = Math.cos(e), de = Math.abs(elevDe((j + 1) / NY) - elevDe(j / NY));
@@ -81,10 +80,26 @@ export function makeCiel() {
         const cs = dx * sx + dy * sy, ph = phase(cs);
         for (let c = 0; c < 3; c++) { dA[k + c] = hf(A[c]); dB[k + c] = hf(B[c]); if (e > 0) E[c] += (A[c] + B[c] * Math.min(ph, 1.5)) * dy * c0 * de * 2 * PI / NX; if (j === NY / 2) H[c] += (A[c] + B[c] * Math.min(ph, 0.4)) / NX; }
       }
+      yield;
     }
     tA.needsUpdate = tB.needsUpdate = true;
     const T = soleilA(0.1, sy, [0, 0, 0]);
-    return fait = { cle, soleil: new Color(...T), ciel: new Color(...E), horizon: new Color(...H) };
+    fait = { cle, el, soleil: new Color(...T), ciel: new Color(...E), horizon: new Color(...H) };
+  }
+  // el : hauteur du soleil (rad) ; trouble : 1 air très pur … 6 brumeux. Rend la couleur du soleil au sol et l'éclairement
+  // du ciel. En douceur (survol, où l'heure avance) : l'ancien ciel sert encore pendant que le nouveau se calcule
+  function maj(el, trouble, douceur) {
+    const pas = Math.round(trouble * (douceur ? 2 : 4)) / (douceur ? 2 : 4), cle = Math.round(el * 250) + "," + pas;
+    if (fait && fait.cle === cle) { travail = null; return fait; }
+    if (douceur && fait && Math.abs(el - fait.el) < 0.06) { travail ??= { g: lignes(cle, el, 2.2e-3 * pas) }; return fait; }
+    travail = null; for (const _ of lignes(cle, el, 2.2e-3 * pas));
+    return fait;
+  }
+  // à chaque image : quelques lignes du ciel en préparation ; vrai quand il est prêt
+  function avance() {
+    if (!travail) return false;
+    for (let q = 0; q < 3; q++) if (travail.g.next().done) { travail = null; return true; }
+    return false;
   }
   // halo des poussières (Cornette-Shanks)
   const K = 3 / (8 * PI) * (1 - G * G) / (2 + G * G), phase = cs => K * (1 + cs * cs) / (1 + G * G - 2 * G * cs) ** 1.5;
@@ -96,5 +111,5 @@ export function makeCiel() {
     const cs = dot(d, s), ph = cs.mul(cs).add(1).mul(K).div(pow(max(cs.mul(-2 * G).add(1 + G * G), 1e-3), 1.5));
     return texture(tA, u).rgb.add(texture(tB, u).rgb.mul(ph)).mul(uK);
   };
-  return { maj, lire, uK, dispose() { tA.dispose(); tB.dispose(); } };
+  return { maj, avance, lire, uK, dispose() { tA.dispose(); tB.dispose(); } };
 }
