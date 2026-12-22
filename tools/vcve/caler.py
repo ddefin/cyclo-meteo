@@ -2,8 +2,8 @@
 
 Les GPX du club n'ont souvent qu'un point tous les 200 à 300 m : tracés tels quels, ils coupent à travers
 champs. Ce script ajoute à chaque parcours de data/parcours-vcve.json un champ "trace" : la même boucle,
-passant par les mêmes points, mais qui suit les routes de la BD TOPO. Il sert à peindre le parcours sur la
-photo aérienne dans la vue rapprochée de la 3D. Quand l'itinéraire IGN fait un détour (chemin non
+passant par les mêmes points, mais qui suit les routes de la BD TOPO. Il sert à poser le parcours sur la
+route dans la vue rapprochée de la 3D. Quand l'itinéraire IGN fait un détour (chemin non
 carrossable, sens interdit…), on garde le tronçon du GPX.
 
 Les tracés calés vont dans data/traces-vcve.json ({nom: [[lat, lon], …]}) ; sortie.py les joint à la sortie
@@ -59,6 +59,12 @@ def sans_allers_retours(p):
             j -= 1
     return res
 
+def bouts(gpx, geo):
+    """les points du GPX sont souvent posés à côté de la route : on ne les garde que s'ils en sont loin"""
+    a = [gpx[0]] if dist(gpx[0], geo[0]) > 30 else []
+    b = [gpx[-1]] if dist(gpx[-1], geo[-1]) > 30 else []
+    return a + geo + b
+
 def caler(pts):
     pts = [(p[0], p[1]) for p in pts]
     # points de passage : ceux du GPX, au moins 120 m les uns des autres
@@ -84,15 +90,15 @@ def caler(pts):
                 except Exception:
                     pp, pg = None, []
                 if pg and pp["distance"] <= lg * 1.3 + 80:
-                    seg = [gpx[0]] + pg + [gpx[-1]]
+                    seg = bouts(gpx, pg)
                 else:
                     seg = gpx; gardes += 1
             else:
-                seg = [gpx[0]] + geo + [gpx[-1]]
-            out.extend(seg if not out else seg[1:])
+                seg = bouts(gpx, geo)
+            out.extend(q for i, q in enumerate(seg) if i or not out or dist(out[-1], q) > 0.5)
         time.sleep(0.3)
     out = sans_allers_retours(out)
-    t = dp(out, 4)
+    t = dp(out, 1)
     return [[round(p[0], 5), round(p[1], 5)] for p in t], gardes
 
 def main(path, out, noms):
@@ -108,4 +114,4 @@ def main(path, out, noms):
             print(r["nom"], "ÉCHEC", e, flush=True)
     json.dump(traces, open(out, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
 
-main(sys.argv[1], sys.argv[2], sys.argv[3:])
+if __name__ == "__main__": main(sys.argv[1], sys.argv[2], sys.argv[3:])
