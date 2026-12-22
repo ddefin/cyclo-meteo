@@ -76,6 +76,27 @@ function inFrance(p){return p.lat>41&&p.lat<51.6&&p.lon>-5.6&&p.lon<9.9}
 // Renvoie pour chaque point {h, road, sunrise, sunset} : h = tableaux horaires à partir de 0 h du jour
 // (24 valeurs par jour ; days > 1 pour les longues sorties qui roulent la nuit, BRM).
 const isoDay=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+// Pluie AROME par quart d'heure, pour les 6 heures qui viennent (France et voisinage). Un tableau par point :
+// la case k vaut la pluie (mm) tombée entre k et k+1 quarts d'heure après 0 h, null hors de la prévision.
+// Facultatif : en cas d'échec ou après 6 s, on garde la prévision horaire.
+async function fetchQuarts(pts,date,days){
+  if(pts.length>30||!pts.every(inFrance))return null;
+  const u=new URL("https://api.open-meteo.com/v1/forecast");
+  u.searchParams.set("latitude",pts.map(p=>p.lat.toFixed(4)).join(","));
+  u.searchParams.set("longitude",pts.map(p=>p.lon.toFixed(4)).join(","));
+  u.searchParams.set("minutely_15","precipitation");u.searchParams.set("forecast_minutely_15","25");
+  u.searchParams.set("models","meteofrance_arome_france_hd_15min");u.searchParams.set("timezone","auto");
+  const c=new AbortController(),to=setTimeout(()=>c.abort(),6000);
+  try{
+    const res=await fetch(u,{signal:c.signal});if(!res.ok)return null;
+    let js=await res.json();if(!Array.isArray(js))js=[js];
+    if(js.length!==pts.length)return null;
+    const t0=Date.parse(date+"T00:00Z");
+    return js.map(j=>{const q=new Array(96*days).fill(null);
+      j.minutely_15.time.forEach((t,i)=>{const k=Math.round((Date.parse(t.slice(0,16)+"Z")-t0)/9e5)-1;if(k>=0&&k<q.length)q[k]=j.minutely_15.precipitation[i]});
+      return q});
+  }catch(e){return null}finally{clearTimeout(to)}
+}
 async function fetchPoints(pts,date,days){
   days=Math.max(1,Math.min(16,Math.round(days)||1));
   const today=new Date();today.setHours(0,0,0,0);const dd=(new Date(date+"T00:00")-today)/864e5;
@@ -93,16 +114,22 @@ async function fetchPoints(pts,date,days){
   const pv=new Date(date+"T12:00");pv.setDate(pv.getDate()-1);
   const ed=new Date(date+"T12:00");ed.setDate(ed.getDate()+days-1);
   u.searchParams.set("start_date",isoDay(pv));u.searchParams.set("end_date",isoDay(ed));
+  const quarts=dd===0?fetchQuarts(pts,date,days):null;
   const res=await fetch(u);if(!res.ok)throw new Error("Le service météo ne répond pas ("+res.status+"). Réessayez dans un instant.");
   let js=await res.json();if(!Array.isArray(js))js=[js];
   const fill=a=>{let last=null;for(let i=0;i<a.length;i++){if(a[i]==null)a[i]=last;else last=a[i]}let nx=null;for(let i=a.length-1;i>=0;i--){if(a[i]==null)a[i]=nx;else nx=a[i]}return a};
-  const P=js.map(j=>{
+  const Q=await quarts;
+  const P=js.map((j,n)=>{
     const full=j.hourly;for(const key in full)if(key!=="time")fill(full[key]);
     const off=Math.max(0,full.time.findIndex(s=>s.startsWith(date)));const h={};
     for(const key in full)h[key]=full[key].slice(off,off+24*days);
+    // Open-Meteo note à 15 h la pluie tombée entre 14 h et 15 h : on la range à l'heure où elle tombe
+    h.precipitation=full.precipitation.slice(off+1,off+1+24*days);
+    const q=Q&&Q[n];
+    if(q)for(let x=0;x<24*days;x++){const v=q.slice(x*4,x*4+4);if(v.length===4&&v.every(a=>a!=null))h.precipitation[x]=v[0]+v[1]+v[2]+v[3]}
     const road=[];for(let x=0;x<24*days;x++)road.push(window.Chaussee?Chaussee.etat(full,off+x):null);
     const di=Math.max(0,j.daily.time.indexOf(date));
-    return {h,road,sunrise:j.daily.sunrise[di],sunset:j.daily.sunset[di]};
+    return {h,q,road,sunrise:j.daily.sunrise[di],sunset:j.daily.sunset[di]};
   });
   if(!P.length||P[0].h.temperature_2m.every(v=>v==null))throw new Error("Pas encore de prévision disponible pour ce jour.");
   return {P,model};
@@ -114,12 +141,17 @@ async function fetchWeather(r,date,days){
   return {W:P.map((p,k)=>({idx:idx[k],d:r.pts[idx[k]].d,...p})),model};
 }
 const toMin=s=>{const t=s.slice(11,16).split(":");return +t[0]*60+ +t[1]};
+// pluie (mm/h) à la minute t : quart d'heure AROME s'il existe, sinon prévision horaire
+function rainAt(w,t){
+  const q=w.q&&w.q[Math.max(0,Math.floor(t/15))];if(q!=null)return q*4;
+  const a=w.h.precipitation;return a[Math.max(0,Math.min(a.length-1,Math.floor(t/60)))]||0;
+}
 function wx(W,d,tMin){
   let best=W[0];for(const w of W)if(Math.abs(w.d-d)<Math.abs(best.d-d))best=w;
   // tMin peut dépasser 24 h (sortie de nuit) : les tableaux couvrent alors plusieurs jours
   const h=best.h,N=h.temperature_2m.length-1,i=Math.max(0,Math.min(N,Math.floor(tMin/60))),j=Math.min(N,i+1),f=Math.max(0,Math.min(1,tMin/60-i));
   const L=k=>h[k][i]+(h[k][j]-h[k][i])*f;
-  return {temp:L("temperature_2m"),app:L("apparent_temperature"),rain:h.precipitation[Math.min(N,Math.max(0,Math.round(tMin/60-.5)))]||0,
+  return {temp:L("temperature_2m"),app:L("apparent_temperature"),rain:rainAt(best,tMin),
     ws:L("wind_speed_10m"),wd:h.wind_direction_10m[Math.min(N,Math.round(tMin/60))],gust:L("wind_gusts_10m"),code:h.weather_code[Math.min(N,Math.round(tMin/60))],road:best.road?best.road[i]:null};
 }
 // nuit à la minute t (comptée depuis 0 h du jour de départ, peut dépasser 24 h) ; lever et coucher varient peu d'un jour à l'autre
