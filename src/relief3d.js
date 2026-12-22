@@ -324,7 +324,7 @@ export async function start(host, opts) {
     geo.setAttribute("position", new BufferAttribute(pos, 3)); geo.setAttribute("uv", new BufferAttribute(uv, 2)); geo.setIndex(idx);
     geo.computeVertexNormals();
     s.nu = new Mesh(geo, matOmbre); s.nu.receiveShadow = true; s.nu.visible = false; world.add(s.nu);
-    s.nu.layers.set(1);                            // hors de l'occlusion ambiante, qui ignore les cases masquées
+    s.nu.renderOrder = 2; s.nu.layers.set(1);                            // hors de l'occlusion ambiante, qui ignore les cases masquées
     s.x0 = toX(t.lo0); s.x1 = toX(t.lo1); s.z0 = toZ(t.la1); s.z1 = toZ(t.la0); s.pres = [];
     surface.mettre(s, await images(apercu, t.nom + "/"));
   }));
