@@ -36,7 +36,7 @@
 (function(){
   "use strict";
   // <dict-v>
-  const DICT_V = {"en":"45cf66ab9a","es":"0a24cb18da"};
+  const DICT_V = {"en":"a1c9c702e0","es":"5578ddd5bc"};
   // </dict-v>
   const LANGS = ["fr","en","es"];
   const NAMES = {fr:"Français",en:"English",es:"Español"};
@@ -453,10 +453,10 @@ a{color:var(--accent);text-underline-offset:3px}
 .radar-bar output{flex:none;font:700 .8rem/1 var(--f-mono);min-width:7.5em;text-align:right}
 .radar-scale{display:flex;align-items:center;gap:8px;font:500 .7rem/1 var(--f-mono);color:var(--muted);margin-top:10px}
 .radar-scale i{flex:1;max-width:220px;height:8px;border-radius:4px;background:linear-gradient(90deg,#88ddee,#0099cc,#0077aa,#ffee00,#ffaa00,#ff4400,#c10000,#ff99ff)}
-.nowcast{display:grid;grid-template-columns:repeat(8,1fr);gap:4px;align-items:end;height:110px;margin:12px 0 6px}
+.nowcast{display:grid;grid-template-columns:repeat(var(--n,8),minmax(0,1fr));gap:var(--nc-gap,4px);align-items:end;height:110px;margin:12px 0 6px}
 .nowcast span{position:relative;display:block;height:100%;background:color-mix(in srgb,var(--fg) 6%,transparent);border-radius:6px 6px 3px 3px;overflow:hidden}
 .nowcast span i{position:absolute;left:0;right:0;bottom:0;background:var(--rain);border-radius:6px 6px 0 0}
-.nowcast-lab{display:grid;grid-template-columns:repeat(8,1fr);gap:4px;font:500 .66rem/1 var(--f-mono);color:var(--muted);text-align:center}
+.nowcast-lab{display:grid;grid-template-columns:repeat(var(--n,8),minmax(0,1fr));gap:var(--nc-gap,4px);white-space:nowrap;font:500 .66rem/1 var(--f-mono);color:var(--muted);text-align:center}
 .leaflet-pane.leaflet-radar-pane{pointer-events:none}
 .radar-toggle{background:var(--surface);color:var(--fg);border:2px solid rgba(0,0,0,.2);border-radius:8px;padding:6px 10px;font:700 .74rem/1 var(--f-mono);cursor:pointer}
 .radar-toggle[aria-pressed="true"]{background:var(--fluo);color:var(--fluo-ink)}
@@ -598,6 +598,9 @@ td.num{font-family:var(--f-mono);font-variant-numeric:tabular-nums;white-space:n
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) #map .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.85) contrast(.9) saturate(.6)}}
 .leaflet-container{font-family:var(--f-body)}
 #map .leaflet-surf-pane svg{max-width:none!important;max-height:none!important}
+.conf{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:12px 0}
+.conf[hidden]{display:none}
+.conf small{flex-basis:100%;color:var(--muted);font-size:.85rem}
 .vvigi{display:grid;gap:6px;margin-top:14px;padding-top:12px;border-top:1px dashed var(--line-strong)}
 .vvigi .vg-h{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .vvigi small{color:var(--muted);font-size:.8rem}
@@ -716,6 +719,7 @@ ul.kit li::before{content:"✓";width:26px;height:26px;border-radius:50%;backgro
       <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center"><span class="eyebrow" id="vDay"></span><span class="pill" id="vPill"></span></div>
       <div class="big" id="vTime"></div>
       <p id="vText"></p>
+      <p class="conf" id="vConf" aria-live="polite" hidden></p>
       <div class="stats" id="routeStats"></div>
       <div class="vvigi" id="vVigi" aria-live="polite" hidden></div>
       <div class="share">
@@ -1047,6 +1051,66 @@ window.Vigi=(function(){
   return {charger,dept,zone,regrouper,libelle,service,nomPays,etat,pire,niveauVelo,pastille,liste,NIV,TYPES,OFFICIEL,esc,cle};
 })();
 </script><!-- </inclus> -->
+<!-- <inclus js/scenarios.js> --><script>
+/* Indice de confiance, commun à l'accueil et à l'analyse : les 51 scénarios du modèle européen
+   (ensemble IFS d'ECMWF, via Open-Meteo). On compte ceux qui restent au sec sur la période voulue.
+   - Europe : ecmwf_ifs_europe_ensemble (9 km). Son passage de 6 h UTC s'arrête à 6 jours : quand une
+     période n'est pas couverte, on prend ecmwf_ifs025_ensemble (25 km, monde entier, 15 jours).
+   - « Au sec » : moins de 0,3 mm cumulés sur la période.
+   Les heures sont des clés locales « AAAA-MM-JJTHH:00 » ; chez Open-Meteo, la pluie notée à 15 h est
+   celle tombée entre 14 h et 15 h. Un « morceau » {p, t, f} vaut f heure de la pluie notée à t au point p. */
+window.Scenarios=(function(){
+  "use strict";
+  const SEC=0.3,EUROPE="ecmwf_ifs_europe_ensemble",MONDE="ecmwf_ifs025_ensemble";
+  const enEurope=p=>p.lat>33.1&&p.lat<70.9&&p.lon>-10.9&&p.lon<36.9;
+  async function lire(modele,pts,periode){
+    const u=new URL("https://ensemble-api.open-meteo.com/v1/ensemble");
+    u.searchParams.set("latitude",pts.map(p=>p.lat.toFixed(2)).join(","));
+    u.searchParams.set("longitude",pts.map(p=>p.lon.toFixed(2)).join(","));
+    u.searchParams.set("hourly","precipitation");u.searchParams.set("models",modele);u.searchParams.set("timezone","auto");
+    for(const k in periode)u.searchParams.set(k,periode[k]);
+    let to=0;const c=new AbortController();to=setTimeout(()=>c.abort(),15000);
+    try{
+      const r=await fetch(u,{signal:c.signal});if(!r.ok)throw new Error("Open-Meteo "+r.status);
+      let j=await r.json();if(!Array.isArray(j))j=[j];
+      if(j.length!==pts.length)throw new Error("réponse incomplète");
+      return j.map(x=>({i:new Map(x.hourly.time.map((t,k)=>[t.slice(0,13)+":00",k])),
+        m:Object.keys(x.hourly).filter(k=>/^precipitation(_member\d+)?$/.test(k)).map(k=>x.hourly[k])}));
+    }finally{clearTimeout(to)}
+  }
+  // clé de l'heure h (peut dépasser 24) du jour « AAAA-MM-JJ »
+  const cle=(jour,h)=>new Date(Date.parse(jour+"T00:00Z")+h*36e5).toISOString().slice(0,13)+":00";
+  // cumul de chaque scénario, ou null si une heure manque
+  function cumuls(S,morceaux){
+    const n=Math.min(...S.map(p=>p.m.length));if(!(n>=10)||!morceaux.length)return null;
+    const out=new Array(n).fill(0);
+    for(const x of morceaux){const p=S[x.p||0],i=p.i.get(x.t);if(i===undefined)return null;
+      for(let k=0;k<n;k++){const v=p.m[k][i];if(v==null)return null;out[k]+=v*(x.f==null?1:x.f)}}
+    return out;
+  }
+  function resume(c){
+    if(!c)return null;
+    const n=c.length,sec=c.filter(v=>v<SEC).length,p=sec/n*100,r=Math.round(p/5)*5,net=Math.max(r,100-r),tri=[...c].sort((a,b)=>a-b);
+    const l=net>=85?3:net>=65?2:1;
+    return {n,sec,p,l,pct:p>95?">95 %":p<5?"<5 %":r+" %",mot:["","faible","moyenne","élevée"][l],cls:["","bad","warn","ok"][l],haut:tri[Math.floor(n*.9)]};
+  }
+  /* Renvoie calc(listes) : une liste de morceaux par période → un résumé (ou null) par période. */
+  function ouvrir(pts,periode){
+    const src={};const get=m=>src[m]||(src[m]=lire(m,pts,periode).catch(()=>null));
+    const modeles=pts.every(enEurope)?[EUROPE,MONDE]:[MONDE];
+    return async function calc(listes){
+      const out=listes.map(()=>null);
+      for(const m of modeles){
+        if(!listes.some((l,k)=>l.length&&!out[k]))break;
+        const S=await get(m);if(!S)continue;
+        listes.forEach((l,k)=>{if(l.length&&!out[k])out[k]=resume(cumuls(S,l))});
+      }
+      return out;
+    };
+  }
+  return {ouvrir,cle,resume,SEC};
+})();
+</script><!-- </inclus> -->
 <!-- <inclus js/chaussee.js> --><script>
 /* État de la route estimé heure par heure, commun à l'accueil et à l'analyse.
    Entrée : les tableaux horaires d'Open-Meteo (precipitation, temperature_2m, dew_point_2m,
@@ -1165,6 +1229,27 @@ function inFrance(p){return p.lat>41&&p.lat<51.6&&p.lon>-5.6&&p.lon<9.9}
 // Renvoie pour chaque point {h, road, sunrise, sunset} : h = tableaux horaires à partir de 0 h du jour
 // (24 valeurs par jour ; days > 1 pour les longues sorties qui roulent la nuit, BRM).
 const isoDay=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+// Pluie AROME par quart d'heure, pour les 6 heures qui viennent (France et voisinage). Un tableau par point :
+// la case k vaut la pluie (mm) tombée entre k et k+1 quarts d'heure après 0 h, null hors de la prévision.
+// Facultatif : en cas d'échec ou après 6 s, on garde la prévision horaire.
+async function fetchQuarts(pts,date,days){
+  if(pts.length>30||!pts.every(inFrance))return null;
+  const u=new URL("https://api.open-meteo.com/v1/forecast");
+  u.searchParams.set("latitude",pts.map(p=>p.lat.toFixed(4)).join(","));
+  u.searchParams.set("longitude",pts.map(p=>p.lon.toFixed(4)).join(","));
+  u.searchParams.set("minutely_15","precipitation");u.searchParams.set("forecast_minutely_15","25");
+  u.searchParams.set("models","meteofrance_arome_france_hd_15min");u.searchParams.set("timezone","auto");
+  const c=new AbortController(),to=setTimeout(()=>c.abort(),6000);
+  try{
+    const res=await fetch(u,{signal:c.signal});if(!res.ok)return null;
+    let js=await res.json();if(!Array.isArray(js))js=[js];
+    if(js.length!==pts.length)return null;
+    const t0=Date.parse(date+"T00:00Z");
+    return js.map(j=>{const q=new Array(96*days).fill(null);
+      j.minutely_15.time.forEach((t,i)=>{const k=Math.round((Date.parse(t.slice(0,16)+"Z")-t0)/9e5)-1;if(k>=0&&k<q.length)q[k]=j.minutely_15.precipitation[i]});
+      return q});
+  }catch(e){return null}finally{clearTimeout(to)}
+}
 async function fetchPoints(pts,date,days){
   days=Math.max(1,Math.min(16,Math.round(days)||1));
   const today=new Date();today.setHours(0,0,0,0);const dd=(new Date(date+"T00:00")-today)/864e5;
@@ -1182,16 +1267,22 @@ async function fetchPoints(pts,date,days){
   const pv=new Date(date+"T12:00");pv.setDate(pv.getDate()-1);
   const ed=new Date(date+"T12:00");ed.setDate(ed.getDate()+days-1);
   u.searchParams.set("start_date",isoDay(pv));u.searchParams.set("end_date",isoDay(ed));
+  const quarts=dd===0?fetchQuarts(pts,date,days):null;
   const res=await fetch(u);if(!res.ok)throw new Error("Le service météo ne répond pas ("+res.status+"). Réessayez dans un instant.");
   let js=await res.json();if(!Array.isArray(js))js=[js];
   const fill=a=>{let last=null;for(let i=0;i<a.length;i++){if(a[i]==null)a[i]=last;else last=a[i]}let nx=null;for(let i=a.length-1;i>=0;i--){if(a[i]==null)a[i]=nx;else nx=a[i]}return a};
-  const P=js.map(j=>{
+  const Q=await quarts;
+  const P=js.map((j,n)=>{
     const full=j.hourly;for(const key in full)if(key!=="time")fill(full[key]);
     const off=Math.max(0,full.time.findIndex(s=>s.startsWith(date)));const h={};
     for(const key in full)h[key]=full[key].slice(off,off+24*days);
+    // Open-Meteo note à 15 h la pluie tombée entre 14 h et 15 h : on la range à l'heure où elle tombe
+    h.precipitation=full.precipitation.slice(off+1,off+1+24*days);
+    const q=Q&&Q[n];
+    if(q)for(let x=0;x<24*days;x++){const v=q.slice(x*4,x*4+4);if(v.length===4&&v.every(a=>a!=null))h.precipitation[x]=v[0]+v[1]+v[2]+v[3]}
     const road=[];for(let x=0;x<24*days;x++)road.push(window.Chaussee?Chaussee.etat(full,off+x):null);
     const di=Math.max(0,j.daily.time.indexOf(date));
-    return {h,road,sunrise:j.daily.sunrise[di],sunset:j.daily.sunset[di]};
+    return {h,q,road,sunrise:j.daily.sunrise[di],sunset:j.daily.sunset[di]};
   });
   if(!P.length||P[0].h.temperature_2m.every(v=>v==null))throw new Error("Pas encore de prévision disponible pour ce jour.");
   return {P,model};
@@ -1203,12 +1294,17 @@ async function fetchWeather(r,date,days){
   return {W:P.map((p,k)=>({idx:idx[k],d:r.pts[idx[k]].d,...p})),model};
 }
 const toMin=s=>{const t=s.slice(11,16).split(":");return +t[0]*60+ +t[1]};
+// pluie (mm/h) à la minute t : quart d'heure AROME s'il existe, sinon prévision horaire
+function rainAt(w,t){
+  const q=w.q&&w.q[Math.max(0,Math.floor(t/15))];if(q!=null)return q*4;
+  const a=w.h.precipitation;return a[Math.max(0,Math.min(a.length-1,Math.floor(t/60)))]||0;
+}
 function wx(W,d,tMin){
   let best=W[0];for(const w of W)if(Math.abs(w.d-d)<Math.abs(best.d-d))best=w;
   // tMin peut dépasser 24 h (sortie de nuit) : les tableaux couvrent alors plusieurs jours
   const h=best.h,N=h.temperature_2m.length-1,i=Math.max(0,Math.min(N,Math.floor(tMin/60))),j=Math.min(N,i+1),f=Math.max(0,Math.min(1,tMin/60-i));
   const L=k=>h[k][i]+(h[k][j]-h[k][i])*f;
-  return {temp:L("temperature_2m"),app:L("apparent_temperature"),rain:h.precipitation[Math.min(N,Math.max(0,Math.round(tMin/60-.5)))]||0,
+  return {temp:L("temperature_2m"),app:L("apparent_temperature"),rain:rainAt(best,tMin),
     ws:L("wind_speed_10m"),wd:h.wind_direction_10m[Math.min(N,Math.round(tMin/60))],gust:L("wind_gusts_10m"),code:h.weather_code[Math.min(N,Math.round(tMin/60))],road:best.road?best.road[i]:null};
 }
 // nuit à la minute t (comptée depuis 0 h du jour de départ, peut dépasser 24 h) ; lever et coucher varient peu d'un jour à l'autre
@@ -1617,6 +1713,7 @@ function render(r,T,W,model,best,cands,sun,date,alt){
   $("srcModel").textContent=model==="meteofrance_seamless"?"Météo-France AROME / ARPEGE":"meilleur modèle disponible";
   $("srcTime").textContent=new Date().toLocaleTimeString((window.I18N?I18N.loc:"fr-FR"),{hour:"2-digit",minute:"2-digit"});
   buildShare(r,best,sun,dayLabel,model,W,T,alt);
+  confiance(r,best,W,T,date);
   vigiRoute(r,T,best,date);
   surfRoute(r,T,best,W,date);
 }
@@ -1785,6 +1882,31 @@ async function toggleRadar(){
     radarLayer=L.tileLayer(j.host+f.path+"/256/{z}/{x}/{y}/2/1_1.png",{pane:"radar",opacity:.75,maxNativeZoom:7,maxZoom:18,attribution:'Radar <a href="https://www.rainviewer.com/" target="_blank" rel="noopener">RainViewer</a>'}).addTo(map);
     radarBtn.textContent="Radar "+d.getHours()+" h "+String(d.getMinutes()).padStart(2,"0");radarBtn.setAttribute("aria-pressed","true");
   }catch(e){radarBtn.textContent="Radar indisponible";setTimeout(()=>{if(!radarLayer)radarBtn.textContent="Radar pluie"},3000)}
+}
+// ---------- indice de confiance : les 51 scénarios européens, suivis le long du parcours ----------
+let confSeq=0;
+async function confiance(r,best,W,T,date){
+  const id=++confSeq,box=$("vConf");box.hidden=true;
+  if(!window.Scenarios)return;
+  // 4 points de prévision au plus, répartis sur le tracé
+  const n=Math.min(4,W.length),S=[...new Set(Array.from({length:n},(_,k)=>Math.round(k*(W.length-1)/Math.max(1,n-1))))].map(k=>W[k]);
+  // temps passé près de chaque point pendant chaque heure
+  const M=new Map();
+  for(let i=1;i<r.pts.length;i++){
+    const d=r.pts[i].d;let p=0;S.forEach((w,k)=>{if(Math.abs(w.d-d)<Math.abs(S[p].d-d))p=k});
+    let a=best.start+T[i-1];const b=best.start+T[i];
+    while(b-a>1e-6){const h=Math.floor(a/60+1e-9),e=Math.min(b,(h+1)*60),k=p+"|"+h;M.set(k,(M.get(k)||0)+(e-a)/60);a=e}
+  }
+  const L=[...M].map(([k,f])=>{const [p,h]=k.split("|").map(Number);return {p,t:Scenarios.cle(date,h+1),f}});
+  const fin=Scenarios.cle(date,Math.floor(best.end/60)+1).slice(0,10);
+  const [c]=await Scenarios.ouvrir(S.map(w=>r.pts[w.idx]),{start_date:date,end_date:fin})([L]);
+  if(id!==confSeq||!c)return;
+  const sec=best.rain<Scenarios.SEC,contre=sec?c.p<50:c.p>=65,l=contre?1:c.l,mot=["","faible","moyenne","élevée"][l];
+  box.innerHTML=`<span class="pill ${["","bad","warn","ok"][l]}">Confiance ${mot}</span><span><b>${c.pct.replace("<","&lt;")}</b> de chances de rester au sec</span><small>${c.sec} scénarios du modèle européen (ECMWF) sur ${c.n} donnent moins de 0,3 mm pendant votre sortie. ${contre?(sec?"La prévision principale voit du sec, mais la plupart des scénarios européens donnent de la pluie : prenez une veste.":"La prévision principale voit de la pluie, mais la plupart des scénarios européens restent au sec : l'averse peut passer à côté."):c.haut>=1?"Dans les cas les plus humides, comptez "+nf(c.haut,1)+" mm ou plus.":""}</small>`;
+  box.hidden=false;
+  let line="🎯 Chances de rester au sec : "+c.pct+" (confiance "+mot+")";if(window.I18N)line=I18N.t(line);
+  const A=shareText.split("\n");let i=A.findIndex(x=>x.includes("lameteoducyclo.fr/analyse.html"));if(i<0)i=A.length;if(A[i-1]==="")i--;
+  A.splice(i,0,line);shareText=A.join("\n");$("shareWa").href="https://wa.me/?text="+encodeURIComponent(shareText);
 }
 let shareText="",segInfo=[];
 function groupSegs(pred){const g=[];for(const x of segInfo){if(pred(x)){const l=g[g.length-1];if(l&&Math.abs(l.k1-x.k0)<0.2){l.k1=x.k1;l.t1=x.t1;l.max=Math.max(l.max,x.rain);l.hmax=Math.max(l.hmax,Math.abs(x.h));l.up+=x.up}else g.push({k0:x.k0,k1:x.k1,t0:x.t0,t1:x.t1,max:x.rain,hmax:Math.abs(x.h),up:x.up})}}return g}
