@@ -1240,13 +1240,13 @@ export async function start(host, opts) {
     const cum = [0]; for (let i = 1; i < rp.length; i++) cum.push(cum[i - 1] + rp[i].distanceTo(rp[i - 1]));
     const L = cum[cum.length - 1];
     const at = d => { let a = 0, b = cum.length - 1; d = MathUtils.clamp(d, 0, L); while (b - a > 1) { const m = (a + b) >> 1; if (cum[m] <= d) a = m; else b = m; } return rp[a].clone().lerp(rp[b], (d - cum[a]) / (cum[b] - cum[a] || 1)); };
-    // virages arrondis sur une dizaine de mètres
-    const doux = d => at(d - 0.006).add(at(d + 0.006)).multiplyScalar(0.5);
-    roadCurve = { getPointAt: u => doux(u * L), getTangentAt: u => at(u * L + 0.008).sub(at(u * L - 0.008)).normalize() };
+    // virages arrondis sur une vingtaine de mètres : à l'entrée d'un rond-point, le tracé de l'IGN tourne à angle droit
+    const doux = d => { const p = at(d - 0.009); for (const e of [-0.0045, 0, 0.0045, 0.009]) p.add(at(d + e)); return p.multiplyScalar(0.2); };
+    roadCurve = { L, getPointAt: u => doux(u * L), getTangentAt: u => doux(u * L + 0.004).sub(doux(u * L - 0.004)).normalize() };
   }
   terrain = makeTerrain({ light, shadows, scene: world, toX, toZ, toLon: x => (x + cx) / kx + M.lonc, toLat: z => M.latc - (z + cz) / KM_LAT, kx, hy, EXAG, ext, brut, kick: () => kick(), dalles: () => sols,
     matiere: (s, bord) => s.pres[bord ? 1 : 0] ||= (matieres.dessiner(), solProche(s, true, bord)) });
-  proche = makeProche({ terrain, bruit, uSoleil, sunDir: skyU.sunDir, msaa: fsr, ciel: roadU.uSkyCol, uWet: roadU.uWet, uFrost: roadU.uFrost, uHiver: roadU.uHiver, vent: filU, temps: () => t, scene, light, gpu, shadows, hiU, kx, toX, toZ, hy, elevXZ: elevMesh, surAt, kick: () => kick(), route: road, colors: C, windFrom: () => wx.from,
+  proche = makeProche({ terrain, bruit, uSoleil, sunDir: skyU.sunDir, msaa: fsr, ciel: roadU.uSkyCol, uWet: roadU.uWet, uFrost: roadU.uFrost, uHiver: roadU.uHiver, vent: filU, temps: () => t, scene, light, gpu, shadows, hiU, kx, toX, toZ, hy, elevXZ: elevMesh, surAt, kick: () => kick(), route: road, courbe: roadCurve, colors: C, windFrom: () => wx.from,
     toLon: x => (x + cx) / kx + M.lonc, toLat: z => M.latc - (z + cz) / KM_LAT, time: () => wx.time || Date.now() });
   const villages = makeVillages({ light, scene, kick: () => kick(), roadU, ensoleiller, nuees, lire, base, toX, toZ, hy, elevXZ });
 
