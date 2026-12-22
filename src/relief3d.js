@@ -19,7 +19,7 @@ import {
   CanvasTexture, SRGBColorSpace, CylinderGeometry, DoubleSide, MathUtils, BackSide, NeutralToneMapping,
  Texture, DataTexture, Data3DTexture, DirectionalLight, HemisphereLight, PCFShadowMap,
   RenderTarget, QuadMesh, NodeMaterial, RedFormat, HalfFloatType, DataUtils, LinearFilter, ClampToEdgeWrapping,
-  InstancedBufferGeometry, NoToneMapping, Vector2, NoColorSpace, RepeatWrapping, PlaneGeometry, BoxGeometry, Vector4, Matrix4
+  InstancedBufferGeometry, NoToneMapping, Vector2, NoColorSpace, RepeatWrapping, BoxGeometry, Vector4, Matrix4
 } from "three/webgpu";
 import {
   uniform, uniformArray, texture, uv, positionWorld, positionLocal, positionViewDirection, normalView, cameraViewMatrix,
@@ -491,7 +491,7 @@ export async function start(host, opts) {
   }
   let fogK = 1, fogBase = 30, snow = false;
   const applyFog = () => { uBrume.value = (near ? 0.85 : fly ? 0.55 : 1) / (fogBase * 3.4 * fogK) + (near ? fogAmt * 0.25 : 0);
-    if (near) uNap.value.set(fogAmt * 4.5, 0.05, 0.25, 1e4); else uNap.value.set(fogAmt * 85, hy(M.min + 8 + 56 * fogAmt), 0.03, fly ? 5 : 3);
+    if (near) uNap.value.set(fogAmt * 4.5, 0.05, 0.25, 1e4); else uNap.value.set(fogAmt * 85, hy(M.min + 8 + 47 * fogAmt), 0.03, fly ? 5 : 3);
   };
   let fly = null, near = false, proche = null, speedK = 1;
   const sunDir = new Vector3(0, 1, 0);
@@ -892,7 +892,7 @@ export async function start(host, opts) {
     roadU.uSkyCol.value.copy(night ? hor : air.horizon).multiplyScalar(night ? 0.5 : E0).lerp(hor, night ? 0 : grey);
     const brumeC = hor.clone();
     if (fogAmt > 0) { if (!night) brumeC.multiplyScalar(1 + fogAmt * 0.25); skyU.gris.value = MathUtils.lerp(skyU.gris.value, 1, fogAmt * 0.95); }
-    uNapC.value.copy(uSoleil.value).multiplyScalar(haut * 0.8).add(hemi.color).multiplyScalar(0.85 / Math.PI); if (night) uNapC.value.multiplyScalar(0.12);
+    uNapC.value.copy(uSoleil.value).multiplyScalar(haut * 0.8).add(hemi.color).multiplyScalar(0.85 / Math.PI); uNapC.value.lerp(new Color(0.98, 1, 1.03).multiplyScalar(lum(uNapC.value)), 0.6); if (night) uNapC.value.multiplyScalar(0.12);
     skyU.top.value.copy(top).lerp(brumeC, fogAmt * 0.8); skyU.horizon.value.copy(brumeC);
     const clair = night || sun.el < rad(-1) ? 0 : (1 - veil) * (1 - fogAmt * 0.7) * MathUtils.clamp(sun.el / rad(3) + 0.35, 0, 1);
     skyU.disc.value.copy(sunCol).multiplyScalar(clair * 4);

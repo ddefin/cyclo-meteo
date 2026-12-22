@@ -8,7 +8,7 @@ import {
   IcosahedronGeometry, ConeGeometry, CylinderGeometry, PlaneGeometry, InstancedBufferAttribute, Matrix4, CanvasTexture, SRGBColorSpace, DoubleSide,
   Color, Object3D, ShapeUtils, BoxGeometry, Vector2, Vector3, MathUtils, Group, SphereGeometry, TorusGeometry, Quaternion
 } from "three/webgpu";
-import { attribute, uniform, uv, texture, abs, min, pow, interleavedGradientNoise, screenCoordinate, vertexColor, vec2, vec3, vec4, float, floor, fract, step, sin, dot, mix, smoothstep, clamp, fwidth, max, select, positionView, positionGeometry, positionLocal, cameraPosition, diffuseColor, length, normalize, normalViewGeometry, positionViewDirection, positionWorld, texture3D } from "three/tsl";
+import { attribute, uniform, uv, texture, abs, pow, interleavedGradientNoise, screenCoordinate, vertexColor, vec2, vec3, vec4, float, floor, fract, step, sin, dot, mix, smoothstep, clamp, fwidth, max, select, positionView, positionGeometry, positionLocal, cameraPosition, diffuseColor, length, normalize, normalViewGeometry, positionViewDirection, positionWorld, texture3D } from "three/tsl";
 import { mergeGeometries, mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 const GEO = "https://data.geopf.fr";

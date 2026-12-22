@@ -6,7 +6,7 @@ import {
   BufferGeometry, BufferAttribute, Mesh, MeshStandardNodeMaterial, MeshBasicNodeMaterial, LineSegments, LineBasicNodeMaterial, Group, InstancedBufferGeometry, InstancedBufferAttribute, Box3, Sphere,
   Color, Vector3, BoxGeometry, ConeGeometry, CylinderGeometry, LatheGeometry, Vector2, DoubleSide, Matrix4, Quaternion
 } from "three/webgpu";
-import { attribute, vec3, vec4, float, uniform, mix, smoothstep, clamp, abs, min, max, fract, step, fwidth, pow, dot, length, texture3D, positionWorld, positionLocal, positionGeometry, transformNormalToView, cameraPosition, normalView, positionViewDirection, vertexColor, varying } from "three/tsl";
+import { attribute, vec3, vec4, float, uniform, mix, smoothstep, clamp, abs, max, fract, step, fwidth, pow, dot, length, texture3D, positionWorld, positionLocal, positionGeometry, transformNormalToView, cameraPosition, normalView, positionViewDirection, vertexColor, varying } from "three/tsl";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 const V = (x, y, z) => new Vector3(x, y, z);
