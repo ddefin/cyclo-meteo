@@ -1,0 +1,150 @@
+// Vue 3D de la page « Analyser ma sortie », en France : le parcours chargé dans le moteur 3D de l'accueil (relief3d.js).
+// Les données viennent de l'IGN en direct, mises en forme par parcours3d-calcul.js dans un travailleur. Téléchargée seulement
+// quand le cycliste ouvre la vue 3D ; hors de France ou pour un parcours de plusieurs centaines de kilomètres, la page
+// se rabat sur la vue légère (carte3d.js). Même interface que carte3d.js.
+import { Color } from "three/src/math/Color.js";
+const borne = (x, a, b) => Math.max(a, Math.min(b, x)), KM = 111.2;
+const ICO = { jouer: '<path d="M7 4.5v15l12-7.5z" fill="currentColor"/>', pause: '<path d="M7 5h3.6v14H7zM13.4 5H17v14h-3.6z" fill="currentColor"/>', plein: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2"/>', tout: '<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>' };
+const tr = s => window.I18N ? window.I18N.t(s) : s;
+const svg = k => `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">${ICO[k]}</svg>`;
+
+function travailleur(url) {
+  const w = new Worker(url), q = new Map(); let n = 0;
+  w.onmessage = ({ data: { id, ok, erreur, etape } }) => { const x = q.get(id); if (!x) return; if (etape) return x.dire && x.dire(etape); q.delete(id); erreur !== undefined ? x.non(new Error(erreur)) : x.ok(ok); };
+  w.onerror = e => { for (const x of q.values()) x.non(new Error(e.message || "travailleur arrêté")); q.clear(); };
+  return { faire: (type, args, dire) => new Promise((ok, non) => { q.set(++n, { ok, non, dire }); w.postMessage({ id: n, type, args }); }), finir() { w.terminate(); for (const x of q.values()) x.non(new Error("fermé")); q.clear(); } };
+}
+
+// le parcours peut-il être montré avec les données de l'IGN ? Réponse immédiate, sans rien télécharger
+export function possible(d) {
+  if (typeof OffscreenCanvas === "undefined" || typeof Worker === "undefined") return false;
+  const la = d.trace.map(p => p.lat), lo = d.trace.map(p => p.lon), a = l => l.reduce((x, y) => Math.min(x, y)), b = l => l.reduce((x, y) => Math.max(x, y));
+  const [a0, a1, o0, o1] = [a(la), b(la), a(lo), b(lo)], W = (o1 - o0) * KM * Math.cos((a0 + a1) / 360 * Math.PI) + 14, D = (a1 - a0) * KM + 14;
+  return a0 > 41.3 && a1 < 51.2 && o0 > -5.3 && o1 < 9.7 && Math.max(W, 24) * Math.max(D, 24) < 11000 && Math.max(W, D) < 190;
+}
+
+export async function ouvrir(el, adresses, donnees, dire = () => { }) {
+  const calme = matchMedia("(prefers-reduced-motion:reduce)").matches;
+  const leger = matchMedia("(pointer:coarse)").matches || matchMedia("(max-width:720px)").matches || (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) < 4;
+  el.innerHTML = `<div class="v3-carte v3-moteur"></div>
+<div class="v3-info" hidden><b class="v3-km" translate="no"></b><span class="v3-heure" translate="no"></span><span><i class="v3-fl" aria-hidden="true">↑</i> <em class="v3-sens"></em> <b class="v3-vent" translate="no"></b></span><span class="v3-temps" translate="no"></span></div>
+<div class="v3-cote"><button type="button" class="v3-b" data-a="plein" aria-label="Plein écran" title="Plein écran">${svg("plein")}</button><button type="button" class="v3-b" data-a="tout" aria-label="Tout le parcours" title="Tout le parcours">${svg("tout")}</button><button type="button" class="v3-b" data-a="plus" aria-label="Zoomer">+</button><button type="button" class="v3-b" data-a="moins" aria-label="Dézoomer">−</button></div>
+<div class="v3-bar"><button type="button" class="v3-go" data-a="vol"></button><button type="button" class="v3-pres" data-a="pres" aria-pressed="false" hidden>Au ras du sol</button><div class="v3-ligne"><canvas aria-hidden="true"></canvas><input type="range" min="0" max="1000" value="0" aria-label="Position sur le parcours"></div><button type="button" class="v3-vit" data-a="vitesse" aria-label="Vitesse du survol" title="Vitesse du survol" translate="no">×1</button></div>
+<div class="v3-src" translate="no">© <a href="https://geoservices.ign.fr/" target="_blank" rel="noopener">IGN</a> (BD ORTHO, RGE ALTI, BD TOPO, RPG) · <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Terrain Tiles</a> · <a href="https://threejs.org/" target="_blank" rel="noopener">three.js</a></div>`;
+  const $ = s => el.querySelector(s), scene = $(".v3-carte"), jauge = $("input"), T = travailleur(adresses.calcul);
+  let D = donnees, vue = null, pos = 0, info = null, fini = false, visible = true, fond = Promise.resolve();
+
+  // ---------- parcours ----------
+  let teintes = [];
+  // couleur la plus fréquente sur 700 m : dans les lacets, le vent change de côté tous les cent mètres
+  const couleurs = () => { const l = D.couleurs(); teintes = l.map((c, i) => { const n = {}; let m = c; for (let k = Math.max(0, i - 3); k <= Math.min(l.length - 1, i + 3); k++) { n[l[k]] = (n[l[k]] || 0) + 1; if (n[l[k]] > (n[m] || 0)) m = l[k]; } return new Color(m); }); };
+  const moteur = import(adresses.moteur);
+  const alleger = (l, m) => { const o = []; for (const p of l) { const q = o[o.length - 1]; if (!q || Math.hypot((p.lat - q[0]) * KM, (p.lon - q[1]) * KM * Math.cos(p.lat / 57.3)) > m) o.push([p.lat, p.lon]); } const f = l[l.length - 1]; o.push([f.lat, f.lon]); return o; };
+  async function monter() {
+    const trace = alleger(D.trace, 0.004), route = alleger(D.trace, 0.05);
+    dire("Lecture du relief et de la photo aérienne…");
+    const [{ M, apercu }, m] = await Promise.all([T.faire("plan", { trace: route, leger }), moteur]);
+    if (fini) return;
+    dire("Construction du paysage…");
+    couleurs();
+    const lire = u => { const [type, ...r] = u.split("/"); return T.faire(type, { nom: r.join("/"), cle: r.join("/") }); };
+    vue = await m.start(scene, {
+      route, trace, light: leger, manifest: M, base: "", apercu: Promise.resolve(apercu), telecharger: lire, startLabel: tr("Départ"), seg: Math.round(borne(D.total / 60, 500, leger ? 1600 : 4000)),
+      teinte: u => teintes[borne(Math.round(u * (teintes.length - 1)), 0, teintes.length - 1)], position: () => borne(pos / D.total, 0, 0.9999),
+      colors: { head: "#ff5d3a", tail: "#3bdb8b", cross: "#ffc531" }
+    });
+    if (fini) return vue.destroy();
+    vue.setWeather(D.meteo(D.total / 2)); reperes();
+    // ensuite, sans gêner l'affichage : hauteurs mesurées autour du tracé, puis noms des villages et des cols
+    const v = vue;
+    fond = (async () => {
+      T.faire("noms", { trace: alleger(D.trace, 0.12) }).then(n => { if (vue === v && !fini) placerNoms(n); }).catch(() => { });
+      for (const t of M.tuiles) { try { const b = await T.faire("couloir", { nom: t.nom }); if (fini || vue !== v) return; if (b) await v.majTuile(t.nom, b); } catch (e) { if (!fini) console.debug("couloir", t.nom, e.message); } }
+    })();
+  }
+  const point = d => { const l = D.trace; let a = 0, b = l.length - 1; while (b - a > 1) { const m = (a + b) >> 1; l[m].d <= d ? a = m : b = m; } return l[a]; };
+  function reperes() {
+    const pas = D.total > 150e3 ? 25e3 : D.total > 60e3 ? 20e3 : 10e3, l = [];
+    for (let d = pas; d < D.total - pas / 3; d += pas) { const p = point(d); l.push({ text: "km " + d / 1000, lat: p.lat, lon: p.lon, kind: "km" }); }
+    if (!D.loop) { const p = D.trace[D.trace.length - 1]; l.push({ text: tr("Arrivée"), lat: p.lat, lon: p.lon, kind: "groupe" }); }
+    vue.addMarkers(l);
+  }
+  // quelques noms bien répartis le long du parcours, les plus grandes villes d'abord
+  function placerNoms({ villes, cols }) {
+    const g = [], loin = (a, m) => g.every(b => Math.hypot((a.lat - b.lat) * KM, (a.lon - b.lon) * 73) > m), d0 = { lat: D.trace[0].lat, lon: D.trace[0].lon }; g.push(d0);
+    for (const c of cols) if (loin(c, 0.4)) g.push(c);
+    for (const v of villes) if (g.length < (leger ? 9 : 16) && loin(v, D.total / 14000)) g.push(v);
+    vue.addMarkers(g.slice(1));
+  }
+
+  // ---------- profil ----------
+  const PENTE = [[-99, "#4aa3ff"], [-2, "#8aa29a"], [2, "#7bd96b"], [4, "#ffd23f"], [7, "#ff8c2e"], [10, "#ff3d5a"]];
+  function profil() {
+    const c = $(".v3-ligne canvas"), w = c.clientWidth, h = c.clientHeight, z = D.profil; if (!w || !h) return;
+    const r = Math.min(2, devicePixelRatio || 1); c.width = w * r; c.height = h * r; const g = c.getContext("2d"); g.scale(r, r);
+    if (!z) { g.fillStyle = "#ffffff30"; g.fillRect(0, h / 2 - 2, w, 4); return; }
+    const a = Math.min(...z), b = Math.max(...z, a + 60), y = v => h - 3 - (v - a) / (b - a) * (h - 9), n = z.length - 1;
+    for (let x = 0; x < w; x++) {
+      const i = Math.min(n, Math.round(x / w * n)), e = Math.max(3, Math.round(n / w * 1.5)), p = (z[Math.min(n, i + e)] - z[Math.max(0, i - e)]) / ((Math.min(n, i + e) - Math.max(0, i - e)) * 100) * 100;
+      let k = PENTE[0][1]; for (const [s, q] of PENTE) if (p >= s) k = q;
+      g.globalAlpha = x / w <= pos / D.total ? 0.95 : 0.42; g.fillStyle = k; g.fillRect(x, y(z[i]), 1, h - y(z[i]));
+    }
+    g.globalAlpha = 1; const x = pos / D.total * w, i = Math.round(pos / D.total * n);
+    g.fillStyle = "#fff"; g.fillRect(x - 1, 0, 2, h); g.beginPath(); g.arc(x, borne(y(z[i]), 5, h - 5), 5, 0, 7); g.fillStyle = "#d7ff3d"; g.fill(); g.lineWidth = 2; g.strokeStyle = "#0b0d0c"; g.stroke();
+  }
+
+  // ---------- affichage ----------
+  function placer(d) {
+    pos = borne(d, 0, D.total); info = D.info(pos);
+    $(".v3-km").textContent = info.km; $(".v3-heure").textContent = info.heure; $(".v3-temps").textContent = info.temps;
+    $(".v3-sens").textContent = info.sens; $(".v3-vent").textContent = info.vent;
+    $(".v3-info").style.setProperty("--c", info.coul); $(".v3-fl").style.setProperty("--v", Math.round(info.to - capCamera()) + "deg");
+    jauge.value = Math.round(pos / D.total * 1000); jauge.setAttribute("aria-valuetext", info.km + ", " + info.heure); profil();
+  }
+  // la flèche du vent est dessinée dans le sens où l'on regarde
+  const capCamera = () => { const m = vue && vue.interne.camera.matrixWorld.elements; return m ? Math.atan2(-m[8], m[10]) * 180 / Math.PI : 0; };
+  const RYTHMES = [[1, "×1"], [2.5, "×2,5"], [0.4, "×0,4"]], PAS = [1, 2, 0.4]; let r = 0;
+  const enVol = () => !!vue && vue.flying(), arrete = () => !vue || vue.paused();
+  function boutons() {
+    const v = enVol() && !arrete(), pres = enVol() && vue.near(); $(".v3-go").innerHTML = svg(v ? "pause" : "jouer") + `<span>${v ? "Suspendre" : "Survoler"}</span>`; $(".v3-go").setAttribute("aria-pressed", v);
+    $(".v3-pres").hidden = !enVol(); $(".v3-pres").setAttribute("aria-pressed", pres); el.classList.toggle("vol", v); el.classList.toggle("suivi", enVol()); $(".v3-vit").textContent = RYTHMES[r][1];
+  }
+  function voler(o, d) {
+    if (!vue) return;
+    if (!enVol()) {
+      if (!o && d === undefined) return;
+      if (d !== undefined) placer(d); else if (pos > D.total * 0.995) placer(0);
+      $(".v3-info").hidden = false;
+      vue.flyover({ seconds: D.total / 900, u: borne(pos / D.total, 0, 0.9998), rythme: RYTHMES[r][0], wxAt: u => D.meteo(u * D.total), onStep: u => placer(u * D.total),
+        onEnd: f => { boutons(); if (f) { placer(0); $(".v3-info").hidden = true; vue.setWeather(D.meteo(D.total / 2)); } } });
+      vue.pauseFly(!o);
+    } else { if (d !== undefined) { placer(d); vue.allerA(borne(pos / D.total, 0, 0.9998)); } vue.pauseFly(!o); }
+    boutons();
+  }
+  function toutVoir() { if (enVol()) vue.stopFly(false); vue.ensemble(); boutons(); }
+  function plein(o) { el.classList.toggle("plein", o); document.documentElement.classList.toggle("v3-bloque", o); $('[data-a="plein"]').setAttribute("aria-pressed", o); profil(); }
+  const abandon = new AbortController(), S = { signal: abandon.signal };
+  el.addEventListener("click", e => {
+    const a = e.target.closest("[data-a]"); if (!a || !vue) return;
+    ({ vol: () => voler(!enVol() || arrete()), tout: toutVoir, plein: () => plein(!el.classList.contains("plein")), plus: () => { vue.zoomer(0.6); boutons(); }, moins: () => { vue.zoomer(1.7); boutons(); },
+      pres: () => { vue.setNear(!vue.near()); vue.setSpeed(PAS[r]); boutons(); },
+      vitesse: () => { r = (r + 1) % RYTHMES.length; vue.rythme(RYTHMES[r][0]); vue.setSpeed(PAS[r]); boutons(); } })[a.dataset.a]();
+  }, S);
+  jauge.addEventListener("input", () => voler(enVol() && !arrete(), jauge.value / 1000 * D.total), S);
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && el.classList.contains("plein")) plein(false); }, S);
+  scene.addEventListener("pointerdown", () => setTimeout(boutons, 0), S);
+  const io = new IntersectionObserver(([e]) => { visible = e.isIntersecting; if (!visible && enVol() && !arrete()) { vue.pauseFly(true); boutons(); } }); io.observe(el);
+  const ro = new ResizeObserver(() => profil()); ro.observe($(".v3-ligne"));
+
+  function fermer() { fini = true; abandon.abort(); io.disconnect(); ro.disconnect(); T.finir(); if (vue) try { vue.destroy(); } catch (e) { } vue = null; if (el.classList.contains("plein")) document.documentElement.classList.remove("v3-bloque"); el.classList.remove("plein", "vol", "suivi"); el.innerHTML = ""; }
+  try { await monter(); } catch (e) { fermer(); throw e; }
+  boutons(); placer(0);
+  return {
+    moteur: () => vue, fond: () => fond, d: donnees,
+    // seule la météo ou l'heure change : le décor reste ; autre tracé : la page ouvre une nouvelle vue
+    maj(d) { if (d.trace !== D.trace) return false; D = d; if (enVol()) vue.stopFly(false); couleurs(); vue.teindre(); vue.setWeather(D.meteo(D.total / 2)); placer(0); $(".v3-info").hidden = true; boutons(); return true; },
+    couleurs() { couleurs(); vue.teindre(); },
+    montrer(d) { if (d === null || (enVol() && !arrete())) return; if (enVol()) return; placer(d); $(".v3-info").hidden = false; vue.setWeather(D.meteo(d)); },
+    survoler: () => voler(true), arreter: () => { if (enVol()) { vue.pauseFly(true); boutons(); } vue.veille(true); }, aller: d => voler(false, d), pres: v => { vue.setNear(v); boutons(); }, redim() { vue.veille(false); profil(); }, fermer
+  };
+}

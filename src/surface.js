@@ -118,6 +118,15 @@ export function makeSurface(E) {
       const f = float(i).div(NO), d = maxd.mul(f.mul(f).mul(0.6).add(f.mul(0.4)));
       v.assign(min(v, clamp(float(1).sub(at(u.add(dir.mul(d))).sub(h0).sub(d.mul(uSunTan)).mul(0.3)), 0, 1)));
     });
+    // en montagne, les versants se font aussi de l'ombre entre eux, jusqu'à une douzaine de kilomètres
+    if (E.montagne) {
+      const z0 = altAt(u), pente = uSunTan.mul(EXAG).max(0.02), NM = light ? 18 : 34;
+      Loop({ start: 1, end: NM + 1, type: "int", condition: "<" }, ({ i }) => {
+        const f = float(i).div(NM), d = f.mul(f).mul(12000), q = u.add(dir.mul(d));
+        const marge = altAt(q).sub(z0).sub(d.div(1000).mul(pente)).sub(0.012);
+        v.assign(min(v, clamp(float(1).sub(marge.div(d.div(1000).mul(0.02).add(0.012))), 0, 1)));
+      });
+    }
     return vec4(v, v, v, 1);
   });
 
@@ -162,7 +171,7 @@ export function makeSurface(E) {
     // bord des tuiles : fondu dans le paysage lointain
     const bord = min(float(W / 2).sub(abs(wp.x)), float(D / 2).sub(abs(wp.z)));
     const fondu = smoothstep(0.2, 3, bord.add(texture3D(bruit, vec3(wp.x.mul(0.11), 0.5, wp.z.mul(0.11)), 0).r.sub(0.5).mul(3))).oneMinus().mul(E.uBord.oneMinus());
-    col = E.lointain(col, wp.xz, fondu);
+    col = E.lointain(col, wp.xz, E.direct ? fondu.mul(kEau.oneMinus()) : fondu);
     // ombres : arbres et toits (calculées une fois), nuages
     const vis = texture(s.vis.texture, vUv).r, nuees = E.nuees(wp);
     const soleil = mix(1, vis, fondu.oneMinus()).mul(nuees.oneMinus());
@@ -231,7 +240,7 @@ export function makeSurface(E) {
     let n = tout ? 1e3 : 1;
     while (taches.length && n-- > 0) { const q = taches.shift(); q.avant && q.avant(); rendre(q.mat, q.rt); q.apres && q.apres(); }
     if (n > 0 || !taches.length) for (const s of surface) if (s.ombre && s.pret !== undefined && (tout || n-- > 0)) {
-      s.ombre = false; nSur.value = s.sur.texture; uTaille.value.set(s.orig[2] * 1000, s.orig[3] * 1000); rendre(matVis, s.vis);
+      s.ombre = false; nSur.value = s.sur.texture; uTaille.value.set(s.orig[2] * 1000, s.orig[3] * 1000); uAlt.value.set(s.alt.x, s.alt.y, s.alt.z, s.alt.w); rendre(matVis, s.vis);
     }
   }
 

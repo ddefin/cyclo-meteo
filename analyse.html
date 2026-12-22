@@ -36,7 +36,7 @@
 (function(){
   "use strict";
   // <dict-v>
-  const DICT_V = {"en":"5ebe6c1aa1","es":"63906c9ac9"};
+  const DICT_V = {"en":"5feeccbeff","es":"72a9b3824e"};
   // </dict-v>
   const LANGS = ["fr","en","es"];
   const NAMES = {fr:"Français",en:"English",es:"Español"};
@@ -630,12 +630,17 @@ td.num{font-family:var(--f-mono);font-variant-numeric:tabular-nums;white-space:n
 .v3-bar{position:absolute;left:10px;right:10px;bottom:26px;display:flex;align-items:center;gap:10px;background:#0b0d0cd9;border-radius:14px;padding:6px 10px 6px 6px}
 .v3-go{flex:none;display:flex;align-items:center;gap:6px;min-height:40px;border:0;border-radius:10px;background:#d7ff3d;color:#0b0d0c;padding:0 14px 0 9px;font:700 .86rem/1 var(--f-mono);cursor:pointer}
 .v3-bar input{flex:1;min-width:0;height:40px;accent-color:#d7ff3d}
+.v3-pres{flex:none;min-height:40px;border:1px solid #ffffff40;border-radius:10px;background:none;color:inherit;padding:0 11px;font:700 .8rem/1 var(--f-mono);cursor:pointer;white-space:nowrap}
+.v3-pres[aria-pressed="true"]{background:#eef1ea;color:#0b0d0c}.v3-pres[hidden]{display:none}
+.v3-ligne{position:relative;flex:1;min-width:0;height:44px}.v3-ligne canvas{position:absolute;inset:0;width:100%;height:100%;border-radius:6px}
+.v3-ligne input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}.v3-ligne:has(input:focus-visible){outline:3px solid #fff;outline-offset:2px;border-radius:6px}
+.v3-moteur canvas{display:block;width:100%;height:100%}
 .v3-vit{flex:none;min-width:44px;min-height:40px;border:1px solid #ffffff40;border-radius:10px;background:none;color:inherit;font:700 .84rem/1 var(--f-mono);cursor:pointer}
 .v3-src{position:absolute;right:8px;left:8px;bottom:5px;text-align:right;font:500 .62rem/1.2 var(--f-body);color:#fff;text-shadow:0 0 3px #000,0 0 3px #000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .v3-src a{color:inherit}
 .v3.plein .v3-bar{bottom:calc(26px + env(safe-area-inset-bottom))}.v3.plein .v3-info{bottom:calc(84px + env(safe-area-inset-bottom))}.v3.plein .v3-cote{top:calc(10px + env(safe-area-inset-top))}
 .carte:has(.v3.plein) .v3-choix{display:none}
-@media (max-width:600px){.v3-choix{left:10px;transform:none}.carte:not(.en3d) .v3-choix{top:auto;bottom:24px}.v3-choix button{padding:10px 11px}.v3-info{font-size:.76rem;bottom:94px}.v3-src{white-space:normal;text-align:left}.v3-bar{bottom:36px}.v3.plein .v3-bar{bottom:calc(36px + env(safe-area-inset-bottom))}.v3.plein .v3-info{bottom:calc(94px + env(safe-area-inset-bottom))}}
+@media (max-width:600px){.v3-choix{left:10px;transform:none}.carte:not(.en3d) .v3-choix{top:auto;bottom:24px}.v3-choix button{padding:10px 11px}.v3-info{font-size:.76rem;bottom:94px}.v3-src{white-space:normal;text-align:left}.v3-bar{bottom:36px}.v3.suivi .v3-bar{flex-wrap:wrap;row-gap:6px;padding:8px}.v3.suivi .v3-bar{column-gap:6px}.v3.suivi .v3-go{padding:0 9px;font-size:.78rem}.v3.suivi .v3-pres{padding:0 7px;font-size:.74rem}.v3.suivi .v3-ligne{order:-1;flex-basis:100%}.v3.suivi .v3-vit{margin-left:auto}.v3.suivi .v3-info{bottom:144px}.v3.plein .v3-bar{bottom:calc(36px + env(safe-area-inset-bottom))}.v3.plein .v3-info{bottom:calc(94px + env(safe-area-inset-bottom))}.v3.plein.suivi .v3-info{bottom:calc(144px + env(safe-area-inset-bottom))}}
 #map .leaflet-surf-pane svg{max-width:none!important;max-height:none!important}
 .alerte{margin-top:14px;padding:14px 16px;border-radius:var(--r-m);background:var(--surface-2);display:grid;gap:10px;justify-items:start}
 .alerte[hidden],.al-liste[hidden]{display:none}
@@ -1779,7 +1784,7 @@ function status(t,err){const s=$("status");s.textContent=t;s.classList.toggle("e
 async function loadFile(f){
   if(!f)return;
   if(f.size>30e6){status("Ce fichier dépasse 30 Mo : exportez une version allégée du tracé.",true);return}
-  try{const g=parseGPX(await f.text());setRoute(prepare(g.pts),g.name||f.name)}catch(e){status(e.message,true);route=null;$("go").disabled=true;$("fileName").textContent="";$("drop").classList.remove("ok")}
+  $("go").disabled=true;try{const g=parseGPX(await f.text());setRoute(prepare(g.pts),g.name||f.name)}catch(e){status(e.message,true);route=null;$("go").disabled=true;$("fileName").textContent="";$("drop").classList.remove("ok")}
 }
 $("gpx").addEventListener("change",e=>loadFile(e.target.files[0]));
 // glisser-déposer : sur la zone ou n'importe où dans la page
@@ -1900,7 +1905,10 @@ function render(r,T,W,model,best,cands,sun,date,alt){
 // ---------- vue 3D du parcours : rien n'est téléchargé avant que le cycliste s'en approche ----------
 const vue3d=(()=>{
   const JS="js/carte3d.js?v=6494469812",CALCUL="js/carte3d-calcul.js?v=9e41cee315";
-  let D=null,vue=null,aJour=false,actif=false,encours=null,essai=0,seq=0;
+  // en France : moteur de l'accueil et données IGN ; à l'étranger ou sur plusieurs centaines de kilomètres : vue légère (JS)
+  const IGN={vue:"js/parcours3d.js?v=e08e44c749",calcul:"js/parcours3d-calcul.js?v=eaeb77b80c",moteur:"js/relief3d.js?v=cab4ffab7e"},abs=u=>new URL(u,location.href).href;
+  const CIEL=c=>c===0?5:c===1?20:c===2?55:c>=95?100:c>=80&&c<=82?75:90; // nébulosité (%) d'après le code du temps
+  let D=null,vue=null,aJour=false,actif=false,encours=null,essai=0,seq=0,ignOk=true;
   const cadre=$("carte"),el=$("map3d"),etat=$("v3etat");
   const dire=t=>{etat.textContent=t;etat.hidden=!t};
   function parcours(r,T,W,best,sun,date){
@@ -1914,6 +1922,11 @@ const vue3d=(()=>{
         if(surfData&&surfData.r===r&&surfBtn&&surfBtn.getAttribute("aria-pressed")==="true")return surfData.S.map((s,i)=>Revetement.CATS[(s||surfData.S[i+1]||{cat:"inconnu"}).cat].coul);
         return r.pts.map((p,i)=>C[headCls(a(i).h)]);
       },
+      profil:r.hasEle?r.pts.map(p=>p.ele):null,
+      // temps au passage, pour le ciel et le sol de la 3D
+      meteo(d){const i=Math.min(r.pts.length-1,Math.round(d/100)),{t,w}=a(i),k=w.road&&w.road.k,neige=w.code>=71&&w.code<=77||w.code===85||w.code===86;
+        return {time:new Date(date+"T00:00").getTime()+t*60e3,from:w.wd,speed:w.ws,gust:Math.max(w.gust||0,w.ws),cloud:CIEL(w.code),rain:w.rain,day:1,vis:null,code:w.code,
+          wet:k==="mouillee"?1:k==="humide"?.5:k==="verglas"?.7:0,frost:neige?1:k==="givre"?.85:k==="verglas"?.55:0}},
       vents:W.map(w=>{const x=a(w.idx);return {lat:x.p.lat,lon:x.p.lon,to:(x.w.wd+180)%360,txt:nf(x.w.ws),titre:"Vent "+nf(x.w.ws)+" km/h"}}),
       info(d){const i=Math.min(r.pts.length-1,Math.round(d/100)),x=a(i),c=headCls(x.h);
         return {t:x.t,code:x.w.code,pluie:x.w.rain,to:(x.w.wd+180)%360,coul:C[c],km:"km "+nf(d/1000,1),heure:fmtH(x.t),sens:nom[c],vent:nf(c==="trav"?x.w.ws:Math.abs(x.h))+" km/h",
@@ -1924,14 +1937,23 @@ const vue3d=(()=>{
     const n=++seq;actif=true;boutons();
     if(!D)return;
     cadre.classList.add("en3d");el.classList.add("on");
-    if(vue){if(!aJour){vue.maj(D);aJour=true}vue.redim();dire("");return}
+    if(vue){
+      if(!aJour&&vue.maj(D)===false){vue.fermer();vue=null}
+      else{aJour=true;vue.redim();dire("");return}
+    }
     if(encours)return;
     dire("Chargement de la vue 3D…");
-    const pour=D;
+    const pour=D,avance=t=>{if(actif)dire(t)};
     encours=(async()=>{
       const delai=new Promise((_,non)=>setTimeout(()=>non(new Error("délai")),30000));delai.catch(()=>{});
-      const m=await Promise.race([import(new URL(JS+(essai?"&essai="+essai:""),location.href)),delai]);
-      return m.ouvrir(el,new URL(CALCUL,location.href).href,pour);
+      const lire=u=>Promise.race([import(abs(u+(essai?"&essai="+essai:""))),delai]);
+      if(ignOk)try{
+        const m=await lire(IGN.vue);
+        if(m.possible(pour))return await m.ouvrir(el,{calcul:abs(IGN.calcul),moteur:abs(IGN.moteur)},pour,avance);
+      }catch(e){console.warn("vue 3D détaillée",e);if(!/hors de France|trop étendu/.test(e.message))ignOk=false;avance("Chargement de la vue 3D…")}
+      const v=await (await lire(JS)).ouvrir(el,abs(CALCUL),pour),maj=v.maj;
+      // autre parcours : il est peut-être en France, on repasse alors par la vue détaillée
+      v.maj=d=>d.trace===pour.trace||!ignOk?maj(d):false;return v;
     })();
     try{vue=await encours;aJour=pour===D;encours=null;dire("");if(!actif)return;if(!aJour)montrer3d()}
     catch(e){encours=null;essai++;console.warn("vue 3D",e);el.innerHTML="";if(!actif)return;plate();
@@ -1944,7 +1966,7 @@ const vue3d=(()=>{
   const cx=navigator.connection||{};
   if("IntersectionObserver" in window&&!cx.saveData&&!/2g/.test(cx.effectiveType||"")){
     const io=new IntersectionObserver(es=>{if(!D||!es.some(e=>e.isIntersecting))return;io.disconnect();
-      setTimeout(async()=>{for(const u of [JS,CALCUL])await fetch(u,{priority:"low"}).then(r=>r.blob()).catch(()=>{})},1500)});
+      setTimeout(async()=>{for(const u of [IGN.vue,IGN.calcul,IGN.moteur])await fetch(u,{priority:"low"}).then(r=>r.blob()).catch(()=>{})},1500)});
     io.observe(cadre);
   }
   addEventListener("resize",()=>{if(vue&&actif)vue.redim()});

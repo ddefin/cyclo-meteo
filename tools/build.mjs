@@ -12,5 +12,8 @@ await build({
 // Vue 3D de l'analyse GPX : MapLibre et son script de calcul, téléchargés seulement à l'ouverture de cette vue.
 const commun = { bundle: true, minify: true, format: "esm", target: "es2020", legalComments: "none", logLevel: "info" };
 await build({ ...commun, entryPoints: ["src/carte3d.js"], outfile: "js/carte3d.js" });
+// Même vue en France, dans le moteur de l'accueil (js/relief3d.js, déjà en cache pour qui vient de là) avec les données de l'IGN.
+await build({ ...commun, entryPoints: ["src/parcours3d.js"], outfile: "js/parcours3d.js" });
+await build({ ...commun, format: "iife", entryPoints: ["src/parcours3d-calcul.js"], outfile: "js/parcours3d-calcul.js" });
 // le script de calcul est déjà réduit : le repasser dans esbuild casse les fonctions qu'il s'échange avec la page
 writeFileSync("js/carte3d-calcul.js", readFileSync("node_modules/maplibre-gl/dist/maplibre-gl-worker.mjs", "utf8").replace(/\n?\/\/# sourceMappingURL=.*/, ""));

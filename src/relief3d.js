@@ -39,6 +39,7 @@ import { makeCiel } from "./ciel.js";
 import { makeMatieres } from "./matieres.js";
 import { decoder, makeSurface } from "./surface.js";
 import { makeVillages } from "./villages.js";
+import { makeLibre } from "./libre.js";
 
 const KM_LAT = 111.2;
 const rad = d => d * Math.PI / 180;
@@ -108,6 +109,8 @@ async function ouvrir(blob) {
   const h = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n)));
   return k => new Uint8Array(b, 4 + n + h[k][0], h[k][1]);
 }
+// les paquets préparés à l'avance sont en WebP ; ceux faits dans le navigateur (parcours3d-calcul.js), en JPEG et PNG
+const genre = u => u[0] === 0xff ? "image/jpeg" : u[0] === 0x89 ? "image/png" : "image/webp";
 // altitudes codées en écarts aux voisins : l'inverse de altitudes() dans hd.py
 function altitudes(u, nx, ny) {
   const z = new Uint16Array(nx * ny);
@@ -120,7 +123,7 @@ function altitudes(u, nx, ny) {
 }
 
 // tuiles fines déjà téléchargées : gardées en mémoire quand on change de groupe
-const paquets = new Map();
+const paquetsClub = new Map();
 let dejaVu = false;                                // l'arrivée en plongée ne se joue qu'une fois par visite
 
 export async function start(host, opts) {
@@ -130,7 +133,7 @@ export async function start(host, opts) {
   const V = light ? "mobile" : "bureau";
   // opts.telecharger(url) → Blob : téléchargement avec délai et nouveaux essais, fourni par la page
   const lire = opts.telecharger || (u => fetch(u).then(r => { if (!r.ok) throw new Error("HTTP " + r.status + " " + u); return r.blob(); }));
-  const M = opts.manifest, base = opts.base;       // manifeste des tuiles (js/relief/tuiles.json, recopié dans la page)
+  const M = opts.manifest, direct = !!M.direct, paquets = direct ? new Map() : paquetsClub, base = opts.base;       // manifeste des tuiles (js/relief/tuiles.json, recopié dans la page)
   const A = M.alti[V], EXAG = M.exag;
   const kx = Math.cos(rad(M.latc)) * KM_LAT;
   // le moteur s'initialise pendant que le premier fichier arrive
@@ -188,7 +191,7 @@ export async function start(host, opts) {
   // --- relief : maillage tiré de la grille d'altitude, textures haute définition par tuile ---
   const aniso = light ? 4 : 8;
   const image = async (u8, srgb, an = 1) => {
-    const t = new Texture(await createImageBitmap(new Blob([u8], { type: "image/webp" }), { premultiplyAlpha: "none", colorSpaceConversion: "none" }));
+    const t = new Texture(await createImageBitmap(new Blob([u8], { type: genre(u8) }), { premultiplyAlpha: "none", colorSpaceConversion: "none" }));
     t.colorSpace = srgb ? SRGBColorSpace : NoColorSpace; t.anisotropy = an; t.needsUpdate = true; return t;
   };
   const images = async (lit, pre) => {
@@ -246,10 +249,10 @@ export async function start(host, opts) {
   const boxUv = b => vec2(positionWorld.x.sub(b.x).div(b.z.sub(b.x)), float(1).sub(positionWorld.z.sub(b.y).div(b.w.sub(b.y))));
   // la photo aérienne brute est terne (voile, contraste écrasé) : couleurs et contraste relevés
   const photo = Fn(([c]) => {
-    const l = luminance(c), k = mix(vec3(l), c, float(1.65).sub(smoothstep(0.35, 0.75, l).mul(0.3)));
+    const l = luminance(c), k = mix(vec3(l), c, float(direct ? 1.45 : 1.65).sub(smoothstep(0.35, 0.75, l).mul(0.3)));
     return max(pow(max(k, 0), vec3(1.24)).mul(vec3(1.14, 1.18, 1)).add(vec3(0.006, 0.013, 0.008)), 0);
   });
-  const loin = makeLointain({ light, W, D, cx, cz, hy, photo, saison, couvert, uCouvert: tacheU.k, uShare: sunU.uShare, uWet: roadU.uWet, uFrost: roadU.uFrost, uNuit: roadU.uNuit });
+  const loin = makeLointain({ fin: !!(M.lointain && M.lointain.fin), reflets: (...a) => reflets(...a), light, W, D, cx, cz, hy, photo, saison, couvert, uCouvert: tacheU.k, uShare: sunU.uShare, uWet: roadU.uWet, uFrost: roadU.uFrost, uNuit: roadU.uNuit });
   const uBord = uniform(1);                        // 1 : bords du relief perdus dans la brume ; 0 : paysage lointain en place
   // photo aérienne plus fine que celle des tuiles, chargée autour du cycliste : elle apporte ses détails (sillons, haies,
   // chemins), rapportés à sa propre moyenne sur ~12 m ; la couleur reste celle du sol à la saison de la sortie
@@ -308,7 +311,7 @@ export async function start(host, opts) {
     if (!shadows) return col.mul(mix(1, soleil, sunU.uShare));
     m.receivedShadowNode = o => haut ? vec3(soleil) : o.mul(soleil); return col;
   };
-  const surface = makeSurface({ light, scene, M, A, W, D, kx, EXAG, altTex, bruit, photo, saison, tiles, toX, toZ, hy, elevXZ, sunU, roadU, uBord, lointain: loin.couleurSi, finesse, nuees, radar, rides, reflets, lampes, ensoleiller });
+  const surface = makeSurface({ direct, montagne: direct && z16.reduce((a, b) => Math.max(a, b), 0) * M.scale > 250, light, scene, M, A, W, D, kx, EXAG, altTex, bruit, photo, saison, tiles, toX, toZ, hy, elevXZ, sunU, roadU, uBord, lointain: loin.couleurSi, finesse, nuees, radar, rides, reflets, lampes, ensoleiller });
   const sols = surface.sols;                       // une entrée par tuile : textures calculées, matériau de la vue rapprochée
   // terrain nu au maillage de la grille d'altitude : sol de la vue rapprochée, caché vu d'avion
   const matOmbre = new MeshBasicNodeMaterial();
@@ -514,7 +517,7 @@ export async function start(host, opts) {
   const sunDir = new Vector3(0, 1, 0);
 
   // --- tracés : celui du groupe choisi, et les autres groupes en plus fin pour comparer ---
-  const tubSeg = light ? 500 : 1100, radSeg = light ? 5 : 8;
+  const tubSeg = opts.seg || (light ? 500 : 1100), radSeg = light ? 5 : 8;
   // uSig : l'inverse de l'exposition ; tracé, flèches et étiquettes gardent leurs couleurs quelle que soit la lumière
   // tracé lumineux : des éclats le parcourent dans le sens de la marche, et un halo diffus l'entoure
   const uT = uniform(0), uSig = uniform(1), nEclats = Math.max(5, Math.round(route.reduce((a, p, i) => i ? a + Math.hypot((p[1] - route[i - 1][1]) * kx, (p[0] - route[i - 1][0]) * KM_LAT) : 0, 0) / 6));
@@ -548,25 +551,31 @@ export async function start(host, opts) {
       for (let s = 0; s <= tubSeg; s++) {
         const i = Math.min(n - 1, Math.round(s / tubSeg * (n - 1)));
         const h = Math.cos(rad(windFrom - segBrg[i]));
-        const c = h > 0.4 ? C.head : h < -0.4 ? C.tail : C.cross;
+        const c = opts.teinte ? opts.teinte(s / tubSeg) : h > 0.4 ? C.head : h < -0.4 ? C.tail : C.cross;
         for (let r = 0; r <= radSeg; r++) tcol.set([c.r, c.g, c.b], (s * (radSeg + 1) + r) * 3);
       }
       tube.attributes.color.needsUpdate = true;
     }
     return { curve, tube, mesh, loop, color, radius };
   }
-  const mainR = buildRoute(route, light ? 0.055 : 0.036, 0.05);
+  // petit parcours vu de plus près : tracé, mâts et rideau de lumière plus fins
+  const fin3 = direct ? MathUtils.clamp(Math.max((rb.lo1 - rb.lo0) * kx, (rb.la1 - rb.la0) * KM_LAT) / 38, 0.3, 1) : 1;
+  const mainR = buildRoute(route, (light ? 0.055 : 0.036) * fin3, direct ? 0.03 + 0.02 * fin3 : 0.05);
   const curve = mainR.curve, tubeMesh = mainR.mesh;
   {
     const g = new TubeGeometry(curve, tubSeg, mainR.radius * 4.5, 8, mainR.loop), n = radSeg + 1, src = mainR.tube.attributes.color;
     const hc = new BufferAttribute(new Float32Array(g.attributes.position.count * 3), 3); g.setAttribute("color", hc);
     const col0 = mainR.color;
     mainR.color = w => { col0(w); for (let s = 0; s <= tubSeg; s++) for (let r = 0; r <= 8; r++) hc.setXYZ(s * 9 + r, src.getX(s * n), src.getY(s * n), src.getZ(s * n)); hc.needsUpdate = true; };
+    if (direct) {                                  // derrière une montagne, le tracé se devine
+      const m = new MeshBasicNodeMaterial({ fog: false, transparent: true, depthWrite: false, depthTest: false });
+      m.colorNode = vertexColor().rgb.mul(uSig); m.opacity = 0.26; const c = new Mesh(mainR.tube, m); c.renderOrder = 2; c.layers.set(1); tubeMesh.add(c);
+    }
     const hm = new Mesh(g, haloMat); hm.renderOrder = 3; tubeMesh.add(hm);
     // rideau de lumière dressé sur le tracé, aux couleurs du vent : on lit le parcours même quand la vue est basse
     const nS = tubSeg + 1, rp = new Float32Array(nS * 6), ru = new Float32Array(nS * 4), ri = [], rg = new BufferGeometry(), q = new Vector3();
     for (let s = 0; s < nS; s++) {
-      curve.getPointAt(s / tubSeg, q); rp.set([q.x, q.y, q.z, q.x, q.y + 0.38, q.z], s * 6); ru.set([s / tubSeg, 0, s / tubSeg, 1], s * 4);
+      curve.getPointAt(s / tubSeg, q); rp.set([q.x, q.y, q.z, q.x, q.y + 0.38 * fin3, q.z], s * 6); ru.set([s / tubSeg, 0, s / tubSeg, 1], s * 4);
       if (s) { const o = s * 2; ri.push(o - 2, o - 1, o, o, o - 1, o + 1); }
     }
     const rc = new BufferAttribute(new Float32Array(nS * 6), 3);
@@ -590,9 +599,11 @@ export async function start(host, opts) {
   const thin = new TubeGeometry(curve, tubSeg, 0.014, radSeg, mainR.loop); thin.setAttribute("color", mainR.tube.attributes.color);
   const thinMesh = new Mesh(thin, tubeMat); thinMesh.visible = false; scene.add(thinMesh);
   let lastFrom = null;
+  let teint = false;                               // couleurs fixées par la page : posées une seule fois
   function colorRoute(windFrom) {
+    if (opts.teinte && teint) return; teint = true;
     mainR.color(windFrom); others.forEach(o => o.color(windFrom));
-    if (proche && lastFrom !== Math.round(windFrom)) { lastFrom = Math.round(windFrom); proche.routeChanged(); }
+    if (proche && !opts.teinte && lastFrom !== Math.round(windFrom)) { lastFrom = Math.round(windFrom); proche.routeChanged(); }
   }
 
   const rider = new Mesh(new SphereGeometry(0.075, 16, 12), new MeshBasicMaterial({ color: 0xffffff, fog: false }));
@@ -600,9 +611,9 @@ export async function start(host, opts) {
   rider.add(halo); scene.add(rider);
 
   const KIND = { ville: ["rgba(8,14,18,.62)", "#f4f7f4", 0.75], cote: ["rgba(122,24,24,.88)", "#fff1ec", 0.6], cafe: ["rgba(86,52,24,.9)", "#fff4e6", 0.6],
-    km: ["rgba(240,244,236,.9)", "#111", 0.4], groupe: ["rgba(215,255,61,.95)", "#111", 0.7] };
+    col: ["rgba(70,44,120,.9)", "#f4eeff", 0.7], km: ["rgba(240,244,236,.9)", "#111", 0.4], groupe: ["rgba(215,255,61,.95)", "#111", 0.7] };
   const markers = [], allLabels = [];
-  const PRIO = { groupe: 1, cote: 2, cafe: 3, ville: 4, km: 5 };
+  const PRIO = { groupe: 1, col: 1.5, cote: 2, cafe: 3, ville: 4, km: 5 };
   // étiquettes qui se chevauchent à l'écran : on garde les plus utiles (départ, groupes, côtes, cafés, villes, bornes)
   const _v = new Vector3();
   function declutter() {
@@ -624,7 +635,7 @@ export async function start(host, opts) {
   }
   let declT = 0;
   function label(text, lon, lat, big, kind = "ville") {
-    const [bg, fg, hpin] = KIND[kind];
+    const [bg, fg, hp0] = KIND[kind], hpin = hp0 * (direct ? 0.25 + 0.75 * fin3 : 1);
     const cv = document.createElement("canvas"), g = cv.getContext("2d"), fs = kind === "km" ? 34 : 44;
     g.font = `600 ${fs}px Inter, system-ui, sans-serif`;
     // pastille ; point fluo pour le départ, blanc pour les villes
@@ -642,7 +653,7 @@ export async function start(host, opts) {
     const s = (big ? 0.043 : kind === "km" ? 0.03 : 0.036) * (light ? 1.3 : 1); sp.scale.set(s * w / cv.height, s, 1);
     const x = toX(lon), zz = toZ(lat), y = hy(elevAt(lon, lat));
     sp.position.set(x, y + hpin + 0.12, zz); sp.renderOrder = 10;
-    const pin = new Mesh(new CylinderGeometry(0.007, 0.007, hpin, 6), new MeshBasicMaterial({ color: kind === "ville" ? 0xeef4f9 : new Color(bg.replace(/,[.\d]+\)$/, ")").replace("rgba", "rgb")), transparent: true, opacity: 0.8, fog: false }));
+    const pin = new Mesh(new CylinderGeometry(0.007 * fin3, 0.007 * fin3, hpin, 6), new MeshBasicMaterial({ color: kind === "ville" ? 0xeef4f9 : new Color(bg.replace(/,[.\d]+\)$/, ")").replace("rgba", "rgb")), transparent: true, opacity: 0.8, fog: false }));
     pin.position.set(x, y + hpin / 2 + 0.02, zz);
     scene.add(sp, pin);
     allLabels.push({ sp, pin, y, hpin, prio: big ? 0 : PRIO[kind] });
@@ -668,7 +679,7 @@ export async function start(host, opts) {
 
   // départ, puis les villes les plus proches du tracé (à moins de 2,5 km), en évitant les doublons
   label(opts.startLabel || "Départ", route[0][1], route[0][0], true);
-  const nearV = VILLES.map(([n, lo, la]) => {
+  const nearV = direct ? [] : VILLES.map(([n, lo, la]) => {
     let d = 1e9; for (let i = 0; i < route.length; i += 3) d = Math.min(d, Math.hypot((route[i][1] - lo) * kx, (route[i][0] - la) * KM_LAT));
     return { n, lo, la, d, d0: Math.hypot((route[0][1] - lo) * kx, (route[0][0] - la) * KM_LAT) };
   }).filter(v => v.d < 2.5 && v.d0 > 4).sort((a, b) => a.d - b.d).slice(0, light ? 3 : 5);
@@ -944,9 +955,11 @@ export async function start(host, opts) {
   // hauteur fixe de l'image, sous les cases météo ; la caméra recule juste assez pour que tout le parcours tienne dessous.
   // y : -1 en bas de l'image, 1 en haut ; plongee : inclinaison de la caméra ajoutée par le visiteur
   const cadre = { fov: 46, fovP: 56, hz: 0.64, hzP: 0.76, haut: 0.42, hautP: 0.4, bas: -0.78, basP: -0.6, cote: 0.82, creux: rad(2.4) };
+  if (direct) { cadre.bas = -0.58; cadre.basP = -0.52; cadre.haut = 0.4; cadre.creux = rad(9); }      // la barre du survol est posée en bas de l'image
   let plongee = 0;
   const jalons = Array.from({ length: 80 }, (_, i) => allPts[Math.floor(i / 80 * allPts.length)]).map(p => new Vector3(toX(p[1]), hy(elevAt(p[1], p[0])), toZ(p[0])));
   const _f = new Vector3(), _r = new Vector3(), _u = new Vector3(), _m4 = new Matrix4();
+  let leve = 0;                                    // de combien le relief oblige la caméra à monter (le cadrage en souffre)
   function cadrer(a, inclin, recul, out) {
     const port = camera.aspect < 1, tv = Math.tan(rad(camera.fov / 2)), th = tv * camera.aspect;
     const p = MathUtils.clamp(cadre.creux + Math.atan((port ? cadre.hzP : cadre.hz) * tv) + inclin, rad(10), rad(84));
@@ -963,11 +976,14 @@ export async function start(host, opts) {
     let ym = 0; for (const q of jalons) ym += q.dot(_u) / jalons.length;
     const y = ym + (y0 - ym) * (bm - b) / (bm - b0);         // en s'éloignant, le parcours garde sa place dans l'image
     out.position.set(0, 0, 0).addScaledVector(_r, x).addScaledVector(_f, b).addScaledVector(_u, y);
-    out.position.y = Math.max(out.position.y, 2.5);
+    leve = -out.position.y;
+    out.position.y = Math.max(out.position.y, 2.5, hy(elevXZ(out.position.x, out.position.z)) + 1.2);
+    leve += out.position.y;
     out.up.set(0, 1, 0); out.lookAt(_f.add(out.position));
     return bm - b0;
   }
   const cv = renderer.domElement;
+  if (!direct) {
   cv.style.touchAction = "pan-y";
   cv.addEventListener("pointerdown", e => { if (fly) stopFly(false); dragging = true; arrivee = 1; lastX = e.clientX; lastY = e.clientY; cv.setPointerCapture(e.pointerId); });
   cv.addEventListener("pointermove", e => {
@@ -982,6 +998,9 @@ export async function start(host, opts) {
     if (!e.ctrlKey && !e.metaKey) return;
     e.preventDefault(); zoom = MathUtils.clamp(zoom * Math.exp(e.deltaY * 0.0008), 0.3, 1.6);
   }, { passive: false });
+  }
+  // parcours chargé : on se promène librement, comme sur une carte (libre.js)
+  const libre = direct ? makeLibre({ cv, host, camera, light, sol: (x, z) => hy(elevXZ(x, z)), W, D, prendre: () => { arrivee = 1; if (fly) stopFly(false); opts.pris && opts.pris(); }, kick: () => kick() }) : null;
 
   function resize() {
     const w = host.clientWidth, h = host.clientHeight;
@@ -990,14 +1009,24 @@ export async function start(host, opts) {
     if (fly) { camera.fov = 55; camera.updateProjectionMatrix(); return; }
     camera.fov = w / h < 1 ? cadre.fovP : cadre.fov;
     camera.updateProjectionMatrix();
+    if (direct && !(libre && libre.actif())) az = azTout();
     fogBase = 33; applyFog();
+  }
+  // parcours chargé : on le regarde par le côté qui le montre de plus près (dans la longueur sur un téléphone), plutôt vers le nord
+  let loinTout = 0;
+  function azTout() {
+    const faux = { position: new Vector3(), up: new Vector3(), lookAt() { } }; let best = rad(-18), bd = 1e9;
+    // points du tracé masqués par une montagne, vus de la caméra
+    const caches = () => { let n = 0; const c = faux.position; for (let i = 0; i < jalons.length; i += 4) { const q = jalons[i]; for (let k = 1; k < 24; k++) { const f = k / 24, x = c.x + (q.x - c.x) * f, z = c.z + (q.z - c.z) * f; if (hy(elevXZ(x, z)) > c.y + (q.y - c.y) * f + 0.04) { n++; break; } } } return n / (jalons.length / 4); };
+    for (let d = -180; d < 180; d += 12) { const a = rad(d - 18), l = cadrer(a, 0, 1, faux), n = l * (1 + 0.16 * (1 - Math.cos(rad(d)))) * (1 + 2.5 * caches() + 4 * leve / l); if (n < bd) { bd = n; best = a; loinTout = l; } }
+    return best;
   }
   const ro = new ResizeObserver(resize); ro.observe(host); resize();
   setWeather({});
 
   // --- animation ---
   let arrivee = reduced || dejaVu ? 1 : 0; dejaVu = true;
-  let visible = true, last = performance.now(), t = 0, raf = 0, dead = false;
+  let visible = true, cachee = false, last = performance.now(), t = 0, raf = 0, dead = false;
   // mesure de fluidité : moyenne des images sur ~2 s ; en dessous de 40 images/s on baisse la résolution
   // (puis, sur ordinateur, on coupe l'occlusion ambiante et le halo) ; au-dessus de 57 on la remonte
   // (le seuil suit la cadence maximale vue : un iPhone en économie d'énergie plafonne à 30 images/s)
@@ -1055,7 +1084,7 @@ export async function start(host, opts) {
     if (fly) {
       // survol : la caméra suit le cycliste, un peu en arrière et au-dessus, et regarde la route devant lui
       // vue rapprochée : on avance à ~190 m/s (soit ~680 km/h) pour laisser charger photo, bâtiments et arbres
-      if (!fly.paused) fly.u = Math.min(0.9999, fly.u + (near ? dt * (light ? 0.16 : 0.19) * speedK / routeLen : dt / fly.seconds));
+      if (!fly.paused) fly.u = Math.min(0.9999, fly.u + (near ? dt * (light ? 0.16 : 0.19) * speedK / routeLen : dt * (fly.rythme || 1) / fly.seconds));
       // en vue rapprochée, le cycliste suit le tracé calé sur les routes, posé au sol (le tracé du survol passe 70 m au-dessus)
       const cv = near && roadCurve ? roadCurve : curve;
       u = fly.u; p = cv.getPointAt(u);
@@ -1092,8 +1121,17 @@ export async function start(host, opts) {
       // arrivée en plongée : de haut et de loin jusqu'au parcours, en quatre secondes
       let k = 0;
       if (arrivee < 1) { arrivee = Math.min(1, arrivee + anim / 4.2); k = Math.pow(1 - arrivee, 3); }
-      cadrer(az - 1.1 * k, plongee * (1 - k) + rad(50) * k, zoom * (1 + 1.5 * k), camera);
-      u = MathUtils.clamp((t / 40) % 1, 0, 0.9999); p = curve.getPointAt(u);
+      if (libre && libre.actif()) libre.image(dt); else cadrer(az - 1.1 * k, plongee * (1 - k) + rad(50) * k, zoom * (1 + 1.5 * k), camera);
+      u = opts.position ? opts.position() : MathUtils.clamp((t / 40) % 1, 0, 0.9999); p = curve.getPointAt(MathUtils.clamp(u, 0, 0.9999));
+      if (libre) {
+        // de près : photo fine, maisons et tracé mince, comme pendant le survol
+        const d = libre.actif() ? libre.distance() : Math.max(99, loinTout * 1.1), pres = d < 11;
+        if (pres) { proche.loin(libre.cible(), libre.devant()); if (!libre.vu) { libre.vu = true; chargerVillages(); } } else if (libre.pres) proche.loin(null);
+        if (pres !== !!libre.pres) { libre.pres = pres; tubeMesh.visible = !pres; thinMesh.visible = pres; villages.montrer(pres); }
+        fogBase = MathUtils.clamp(d * 1.6, 9, Math.max(33, loinTout * 1.3)); applyFog();
+        rider.scale.setScalar(MathUtils.clamp(camera.position.distanceTo(p) / 34, 0.08, 1.6));
+        const n = MathUtils.clamp(d * 0.03, 0.012, 0.1); if (Math.abs(camera.near - n) > n * 0.2) { camera.near = n; camera.updateProjectionMatrix(); }
+      }
     }
     sky.position.copy(camera.position);
     surface.maj(camera); villages.maj(camera);
@@ -1108,7 +1146,7 @@ export async function start(host, opts) {
     tacheU.glisse.value.x += wind.x * (0.12 + wx.speed / 60) * anim; tacheU.glisse.value.y += wind.z * (0.12 + wx.speed / 60) * anim;
     skyU.derive.value.x -= wind.x * anim * 0.0012; skyU.derive.value.y -= wind.z * anim * 0.0012;
     if (fly) { filU.k.value = 0.22; filU.o.value = 0.26; uFleche.value = 0.6; filU.R.value.set(13, 13); filU.ctr.value.set(p.x + fly.dir.x * 3, p.z + fly.dir.z * 3); }
-    else { filU.k.value = 0.6; filU.o.value = 0.6; uFleche.value = 0.95; filU.R.value.set(Math.min(W, AW + 14), Math.min(D, AD + 14)); filU.ctr.value.set(AX, AZ); }
+    else { filU.k.value = 0.6 * fin3; filU.o.value = direct ? 0.38 : 0.6; uFleche.value = 0.95; filU.R.value.set(Math.min(W, AW + 14), Math.min(D, AD + 14)); filU.ctr.value.set(AX, AZ); }
     rider.position.copy(p); rider.position.y += near ? 0.004 : 0.1;
     halo.scale.setScalar(1 + 0.25 * Math.sin(t * 4));
 
@@ -1174,16 +1212,16 @@ export async function start(host, opts) {
     declT -= dt; if (declT <= 0) { declT = 0.25; declutter(); }
     preparer();
     if (post) (camPre.copy(camera, false), camPre.layers.set(0), post.render()); else renderer.render(scene, camera);
-    if (visible && !document.hidden && !dead) raf = requestAnimationFrame(frame);
+    if (visible && !cachee && !document.hidden && !dead) raf = requestAnimationFrame(frame);
   }
-  const kick = () => { if (!raf && visible && !document.hidden && !dead) { last = performance.now(); raf = requestAnimationFrame(frame); } };
+  const kick = () => { if (!raf && visible && !cachee && !document.hidden && !dead) { last = performance.now(); raf = requestAnimationFrame(frame); } };
   const io = new IntersectionObserver(es => { visible = es[0].isIntersecting; kick(); }); io.observe(host);
   document.addEventListener("visibilitychange", kick);
   kick();
 
   function destroy() {
     dead = true; if (raf) cancelAnimationFrame(raf);
-    proche.destroy();
+    proche.destroy(); if (libre) libre.fermer();
     io.disconnect(); ro.disconnect(); document.removeEventListener("visibilitychange", kick);
     scene.traverse(o => { if (o.geometry) o.geometry.dispose(); const m = o.material; if (m) [].concat(m).forEach(x => { if (x.map) x.map.dispose(); x.dispose(); }); });
     surface.dispose(); ciel.dispose();
@@ -1195,7 +1233,7 @@ export async function start(host, opts) {
   async function lireSursol() {
     if (sampler) return; sampler = [];
     for (const { t } of sols) try {
-      const im = await createImageBitmap(new Blob([(await paquet(t))("sursol")], { type: "image/webp" })), w = im.width, h = im.height, cv = document.createElement("canvas"); cv.width = w; cv.height = h;
+      let u8; const im = await createImageBitmap(new Blob([u8 = (await paquet(t))("sursol")], { type: genre(u8) })), w = im.width, h = im.height, cv = document.createElement("canvas"); cv.width = w; cv.height = h;
       const g = cv.getContext("2d", { willReadFrequently: true }); g.drawImage(im, 0, 0); im.close();
       const d = g.getImageData(0, 0, w, h).data, S = new Uint8Array(w * h); for (let i = 0; i < S.length; i++) S[i] = d[i * 4];
       sampler.push({ t, w, h, S });
@@ -1248,9 +1286,9 @@ export async function start(host, opts) {
   }
   terrain = makeTerrain({ light, shadows, scene: world, toX, toZ, toLon: x => (x + cx) / kx + M.lonc, toLat: z => M.latc - (z + cz) / KM_LAT, kx, hy, EXAG, ext, brut, kick: () => kick(), dalles: () => sols,
     matiere: (s, bord) => s.pres[bord ? 1 : 0] ||= (matieres.dessiner(), solProche(s, true, bord)) });
-  proche = makeProche({ terrain, bruit, uSoleil, sunDir: skyU.sunDir, msaa: fsr, ciel: roadU.uSkyCol, uWet: roadU.uWet, uFrost: roadU.uFrost, uHiver: roadU.uHiver, vent: filU, temps: () => t, scene, light, gpu, shadows, hiU, kx, toX, toZ, hy, elevXZ: elevMesh, surAt, kick: () => kick(), route: road, courbe: roadCurve, colors: C, windFrom: () => wx.from,
+  proche = makeProche({ terrain, bruit, uSoleil, sunDir: skyU.sunDir, msaa: fsr, ciel: roadU.uSkyCol, uWet: roadU.uWet, uFrost: roadU.uFrost, uHiver: roadU.uHiver, vent: filU, temps: () => t, scene, light, gpu, shadows, hiU, kx, toX, toZ, hy, elevXZ: elevMesh, surAt, kick: () => kick(), route: road, courbe: roadCurve, colors: C, teinte: opts.teinte, windFrom: () => wx.from,
     toLon: x => (x + cx) / kx + M.lonc, toLat: z => M.latc - (z + cz) / KM_LAT, time: () => wx.time || Date.now() });
-  const villages = makeVillages({ light, scene, kick: () => kick(), roadU, ensoleiller, nuees, lire, base, toX, toZ, hy, elevXZ });
+  const villages = makeVillages({ direct, light, scene, kick: () => kick(), roadU, ensoleiller, nuees, lire, base, toX, toZ, hy, elevXZ });
 
   function fitShadow(p, dir) {
     if (!sunL.castShadow) return;
@@ -1285,11 +1323,14 @@ export async function start(host, opts) {
   }
 
   const routeDans = t => route.some(q => q[1] > t.lo0 - 0.08 && q[1] < t.lo1 + 0.08 && q[0] > t.la0 - 0.055 && q[0] < t.la1 + 0.055);
+  function chargerVillages() { if (M.blocs) villages.file(M.blocs); else for (const { t } of sols) if (routeDans(t)) villages.charger(t); }
   // survol du parcours : opts = { seconds, wxAt(u) → météo au passage, onStep(u), onEnd() }
   function flyover(opts) {
     fly = { u: 0, seconds: opts.seconds || 50, wxAt: opts.wxAt || (() => null), onStep: opts.onStep, onEnd: opts.onEnd,
-      cam: camera.position.clone(), look: target.clone(), dir: new Vector3(0, 0, -1), tick: 0, first: false };
-    villages.montrer(true); for (const { t } of sols) if (routeDans(t)) villages.charger(t);
+      cam: camera.position.clone(), rythme: opts.rythme, look: target.clone(), dir: new Vector3(0, 0, -1), tick: 0, first: false };
+    villages.montrer(true); chargerVillages();
+    if (opts.u) { fly.u = opts.u; fly.first = true; }
+    if (libre) { libre.quitter(); libre.pres = false; camera.near = 0.1; }
     arrivee = 1; fogBase = 9; camera.fov = 55; tubeMesh.visible = false; thinMesh.visible = true; rider.scale.setScalar(0.36); camera.updateProjectionMatrix(); applyFog(); kick();
   }
   function stopFly(done) {
@@ -1304,6 +1345,15 @@ export async function start(host, opts) {
   }
   // tuiles fines, l'une après l'autre, les plus proches du parcours d'abord : elles remplacent la basse définition
   // paysage lointain d'abord : c'est lui qui donne l'horizon de la première image
+  // tuile refaite avec des données plus fines (hauteurs mesurées autour du parcours)
+  for (const s of sols) s.prete = new Promise(ok => { s.fine = ok; });
+  async function majTuile(nom, blob) {
+    const s = sols.find(s => s.t.nom === nom); if (!s) return; await s.prete; if (dead) return;
+    paquets.set(base + s.t.fichiers[V], blob); if (sampler) { sampler = null; lireSursol(); }
+    const n = await images(await ouvrir(blob), "");
+    if (dead) return Object.values(n).forEach(x => x.dispose());
+    surface.mettre(s, n); kick();
+  }
   const horizon = async () => {
     if (!paquetLoin) return;
     try {
@@ -1321,8 +1371,8 @@ export async function start(host, opts) {
         if (!paquets.has(f)) paquets.set(f, await lire(f));
         const n = await images(await ouvrir(paquets.get(f)), "");
         if (dead) return Object.values(n).forEach(x => x.dispose());
-        surface.mettre(sol, n); kick();
-      } catch (e) { console.warn("Tuile restée en basse définition", sol.t.nom, e); }
+        surface.mettre(sol, n); sol.fine(); kick();
+      } catch (e) { sol.fine(); console.warn("Tuile restée en basse définition", sol.t.nom, e); }
     };
     await Promise.all([horizon().then(suite), suite()]);
     fines = true;
@@ -1331,6 +1381,14 @@ export async function start(host, opts) {
   // pause : le cycliste s'arrête, la scène reste animée (nuages, pluie, eau) ; reprise au même endroit
   function setSpeed(k) { speedK = k; kick(); return speedK; }
   function pauseFly(v) { if (fly) { fly.paused = !!v; kick(); } return !!(fly && fly.paused); }
-  return { setWeather, destroy, flyover, stopFly, pauseFly, setSpeed, paused: () => !!(fly && fly.paused), flying: () => !!fly, setNear, near: () => near, addMarkers, setRadar, extent: () => ({ ...ext }),
+  // vol : place (0…1), rythme ; vue : retour à l'ensemble, zoom ; teintes du tracé à refaire
+  const allerA = u => { if (fly) { fly.u = u; fly.first = true; fly.tick = 0; kick(); } };
+  const rythme = k => { if (fly) fly.rythme = k; };
+  const ensemble = () => { if (libre) { libre.quitter(); if (libre.pres) { libre.pres = false; tubeMesh.visible = true; thinMesh.visible = false; villages.montrer(false); proche.loin(null); } camera.near = 0.1; resize(); } az = direct ? azTout() : rad(-18); zoom = 1; plongee = 0; kick(); };
+  const zoomer = k => { if (libre) { libre.zoomer(k); kick(); } };
+  // la vue est cachée derrière la carte à plat : plus rien n'est dessiné
+  const veille = v => { cachee = v; if (!v) kick(); };
+  const teindre = () => { teint = false; colorRoute(wx.from); if (proche) proche.routeChanged(); kick(); };
+  return { veille, terrain: () => terrain, brut, allerA, rythme, ensemble, zoomer, teindre, majTuile, ou: () => fly ? fly.u : null, setWeather, destroy, flyover, stopFly, pauseFly, setSpeed, paused: () => !!(fly && fly.paused), flying: () => !!fly, setNear, near: () => near, addMarkers, setRadar, extent: () => ({ ...ext }),
     interne: { renderer, scene, camera, chaine, echelle, clouds, filets: filU.mesh, world, fines: () => fines, ech: () => ech, aller: u => { if (fly) { fly.u = u; fly.first = true; } }, plonge: v => { arrivee = v; }, cadre, surface, villages, hiU, hemi, sunL, ciel, reglage, setWeather: () => setWeather({}), ton: t => { ton = t; demonter(); chaine(near); }, effets: v => { effets = v; chaine(near); }, tourne: a => { az = a; idle = -1e9; }, resize, uBord, tacheU, roadU, skyU } };   // pour les tests
 }

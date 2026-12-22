@@ -83,9 +83,18 @@ Après une analyse, « Me prévenir » surveille la sortie jusqu'au départ. Sur
 
 ## Vue 3D de l'analyse GPX
 
-Sur la carte de `analyse.html`, le bouton « Vue 3D » pose le parcours chargé sur la photo aérienne et le vrai relief (`src/carte3d.js`, moteur MapLibre, construit par `npm run build` en `js/carte3d.js` et `js/carte3d-calcul.js`).
+Sur la carte de `analyse.html`, le bouton « Vue 3D » pose le parcours chargé sur la photo aérienne et le vrai relief. Deux moteurs, même interface (`ouvrir()`), choisis par `vue3d` dans la page :
 
-- L'analyse ne l'attend jamais : les deux scripts sont mis en cache quand la carte arrive à l'écran, et exécutés seulement au clic. Rien en 2G ni en économie de données avant le clic.
+**En France, vue détaillée** (`src/parcours3d.js`, `src/parcours3d-calcul.js`) : le moteur de l'accueil (`js/relief3d.js`), nourri en direct par l'IGN.
+
+- `parcours3d-calcul.js` tourne dans un travailleur et fabrique les mêmes paquets que `tools/relief/*.py` pour l'emprise du parcours : altitudes (grille de 60 à 140 m), photo, masque des forêts, cultures (couleurs de la carte du RPG), eau, maisons (BD TOPO), paysage lointain sur 400 km. Un premier paquet en basse définition suffit pour l'affichage ; les tuiles fines, puis les hauteurs mesurées autour du tracé (MNS moins MNT, tuiles de niveau 12) suivent.
+- `M.direct` dans le manifeste active dans le moteur ce qui est propre à un parcours chargé : promenade libre (`src/libre.js`), relief accentué ×2 en plaine et ×1,2 en montagne, ombre des versants, mer, tracé aux couleurs de la page (`teinte`).
+- La météo du ciel et du sol est celle de l'heure de passage (`meteo()` dans `vue3d.parcours`).
+- Emprise de 11 000 km² au plus. À l'étranger, au-delà, ou en cas d'échec : vue légère.
+
+**Ailleurs, vue légère** (`src/carte3d.js`, moteur MapLibre, `js/carte3d.js` et `js/carte3d-calcul.js`) :
+
+- L'analyse n'attend jamais la 3D : les scripts de la vue détaillée sont mis en cache quand la carte arrive à l'écran, et exécutés seulement au clic. Rien en 2G ni en économie de données avant le clic.
 - France : photo aérienne IGN et modèle de surface IGN (maisons et arbres compris, WMS en BIL, huit demandes à la fois au plus, sinon 502). À moins de 15 m du parcours, on repasse au sol nu pour dégager la route (`couloir()`), et `modeler()` arrondit les arbres. Ailleurs : relief mondial (Terrain Tiles) et photo Sentinel-2 cloudless 2016 (EOX, CC BY 4.0 ; les millésimes suivants interdisent l'usage commercial).
 - Lumière, ciel, pluie, neige et brouillard suivent la prévision à l'heure de passage (`lumiere()`, `averse()`).
 - `prepare()` garde tous les points du fichier dans `trace` : `pts` (un point tous les 100 m) coupe les virages. La boucle d'exemple a son tracé route par route (`DEMO_ROUTE`).
