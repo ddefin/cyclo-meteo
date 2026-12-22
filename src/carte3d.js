@@ -247,11 +247,12 @@ export async function ouvrir(el, travail, donnees) {
       sky: {}
     }
   });
-  dehors = () => { dehors = () => { }; const f = () => map.setLayoutProperty("satellite", "visibility", "visible"); map.isStyleLoaded() ? f() : map.once("style.load", f); };
+  const stylePret = new Promise(ok => map.once("style.load", ok));
+  dehors = () => { dehors = () => { }; stylePret.then(() => { if (!fini) map.setLayoutProperty("satellite", "visibility", "visible"); }); };
   map.on("error", e => { if (!/abort/i.test(String(e.error && e.error.name))) console.debug("vue 3D", e.error && e.error.message); });
   const perdu = new Promise((_, non) => map.on("webglcontextlost", () => non(new Error("affichage 3D interrompu"))));
   perdu.catch(() => { });
-  await Promise.race([new Promise(ok => map.once("style.load", ok)), perdu, new Promise((_, non) => setTimeout(() => non(new Error("délai")), 25000))]).catch(e => { fermer(); throw e; });
+  await Promise.race([stylePret, perdu, new Promise((_, non) => setTimeout(() => non(new Error("délai")), 25000))]).catch(e => { fermer(); throw e; });
 
   map.setVerticalFieldOfView(46);
   const perso = document.createElement("div"); perso.className = "v3-moi"; perso.setAttribute("aria-hidden", "true");
