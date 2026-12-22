@@ -404,16 +404,17 @@ export async function start(host, opts) {
     if (!chaines.has(cle)) chaines.set(cle, monter(cle));
     ({ post, passes } = chaines.get(cle)); regler();
   }
-  const regler = () => { passes.forEach(p => p.setResolutionScale(ech)); passes.rendu.setResolutionScale(ech); };
+  const regler = () => { passes.forEach(p => p.setResolutionScale(ech * (p.part || 1))); passes.rendu.setResolutionScale(ech); };
   const demonter = () => { for (const c of chaines.values()) { c.post.dispose(); c.passes.forEach(p => p.dispose()); if (c.aoN) c.aoN.dispose(); } chaines.clear(); };
   function monter(cle) {
     const sp = pass(scene, camera, { samples: 4 }), passes = [sp]; let aoN = null;
     if (cle === 2) {
       const pre = pass(scene, camPre, { samples: 0 });   // passe rapide : profondeur et normales, sans les objets transparents
+      pre.part = 0.7;                                    // l'occlusion est floue : une passe plus petite suffit
       pre.transparent = false; pre.overrideMaterial = new MeshBasicNodeMaterial();
       pre.setMRT(mrt({ output: normalView }));
       aoN = ao(pre.getTextureNode("depth"), pre.getTextureNode(), camera);
-      aoN.resolutionScale = 0.5; aoN.samples.value = 12; aoN.radius.value = 0.02; aoN.thickness.value = 0.04;
+      aoN.resolutionScale = 0.5; aoN.samples.value = 8; aoN.radius.value = 0.02; aoN.thickness.value = 0.04;
       // quatre lectures voisines : le grain de l'occlusion disparaît
       const t = aoN.getTextureNode(), px = vec2(1).div(vec2(t.size(0))), lu = (x, y) => t.sample(screenUV.add(px.mul(vec2(x, y)))).r;
       sp.contextNode = builtinAOContext(lu(-1.5, -0.5).add(lu(0.5, -1.5)).add(lu(1.5, 0.5)).add(lu(-0.5, 1.5)).mul(0.25));
@@ -856,7 +857,7 @@ export async function start(host, opts) {
     const fort = Math.max(air.soleil.r, air.soleil.g, air.soleil.b, 1e-3), sunCol = air.soleil.clone().multiplyScalar(1 / fort);
     sunL.color.copy(sunCol); sunL.intensity = night || sun.el < 0 ? 0 : E0 * fort * Math.max(0, 1 - veil) * (wx.rain > 0 && ens ? 0.4 : 1);
     uSoleil.value.copy(sunCol).multiplyScalar(sunL.intensity);
-    hemi.color.copy(air.ciel).multiplyScalar(E0 * 1.15).lerp(new Color(0.94, 1, 1.08).multiplyScalar(gris0 * 1.25), 0.25 + 0.6 * Math.max(grey, veil));
+    hemi.color.copy(air.ciel).multiplyScalar(E0 * 1.15).lerp(new Color(0.94, 1, 1.08).multiplyScalar(gris0 * 1.25), 0.42 + 0.45 * Math.max(grey, veil));
     if (night) hemi.color.lerp(new Color(0x34466a).multiplyScalar(4.6), Math.max(0.5, crep));
     hemi.intensity = 1;
     const recu = sunL.intensity * lum(sunCol) * haut + lum(hemi.color);      // éclairement du sol
