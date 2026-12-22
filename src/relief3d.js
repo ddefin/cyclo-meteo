@@ -369,7 +369,7 @@ export async function start(host, opts) {
     m.colorNode = vec4(mix(col, rgb, rk), 1);
     m.roughnessNode = mix(float(1).sub(uWet.mul(kBois.oneMinus()).mul(0.55)), 0.1, kEau);   // sol mouillé : moins rugueux ; eau : lisse
     const gn = decoder(geo.rg).mul(kBois.oneMinus());
-    const nW = normalize((fin ? normalWorldGeometry : vec3(gn.x, sqrt(max(float(1).sub(dot(gn, gn)), 0.05)), gn.y)).add(rides(wp, kEau)));
+    const nW = normalize((fin ? mix(normalWorldGeometry, vec3(0, 1, 0), kEau) : vec3(gn.x, sqrt(max(float(1).sub(dot(gn, gn)), 0.05)), gn.y)).add(rides(wp, kEau)));
     m.normalNode = normalize(cameraViewMatrix.mul(vec4(nW, 0)).xyz);
     m.emissiveNode = reflets(nW, wp, kEau, kBois).add(rgb.mul(rk).mul(0.5)).add(lampes(wp, geo.a));
     return m;
