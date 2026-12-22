@@ -198,6 +198,7 @@ export async function start(host, opts) {
   const radCv = document.createElement("canvas"); radCv.width = radCv.height = 512;
   const radTex = new CanvasTexture(radCv); radTex.colorSpace = SRGBColorSpace;
   const radarU = { uRadarK: uniform(0), uRadBox: uniform(new Vector4()) };
+  const filU = { adv: uniform(new Vector2()), dir: uniform(new Vector2(0, 1)), v: uniform(12), g: uniform(20), t: uniform(0), k: uniform(1), o: uniform(0.7), ctr: uniform(new Vector2()), R: uniform(new Vector2(W, D)) };
   const roadU = { uWet: uniform(0), uFrost: uniform(0), uNuit: uniform(0), uHiver: uniform(0), uSkyCol: uniform(new Color(0xcfe2f2)) };
   // photo HD et masque de l'eau de la vue rapprochée (remplis par proche.js)
   const HS = light ? 768 : 1024;
@@ -274,6 +275,9 @@ export async function start(host, opts) {
         const fin1 = smoothstep(0.03, 0.16, dv).oneMinus(), fin2 = smoothstep(0.12, 0.5, dv).oneMinus(), veg = smoothstep(0, 0.02, c.g.sub(c.b)).mul(0.7).add(0.3);
         const g1 = texture3D(bruit, vec3(wp.x.mul(410).add(wp.z.mul(190)), 0.2, wp.z.mul(410).sub(wp.x.mul(190))), 0).r.sub(texture3D(bruit, vec3(wp.x.mul(170).sub(wp.z.mul(230)), 0.8, wp.z.mul(170).add(wp.x.mul(230))), 0).r);
         const g2 = texture3D(bruit, vec3(wp.z.mul(43), 0.6, wp.x.mul(43)), 0).r.sub(0.45);
+        // rafales : des ondes claires et sombres courent dans l'herbe et les blés, dans le sens du vent
+        const va = filU.adv.mul(0.35), q3 = wp.xz.sub(va), o = texture3D(bruit, vec3(q3.x.mul(5.5), 0.35, q3.y.mul(5.5)), 0).r.sub(0.42);
+        k.addAssign(o.mul(smoothstep(0, 0.03, c.g.sub(c.r.mul(1.02)))).mul(filU.v.div(30).min(1.3)).mul(0.55));
         k.addAssign(g1.mul(fin1).mul(0.6).add(g2.mul(fin2).mul(0.6)).mul(veg));
       });
       return c.mul(k);
@@ -357,7 +361,10 @@ export async function start(host, opts) {
 
   const scene = new Scene();
   scene.add(world);
-  const camera = new PerspectiveCamera(40, 1, 0.1, 500);
+  const camera = new PerspectiveCamera(40, 1, 0.1, 500); camera.layers.enable(1);
+  // même point de vue sans la couche 1 (branches, feuilles, herbes) : pour l'occlusion ambiante, leurs plans seraient
+  // pleins et assombriraient le sol. Une caméra à part, car Three.js range la liste des objets par caméra.
+  const camPre = camera.clone(); camPre.layers.set(0);
 
   // post-traitement (ordinateur) : occlusion ambiante GTAO (creux du relief, pieds des murs, sous-bois) appliquée à
   // la seule lumière du ciel, et halo autour du soleil et des reflets les plus vifs
@@ -368,7 +375,7 @@ export async function start(host, opts) {
     if (post) { post.dispose(); passes.forEach(p => p.dispose()); if (aoN) aoN.dispose(); aoN = null; }
     const sp = pass(scene, camera, { samples: 4 }); passes = [sp];
     if (effets) {
-      const pre = pass(scene, camera, { samples: 0 });   // passe rapide : profondeur et normales, sans les objets transparents
+      const pre = pass(scene, camPre, { samples: 0 });   // passe rapide : profondeur et normales, sans les objets transparents
       pre.transparent = false; pre.overrideMaterial = new MeshBasicNodeMaterial();
       pre.setMRT(mrt({ output: normalView }));
       aoN = ao(pre.getTextureNode("depth"), pre.getTextureNode(), camera);
@@ -529,7 +536,7 @@ export async function start(host, opts) {
       const x = (_v.x + 1) / 2 * Wp, y = (1 - _v.y) / 2 * Hp, w = L.sp.scale.x * k, h = L.sp.scale.y * k;
       const r = [x - w / 2 - 4, y - h / 2 - 3, x + w / 2 + 4, y + h / 2 + 3];
       const pres = fly && L.sp.position.distanceTo(camera.position) < (near ? 0.35 : 4.2);   // la caméra le traverserait
-      const ok = _v.z < 1 && !pres && !placed.some(q => r[0] < q[2] && r[2] > q[0] && r[1] < q[3] && r[3] > q[1]);
+      const ok = _v.z < 1 && !pres && !(near && L.sp.position.distanceTo(camera.position) > 7) && !placed.some(q => r[0] < q[2] && r[2] > q[0] && r[1] < q[3] && r[3] > q[1]);
       L.sp.visible = L.pin.visible = ok;
       if (ok) placed.push(r);
     });
@@ -551,7 +558,7 @@ export async function start(host, opts) {
     const pin = new Mesh(new CylinderGeometry(0.02, 0.02, hpin, 6), new MeshBasicMaterial({ color: kind === "ville" ? 0xeef4f9 : new Color(bg.replace(/,[.\d]+\)$/, ")").replace("rgba", "rgb")), transparent: true, opacity: 0.8, fog: false }));
     pin.position.set(x, y + hpin / 2 + 0.05, zz);
     scene.add(sp, pin);
-    allLabels.push({ sp, pin, prio: big ? 0 : PRIO[kind] });
+    allLabels.push({ sp, pin, y, hpin, prio: big ? 0 : PRIO[kind] });
     return [sp, pin];
   }
   // repères ajoutés par la page : côtes, cafés, bornes kilométriques, nom des groupes
@@ -607,7 +614,6 @@ export async function start(host, opts) {
 
   // --- filets de vent : des centaines de traînées fines qui épousent le relief, entièrement animées par la carte
   // graphique (le processeur ne transmet que le déplacement cumulé du vent) ---
-  const filU = { adv: uniform(new Vector2()), dir: uniform(new Vector2(0, 1)), v: uniform(12), g: uniform(20), t: uniform(0), k: uniform(1), o: uniform(0.7), ctr: uniform(new Vector2()), R: uniform(new Vector2(W, D)) };
   {
     const demi = new Uint16Array(A.nx * A.ny);
     for (let i = 0; i < demi.length; i++) demi[i] = DataUtils.toHalfFloat(z16[i] * M.scale * EXAG / 1000);
@@ -779,7 +785,7 @@ export async function start(host, opts) {
     if (bouge) { ombreDir.copy(sd); for (const x of sols) x.sale = true; }
     if (!near && (bouge || !ombreLoin)) {
       ombreLoin = true;
-      sunL.position.copy(target).addScaledVector(sd, 80); sunL.target.position.copy(target);
+      sunL.position.copy(target).addScaledVector(sd, 80); sunL.target.position.copy(target); sunL.shadow.bias = -0.0004; sunL.shadow.normalBias = 0.04;
       const sc = sunL.shadow.camera, half = Math.max(W, D) * 0.62;
       sc.left = -half; sc.right = half; sc.top = half; sc.bottom = -half; sc.near = 1; sc.far = 200; sc.updateProjectionMatrix();
       sunL.shadow.needsUpdate = true;
@@ -927,7 +933,7 @@ export async function start(host, opts) {
       const ahead = cv.getPointAt(Math.min(0.9999, u + (near ? 0.25 / routeLen : 0.012))), tg = ahead.clone().sub(p); tg.y = 0; tg.normalize();
       fly.dir.lerp(tg, 1 - Math.exp(-dt * 1.5)).normalize();
       // vue rapprochée : la caméra tourne lentement autour du peloton, comme un drone
-      const back = near ? 0.05 : 3.2, up = near ? 0.021 + 0.006 * Math.sin(t * 0.13) : 1.5, look = near ? 0.02 : 2.2;
+      const back = near ? 0.042 : 3.2, up = near ? 0.0165 + 0.0055 * Math.sin(t * 0.13) : 1.5, look = near ? 0.02 : 2.2;
       const an = near ? 0.55 * Math.sin(t * 0.11) : 0, ca = Math.cos(an), sa = Math.sin(an);
       const want = p.clone(); want.x -= (fly.dir.x * ca - fly.dir.z * sa) * back; want.z -= (fly.dir.z * ca + fly.dir.x * sa) * back;
       // la caméra reste au-dessus du relief sur toute la ligne de visée vers le cycliste (un talus ne la masque pas)
@@ -939,7 +945,7 @@ export async function start(host, opts) {
       camera.position.copy(fly.cam); camera.lookAt(fly.look);
       if (near) { proche.update(p, fly.dir, d => {
         const v = MathUtils.clamp(u + d / routeLen, 0, 0.9999), q = cv.getPointAt(v), e = cv.getTangentAt(v); q.y = hy(elevMesh(q.x, q.z)); e.y = 0; return { p: q, dir: e.normalize() };
-      }); fitShadow(p); }
+      }); fitShadow(p, fly.dir); }
       else if (!vegC || Math.hypot(p.x - vegC.x, p.z - vegC.z) > (light ? 0.5 : 0.8)) populate(p.x + fly.dir.x * 0.8, p.z + fly.dir.z * 0.8);
       if (!near) { proche.loin(p, fly.dir); foret.c.value.set(p.x + fly.dir.x * 0.8, p.z + fly.dir.z * 0.8); foret.r.value = light ? 1.1 : 1.75; }
       fly.tick -= dt;
@@ -1022,7 +1028,7 @@ export async function start(host, opts) {
 
     declT -= dt; if (declT <= 0) { declT = 0.25; declutter(); }
     preparer();
-    if (post) post.render(); else renderer.render(scene, camera);
+    if (post) (camPre.copy(camera, false), camPre.layers.set(0), post.render()); else renderer.render(scene, camera);
     if (visible && !document.hidden && !dead) raf = requestAnimationFrame(frame);
   }
   const kick = () => { if (!raf && visible && !document.hidden && !dead) { last = performance.now(); raf = requestAnimationFrame(frame); } };
@@ -1095,7 +1101,7 @@ export async function start(host, opts) {
     const doux = d => at(d - 0.006).add(at(d + 0.006)).multiplyScalar(0.5);
     roadCurve = { getPointAt: u => doux(u * L), getTangentAt: u => at(u * L + 0.008).sub(at(u * L - 0.008)).normalize() };
   }
-  proche = makeProche({ bruit, msaa: fsr, ciel: roadU.uSkyCol, scene, light, gpu, shadows, hiU, kx, toX, toZ, hy, elevXZ: elevMesh, surAt, kick: () => kick(), route: road, colors: C, windFrom: () => wx.from,
+  proche = makeProche({ bruit, msaa: fsr, ciel: roadU.uSkyCol, uWet: roadU.uWet, uFrost: roadU.uFrost, uHiver: roadU.uHiver, vent: filU, temps: () => t, scene, light, gpu, shadows, hiU, kx, toX, toZ, hy, elevXZ: elevMesh, surAt, kick: () => kick(), route: road, colors: C, windFrom: () => wx.from,
     toLon: x => (x + cx) / kx + M.lonc, toLat: z => M.latc - (z + cz) / KM_LAT, time: () => wx.time || Date.now() });
   const MAXV = light ? 5000 : 18000;
   const treeMat = new MeshStandardNodeMaterial({ roughness: 1, metalness: 0 }), houseMat = new MeshStandardNodeMaterial({ roughness: 0.9, metalness: 0, alphaTest: 0.5 });
@@ -1164,19 +1170,23 @@ export async function start(host, opts) {
     for (const m of volumes) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
   }
 
-  function fitShadow(p) {
+  function fitShadow(p, dir) {
     if (!sunL.castShadow) return;
-    sunL.position.copy(p).addScaledVector(sunDir, 20); sunL.target.position.copy(p);
-    const sc = sunL.shadow.camera, half = 0.75;
-    sc.left = -half; sc.right = half; sc.top = half; sc.bottom = -half; sc.near = 10; sc.far = 30; sc.updateProjectionMatrix();
+    // surtout ce qui est devant ; marges fines (un mètre), sinon ni les cyclistes ni les pylônes n'ont d'ombre
+    const c = sunL.target.position.copy(p); if (dir) c.addScaledVector(dir, 0.3);
+    sunL.position.copy(c).addScaledVector(sunDir, 20); sunL.shadow.bias = -0.00025; sunL.shadow.normalBias = 0.0016;
+    const sc = sunL.shadow.camera, half = 0.6;
+    sc.left = -half; sc.right = half; sc.top = half; sc.bottom = -half; sc.near = 18; sc.far = 22; sc.updateProjectionMatrix();
     sunL.shadow.needsUpdate = true;
   }
   function setNear(v) {
     v = !!v && !!fly;
     if (v === near) return near;
     near = v; proche.setOn(v);
+    // les étiquettes descendent à hauteur de clocher, sur un mât fin
+    for (const L of allLabels) { const k = v ? 0.09 : 1; L.pin.scale.set(v ? 0.05 : 1, k, v ? 0.05 : 1); L.pin.position.y = L.y + L.hpin * k / 2 + 0.05 * k; L.sp.position.y = L.y + (L.hpin + 0.3) * k; }
     for (const m of volumes) m.visible = !v; arrows.visible = filU.mesh.visible = !v; ombreLoin = false;
-    thinMesh.visible = !v;                       // en vue rapprochée, le tracé est peint sur la photo, au sol
+    thinMesh.visible = !v;                       // en vue rapprochée, le tracé est un ruban posé sur la route (decor.js)
     rider.scale.setScalar(0.35); rider.visible = !v;          // en vue rapprochée, un vrai cycliste (proche.js) remplace la boule
     camera.near = v ? 0.004 : 0.1; camera.far = v ? 60 : 500; camera.updateProjectionMatrix();
     fogBase = v ? 1 : 9; applyFog(); setAO(v ? 0.02 : 0.35);

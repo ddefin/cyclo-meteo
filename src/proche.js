@@ -8,7 +8,7 @@ import {
   IcosahedronGeometry, ConeGeometry, CylinderGeometry, PlaneGeometry, InstancedBufferAttribute, Matrix4, CanvasTexture, SRGBColorSpace, DoubleSide,
   Color, Object3D, ShapeUtils, BoxGeometry, Vector2, Vector3, MathUtils, Group, SphereGeometry, TorusGeometry, Quaternion
 } from "three/webgpu";
-import { attribute, uniform, uv, texture, abs, min, pow, interleavedGradientNoise, screenCoordinate, vertexColor, vec2, vec3, vec4, float, floor, fract, step, sin, dot, mix, smoothstep, clamp, fwidth, max, select, positionView, length, normalize, normalViewGeometry, positionViewDirection, positionWorld, texture3D } from "three/tsl";
+import { attribute, uniform, uv, texture, abs, min, pow, interleavedGradientNoise, screenCoordinate, vertexColor, vec2, vec3, vec4, float, floor, fract, step, sin, dot, mix, smoothstep, clamp, fwidth, max, select, positionView, positionGeometry, positionLocal, length, normalize, normalViewGeometry, positionViewDirection, positionWorld, texture3D } from "three/tsl";
 import { mergeGeometries, mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 const GEO = "https://data.geopf.fr";
@@ -147,6 +147,7 @@ function cardsGeometry(nb) {
   for (let i = 0; i < p.count; i++) { _v.set(p.getX(i), p.getY(i) + 0.15, p.getZ(i)).normalize(); n.setXYZ(i, _v.x, _v.y, _v.z); }
   return g;
 }
+import { makeDecor } from "./decor.js";
 const _v = new Vector3();
 
 export function makeProche(E) {
@@ -163,6 +164,9 @@ export function makeProche(E) {
   const cells = new Map();
   let on = false, centre = null, popAt = null, busy = 0;
   const queue = [];
+
+  // routes, repères du paysage et ruban du tracé (src/decor.js)
+  const decor = makeDecor({ ...E, actif: () => on }, VS);
 
   // --- photo HD : un canevas de 3 × 3 cases autour du cycliste, posé sur le sol par le shader du relief ---
   const patch = E.hiU.hiCv, hiTex = E.hiU.hiTex;
@@ -182,35 +186,8 @@ export function makeProche(E) {
     }
     watTex.needsUpdate = true;
     const lo0 = (centre.ci - 1) * CLO, lo1 = (centre.ci + 2) * CLO, la0 = (centre.cj - 1) * CLA, la1 = (centre.cj + 2) * CLA;
-    paintRoute(pg, lo0, lo1, la0, la1, patch.width, patch.height);
     E.hiU.uHiBox.value.set(E.toX(lo0), E.toZ(la1), E.toX(lo1), E.toZ(la0));
     hiTex.needsUpdate = true; E.kick();
-  }
-
-  // le tracé, peint sur la photo : il colle à la route au lieu de flotter au-dessus
-  function paintRoute(pg, lo0, lo1, la0, la1, W, Hh) {
-    if (!E.route) return;
-    const X = lon => (lon - lo0) / (lo1 - lo0) * W, Y = lat => (la1 - lat) / (la1 - la0) * Hh;
-    const pxm = W / ((lo1 - lo0) * E.kx * 1000);                     // pixels par mètre
-    pg.lineCap = pg.lineJoin = "round";
-    const rt = E.route, m = 0.004, wf = E.windFrom() || 0, k = Math.cos(rad0((rt[0][0] + rt.at(-1)[0]) / 2));
-    // couleur de chaque tronçon selon le vent (face, travers, dos), sur un cap lissé de quelques points
-    const col = i => {
-      const a = rt[Math.max(0, i - 3)], b = rt[Math.min(rt.length - 1, i + 2)];
-      const brg = Math.atan2((b[1] - a[1]) * k, b[0] - a[0]) * 180 / Math.PI;
-      const h = Math.cos(rad0(wf - brg));
-      return "#" + (h > 0.4 ? E.colors.head : h < -0.4 ? E.colors.tail : E.colors.cross).getHexString(SRGBColorSpace);
-    };
-    const pass = (w, colFn) => {
-      pg.lineWidth = w;
-      for (let i = 1; i < rt.length; i++) {
-        const a = rt[i - 1], b = rt[i];
-        if (Math.max(a[1], b[1]) < lo0 - m || Math.min(a[1], b[1]) > lo1 + m || Math.max(a[0], b[0]) < la0 - m || Math.min(a[0], b[0]) > la1 + m) continue;
-        pg.strokeStyle = colFn(i); pg.beginPath(); pg.moveTo(X(a[1]), Y(a[0])); pg.lineTo(X(b[1]), Y(b[0])); pg.stroke();
-      }
-    };
-    pass(Math.max(3, 3.4 * pxm), () => "rgba(10,12,11,.45)");          // liseré sombre
-    pass(Math.max(1.8, 2 * pxm), col);
   }
 
   // --- photo très fine autour du cycliste : tuiles WMTS de l'IGN (~0,2 m par pixel, ~400 m de côté), servies par un
@@ -246,7 +223,6 @@ export function makeProche(E) {
     for (const t of tuiles.values()) if (t.img && t.x >= i && t.y >= j && t.x < i + TN && t.y < j + TN) { dg.drawImage(t.img, (t.x - i) * 256, (t.y - j) * 256); n++; }
     if (!n) { E.hiU.uDetK.value = 0; return; }
     const lo0 = iX(i), lo1 = iX(i + TN), la1 = iY(j), la0 = iY(j + TN);
-    dg.globalCompositeOperation = "source-atop"; paintRoute(dg, lo0, lo1, la0, la1, dcv.width, dcv.height); dg.globalCompositeOperation = "source-over";
     E.hiU.detTex.needsUpdate = true;
     E.hiU.uDetBox.value.set(E.toX(lo0), E.toZ(la1), E.toX(lo1), E.toZ(la0)); E.hiU.uDetK.value = 1;
   }
@@ -273,12 +249,21 @@ export function makeProche(E) {
   }
 
   // --- chargement d'une case : photo, bâtiments, végétation ---
+  // l'IGN refuse au-delà d'une trentaine de demandes par seconde (429) : demandes espacées, et nouvel essai après un refus
+  let creneau = 0;
+  const demander = async (u, essai = 0) => {
+    const now = performance.now(), quand = creneau = Math.max(now, creneau + 55);
+    if (quand > now) await new Promise(ok => setTimeout(ok, quand - now));
+    const r = await fetch(u); if (r.ok) return r.json();
+    if (essai > 2 || r.status < 429) throw r.status;
+    await new Promise(ok => setTimeout(ok, 1100 * (essai + 1) + 400 * Math.random())); return demander(u, essai + 1);
+  };
   const wfs = async (type, c, props) => {
     const out = [];
     for (let start = 0; start < 30000; start += 5000) {
       const u = `${GEO}/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=BDTOPO_V3:${type}&OUTPUTFORMAT=application/json` +
         `&COUNT=5000&STARTINDEX=${start}&BBOX=${c.lo0},${c.la0},${c.lo1},${c.la1},CRS:84&PROPERTYNAME=${props}`;
-      const j = await fetch(u).then(r => { if (!r.ok) throw r.status; return r.json(); });
+      const j = await demander(u);
       out.push(...(j.features || []));
       if (!j.features || j.features.length < 5000) break;
     }
@@ -329,6 +314,7 @@ export function makeProche(E) {
     if (rb.status === "fulfilled") c.feats = rb.value;
     c.ok = rp.status === "fulfilled" || rv.status === "fulfilled" || rb.status === "fulfilled";
     if (c.feats && !c.dead) buildHouses(c);
+    if (!c.dead) decor.charger(c, wfs);
     if (rc.status === "fulfilled" && !c.dead) {
       // masque des bâtiments (le sursol les contient aussi) et de l'eau, puis les arbres un par un
       const cv = document.createElement("canvas"); cv.width = cv.height = CN;
@@ -372,7 +358,7 @@ export function makeProche(E) {
   function forget(lon, lat) {
     for (const [k, c] of cells) {
       const d = Math.hypot((c.lo0 + CLO / 2 - lon) * E.kx, (c.la0 + CLA / 2 - lat) * 111.2);
-      if (d > 4.5) { c.dead = true; if (c.mesh) { scene.remove(c.mesh); c.mesh.geometry.dispose(); } if (c.img && c.img.close) c.img.close(); cells.delete(k); }
+      if (d > 4.5) { c.dead = true; decor.oublier(c); if (c.mesh) { scene.remove(c.mesh); c.mesh.geometry.dispose(); } if (c.img && c.img.close) c.img.close(); cells.delete(k); }
     }
   }
 
@@ -571,6 +557,15 @@ export function makeProche(E) {
   const lisiere = step(interleavedGradientNoise(screenCoordinate.xy).mul(0.98).add(0.01), smoothstep(0.72, 1, length(positionWorld.xz.sub(foret.c)).div(foret.r)).oneMinus());
   // arbres : effacés tout près de la caméra (sinon une couronne traversée remplit l'écran)
   const treeMat = o => { const m = new MeshStandardNodeMaterial({ alphaTest: 0.45, ...o }); m.opacityNode = smoothstep(0.022, 0.045, length(positionView)).mul(lisiere); m.alphaToCoverage = E.msaa; if (o.side) m.normalNode = normalize(normalViewGeometry); return m; };
+  // le vent balance les arbres : la cime plus que le pied, par bouffées qui traversent la forêt dans le sens du vent
+  const { dir: vDir, v: vMoy, g: vRaf, t: vT } = E.vent;
+  const balance = haut => {
+    const p = positionLocal, le = dot(p.xz, vDir), tr = dot(p.xz, vec2(vDir.y.negate(), vDir.x));
+    const bouffee = sin(le.mul(38).sub(vT.mul(1.9)).add(sin(tr.mul(21)).mul(1.4))).mul(0.5).add(0.5), force = mix(vMoy, max(vRaf, vMoy), bouffee.mul(bouffee)).div(40);
+    const h2 = haut.mul(haut), osc = sin(vT.mul(2.6).add(le.mul(45)).add(tr.mul(38))).mul(0.35).add(1);
+    const d = force.mul(osc).mul(h2).mul(0.0014);
+    return vec3(p.x.add(vDir.x.mul(d)), p.y.sub(d.mul(0.12)), p.z.add(vDir.y.mul(d)));
+  };
   const trunks = mk(trunkGeo, treeMat({ color: 0x4d4136, roughness: 1 }), MAXT, true);
   leafGeo.scale(0.8, 0.8, 0.8);                          // cœur plein, un peu plus petit, sous les touffes
   // feuillage : le bruit 3D des nuages, à l'échelle des branches, creuse la couronne (clair-obscur) et déchire son contour
@@ -592,8 +587,18 @@ export function makeProche(E) {
     // l'intérieur et le bas du houppier sont plus sombres que les ramilles au soleil
     bareMat.colorNode = vec4(b.rgb.mul(mix(0.62, 1.12, smoothstep(0.15, 0.95, uv().y))), 1);
     bareMat.opacityNode = clamp(b.a.mul(lod.mul(0.14).add(1)), 0, 1).mul(bareMat.opacityNode);
+    // ombre d'un arbre nu : clairsemée comme ses branches (sans ce masque, tout le rectangle de la texture ferait de l'ombre)
+    const gr = floor(uv().mul(vec2(34, 46))), al = fract(sin(dot(gr, vec2(12.9898, 78.233))).mul(43758.5453));
+    bareMat.maskShadowNode = b.a.mul(0.85).greaterThan(al.mul(0.92).add(0.06));
   }
   const bare = mk(avecEspece(bareGeo, MAXT), bareMat, MAXT, true);
+  bare.layers.set(1); cards.layers.set(1);              // hors de la passe d'occlusion ambiante, qui ignore la transparence
+  leaves.material.positionNode = balance(float(0.85)); cones.material.positionNode = balance(positionGeometry.y.mul(0.7));
+  bareMat.positionNode = balance(clamp(positionGeometry.y, 0, 1)); trunks.material.positionNode = balance(clamp(positionGeometry.y, 0, 1).mul(0.6));
+  { // les touffes de feuilles frémissent en plus, chacune à son rythme
+    const b = balance(float(0.85)), f = sin(vT.mul(6.5).add(dot(positionLocal, vec3(900, 700, 1100)))).mul(vMoy.div(40).mul(0.00016).add(0.00003));
+    cards.material.positionNode = b.add(vec3(f, f.mul(0.6), f.negate()));
+  }
   for (const m of [leaves, cards, cones, bare]) m.setColorAt(0, _c.set(0x557744));
   const all = [trunks, leaves, cards, cones, bare];
   const _o = new Object3D(), tc = new Color(), green = new Color(0x4f6b35), dark = new Color(0x2c4430), barec = new Color(0x6d6255);
@@ -611,7 +616,7 @@ export function makeProche(E) {
     const r2 = R * R;
     // un arbre : classe (zone de végétation IGN, 9 = isolé), hauteur H et rayon de couronne cr (m, ou 0 : d'après H)
     const plant = (x, z, c, k, cls, H, cr, hA, hB) => {
-      if (nT >= MAXT - 1) return;
+      if (nT + nB >= MAXT - 1) return;
       let r = 0.3, g = 0.4, b = 0.25;
       if (c.px) { r = c.px[k] / 255; g = c.px[k + 1] / 255; b = c.px[k + 2] / 255; }
       const lum = (r + g + b) / 3;
@@ -658,7 +663,7 @@ export function makeProche(E) {
     const nn = near.length / 7, ord = Array.from({ length: nn }, (_, q) => q);
     if (nn > MAXT * 0.9) ord.sort((a, b) => near[a * 7] - near[b * 7]);
     for (const q of ord) {
-      if (nT >= MAXT - 1) break;
+      if (nT + nB >= MAXT - 1) break;
       const o = q * 7, x = near[o + 1], z = near[o + 2], lon = near[o + 3], lat = near[o + 4], s = sampleCell(lon, lat); if (!s) continue;
       const hA = hash(lon * 5e3, lat * 7e3), hB = hash(lat * 3e3 + 0.5, lon * 4e3);
       const cls = vegClass(s.c, s.k) || 9;
@@ -667,7 +672,7 @@ export function makeProche(E) {
 
     // 2) ailleurs (hauteur du sursol pas encore chargée) : arbres répartis dans les zones de végétation
     for (let gzI = Math.floor((z0 - R) / SP); gzI <= Math.ceil((z0 + R) / SP); gzI++) for (let gxI = Math.floor((x0 - R) / SP); gxI <= Math.ceil((x0 + R) / SP); gxI++) {
-      if (nT >= MAXT - 1) break;
+      if (nT + nB >= MAXT - 1) break;
       const hA = hash(gxI, gzI), hB = hash(gzI + 0.5, gxI - 0.3);
       const x = (gxI + hA * 0.9) * SP, z = (gzI + hB * 0.9) * SP;
       const d2 = (x - x0) ** 2 + (z - z0) ** 2; if (d2 > r2) continue;
@@ -728,7 +733,7 @@ export function makeProche(E) {
     const legs = [-0.09, 0.09].map(x => ({ x, th: m(new Mesh(jambe[0], matC)), sh: m(new Mesh(jambe[1], matC)) }));
     // feux allumés la nuit : blanc devant, rouge derrière
     const feux = new Mesh(feuxGeo, feuxMat); g.add(feux);
-    g.scale.setScalar(0.0042); g.visible = false; scene.add(g);
+    g.scale.setScalar(0.0032); g.visible = false; scene.add(g);
     return { g, feux, wheels, legs, lastP: null, crank: Math.random() * 6 };
   }
   const place = (o, a, b) => { _v.subVectors(b, a); const L = _v.length(); o.position.copy(a); o.quaternion.copy(_q.setFromUnitVectors(_up, _v.normalize())); o.scale.set(1, L, 1); };
@@ -744,19 +749,20 @@ export function makeProche(E) {
     });
   }
   // place de chacun par rapport au premier : avance et écart latéral (km), à l'échelle des vélos
-  const PELOTON = [[0, 0, 0xd7ff3d, 0x22262a, 0xf4f4f4], [-0.0085, 0.0024, 0x2f7fe0, 0xd9dde0, 0x17191c], [-0.0112, -0.0024, 0xf2f2ee, 0xc0392b, 0xd7ff3d], [-0.0192, 0.0014, 0xe8532f, 0x22262a, 0xf4f4f4], [-0.0218, -0.0026, 0xd7ff3d, 0x2f7fe0, 0x17191c]]
+  const PELOTON = [[0, 0, 0xd7ff3d, 0x22262a, 0xf4f4f4], [-0.0065, 0.0017, 0x2f7fe0, 0xd9dde0, 0x17191c], [-0.0085, -0.0016, 0xf2f2ee, 0xc0392b, 0xd7ff3d], [-0.0146, 0.001, 0xe8532f, 0x22262a, 0xf4f4f4], [-0.0166, -0.0017, 0xd7ff3d, 0x2f7fe0, 0x17191c]]
     .slice(0, light ? 3 : 5).map(([av, cote, ...c]) => ({ av, cote, ...coureur(...c) }));
 
   // appelé à chaque image du survol en vue rapprochée
   // place(d) → { p, dir } : point du tracé à d km du cycliste de tête, posé au sol
   function update(p, dir, ou) {
     if (!on) return;
+    decor.temps(E.temps());
     for (const r of PELOTON) {
       // chacun est posé sur la route, tourné dans le sens de la marche ; la vitesse fait tourner roues et pédalier
       const o = ou(r.av), q = o.p, d = o.dir; q.x -= d.z * r.cote; q.z += d.x * r.cote;
       r.g.position.copy(q); r.g.rotation.set(0, Math.atan2(d.x, d.z), 0);
       if (r.lastP) {
-        const dm = Math.hypot(q.x - r.lastP.x, q.z - r.lastP.z) * 1000 / 4.2;   // mètres « à l'échelle du vélo »
+        const dm = Math.hypot(q.x - r.lastP.x, q.z - r.lastP.z) * 1000 / 3.2;   // mètres « à l'échelle du vélo »
         for (const w of r.wheels) w.rotation.x += Math.min(dm / 0.34, 0.9);      // plafonné : sinon la roue semble tourner à l'envers
         r.crank += Math.min(dm / 2.2, 0.28);
       }
@@ -775,12 +781,13 @@ export function makeProche(E) {
     E.hiU.uHiK.value = on ? 1 : 0;
     for (const m of all) m.visible = on;
     for (const r of PELOTON) { r.g.visible = on; r.lastP = null; }
-    for (const c of cells.values()) if (c.mesh) c.mesh.visible = on;
+    for (const c of cells.values()) { if (c.mesh) c.mesh.visible = on; if (c.decor) c.decor.visible = on; }
+    decor.setOn(on);
     if (!on) { centre = null; popAt = null; queue.length = 0; detAt = null; E.hiU.uDetK.value = 0; for (const t of tuiles.values()) { if (t.img) t.img.close(); t.mort = true; } tuiles.clear(); }
     E.kick();
   }
   function setNight(k) { night.value = k; for (const r of PELOTON) r.feux.visible = k > 0.3; }
   // libère les images décodées (elles ne passent pas par le ramasse-miettes assez vite)
-  function destroy() { setOn(false); for (const c of cells.values()) { c.dead = true; if (c.img && c.img.close) c.img.close(); } cells.clear(); }
-  return { destroy, modeles: { feuillu, bareGeo, bareMat, leafGeo, avecEspece, lisiere, foret, ESP, pousser }, setOn, update, loin, setNight, isOn: () => on, routeChanged: () => { if (on) { drawPatch(); if (detAt) detAt.neuf = true; } } };
+  function destroy() { setOn(false); for (const c of cells.values()) { c.dead = true; decor.oublier(c); if (c.img && c.img.close) c.img.close(); } cells.clear(); }
+  return { destroy, modeles: { feuillu, bareGeo, bareMat, leafGeo, avecEspece, lisiere, foret, ESP, pousser }, setOn, update, loin, setNight, isOn: () => on, routeChanged: () => { decor.colorer(); } };
 }
