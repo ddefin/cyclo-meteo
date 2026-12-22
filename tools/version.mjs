@@ -9,7 +9,7 @@ const h = f => createHash("sha256").update(readFileSync(f)).digest("hex").slice(
 const man = JSON.parse(readFileSync("js/relief/tuiles.json", "utf8"));
 const VARIANTES = ["bureau", "mobile"], empreinte = n => `${n}?v=${h("js/relief/" + n)}`;
 man.fichiers = Object.fromEntries(VARIANTES.map(v => [v, empreinte(man.apercu.replace("%s", v))]));
-for (const t of man.tuiles) t.fichiers = Object.fromEntries(VARIANTES.map(v => [v, empreinte(t.paquet.replace("%s", v))]));
+for (const t of man.tuiles) t.fichiers = { ...Object.fromEntries(VARIANTES.map(v => [v, empreinte(t.paquet.replace("%s", v))])), bati: empreinte(t.bati) };
 man.lointain = { paquet: "lointain-%s.bin", fichiers: Object.fromEntries(VARIANTES.map(v => [v, empreinte(`lointain-${v}.bin`)])) };
 writeFileSync("js/relief/tuiles.json", JSON.stringify(man, null, 1) + "\n");
 let html = readFileSync("index.html", "utf8");
