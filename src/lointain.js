@@ -1,7 +1,8 @@
 // Paysage lointain : 400 × 400 km autour des tuiles, jusqu'à l'horizon (tools/relief/lointain.py).
 // Une seule image et une seule grille, resserrées au centre : le pixel u (-1…1) montre le point situé à T·tan(K·u) km.
 import { BufferAttribute, BufferGeometry, Mesh, MeshStandardNodeMaterial, SRGBColorSpace, Texture } from "three/webgpu";
-import { Fn, If, positionWorld, vec2, vec3, vec4, float, atan, texture, luminance, smoothstep, mix, max, fract, sin, dot, floor, length } from "three/tsl";
+import { Fn, If, positionWorld, vec2, vec3, vec4, float, atan, texture, luminance, smoothstep, mix, max, length, dFdx, dFdy } from "three/tsl";
+import { semis } from "./lampes.js";
 
 const R = 200, T = 45, K = Math.atan(R / T);
 
@@ -57,8 +58,7 @@ export function makeLointain({ light, W, D, cx, cz, hy, photo, saison, couvert, 
     // la nuit, Paris, Meaux et les autres villes (gris de la photo) s'allument à l'horizon
     const p = nPhoto.sample(uvDe(w.xz)).rgb, l = luminance(p), bv = p.b.div(max(p.g, 1e-3)), br = p.b.div(max(p.r, 1e-3));
     const ville = smoothstep(0.86, 1, bv).mul(smoothstep(0.72, 0.9, br)).mul(smoothstep(1.3, 1.6, br).oneMinus()).mul(smoothstep(0.045, 0.09, l)).mul(smoothstep(0.35, 0.5, l).oneMinus());
-    const q = w.xz.mul(7), alea = fract(sin(dot(floor(q), vec2(12.99, 78.23))).mul(43758.55)), point = smoothstep(0.45, 0.05, length(fract(q).sub(0.5)));
-    m.emissiveNode = vec3(1, 0.6, 0.27).mul(ville).mul(point.mul(alea.mul(alea).mul(alea)).mul(2.6).add(0.05)).mul(uNuit);
+    m.emissiveNode = semis(w.xz, 9, max(length(dFdx(w.xz)), length(dFdy(w.xz)))).mul(1.3).add(vec3(0.03, 0.017, 0.007)).mul(ville).mul(uNuit);
     mesh = new Mesh(geo, m); mesh.frustumCulled = false; mesh.layers.set(1);          // hors de l'occlusion ambiante
     return mesh;
   }

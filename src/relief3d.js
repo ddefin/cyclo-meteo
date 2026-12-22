@@ -25,12 +25,13 @@ import {
   uniform, uniformArray, texture, uv, positionWorld, positionLocal, positionViewDirection, normalView, cameraViewMatrix,
   vec2, vec3, vec4, float, Fn, Loop, If, mix, smoothstep, clamp, max, min, exp, sin, sqrt, pow, dot, normalize, select,
   instancedBufferAttribute, interleavedGradientNoise, texture3D, attribute, vertexColor, varying, cross, floor, fract, abs, mod, renderOutput, convertToTexture, luminance, modelWorldMatrixInverse, cameraPosition,
-  screenCoordinate, cameraProjectionMatrix, modelViewMatrix, Break, length, pass, mrt, output, screenUV, builtinAOContext
+  screenCoordinate, cameraProjectionMatrix, modelViewMatrix, Break, length, pass, mrt, output, screenUV, builtinAOContext, dFdx, dFdy
 } from "three/tsl";
 import { ao } from "three/examples/jsm/tsl/display/GTAONode.js";
 import { bloom } from "three/examples/jsm/tsl/display/BloomNode.js";
 import { fsr1 } from "three/examples/jsm/tsl/display/FSR1Node.js";
 import { makeProche } from "./proche.js";
+import { semis } from "./lampes.js";
 import { makeLointain } from "./lointain.js";
 import { makeSaison } from "./saison.js";
 import { makeCiel } from "./ciel.js";
@@ -283,11 +284,13 @@ export async function start(host, opts) {
     If(kEau.greaterThan(0.01), () => { const d = v.negate().add(nW.mul(dot(nW, v).mul(2))); r.assign(cielDe(d, max(d.y, 0.02)).mul(kEau).mul(f.mul(0.95).add(0.025))); });
     return r.add(roadU.uSkyCol.mul(roadU.uWet.mul(f).mul(kBois.oneMinus()).mul(0.3)));
   })();
-  // la nuit, les villes s'allument
-  const lampes = (wp, bati) => {
-    const q = wp.xz.mul(22), alea = fract(sin(dot(floor(q), vec2(12.99, 78.23))).mul(43758.55)), point = smoothstep(0.42, 0.05, length(fract(q).sub(0.5)));
-    return vec3(1, 0.62, 0.27).mul(smoothstep(0.25, 0.7, bati)).mul(point.mul(alea.mul(3)).add(0.06)).mul(roadU.uNuit);
-  };
+  // la nuit, les villes s'allument : des lampadaires semés sans régularité, orange ou blancs. De loin, quand ils deviennent
+  // plus petits qu'un pixel, il n'en reste que la lueur
+  const lampes = (wp, bati) => Fn(() => {
+    const r = vec3(0).toVar(), px = max(length(dFdx(wp.xz)), length(dFdy(wp.xz))).toVar();
+    If(roadU.uNuit.greaterThan(0.002), () => { r.assign(semis(wp.xz, 24, px).add(vec3(0.02, 0.011, 0.005)).mul(smoothstep(0.25, 0.7, bati)).mul(roadU.uNuit)); });
+    return r;
+  })();
   await moteurPret;
   const gpu = !!renderer.backend.isWebGPUBackend;           // sinon : repli WebGL 2
   // ombres portées : sur ordinateur, et sur mobile quand WebGPU est là (plus économe)
@@ -833,7 +836,9 @@ export async function start(host, opts) {
     // part du soleil cachée : vues d'avion, des taches d'ombre nettes passent sur le sol (voir couvert) et le soleil
     // garde sa force entre elles tant que le ciel n'est pas bouché ; au ras du sol, un voile uniforme
     const ens = near ? 0 : 1, bouche = MathUtils.clamp((wx.cloud - 80) / 20, 0, 1);
-    const veil = (ens ? bouche : MathUtils.clamp((wx.cloud - 25) / 70, 0, 1)) * 0.85 + (wx.rain > 0 ? 0.13 : 0);
+    // au ras de l'horizon, les rayons traversent la couche de nuages en longueur : il en passe bien moins
+    const rasant = MathUtils.clamp(1 - sun.el / rad(13), 0, 1), biais = rasant * MathUtils.clamp(wx.cloud / 75, 0, 1) * 0.95;
+    const veil = Math.max(ens ? bouche : MathUtils.clamp((wx.cloud - 25) / 70, 0, 1), biais) * 0.85 + (wx.rain > 0 ? 0.13 : 0);
     tacheU.k.value = night || !ens || wx.cloud < 8 ? 0 : 0.88 - bouche * 0.45;
     tacheU.seuil.value = tirages[Math.round((1 - MathUtils.clamp(wx.cloud / 100, 0.05, 0.9) * 0.85) * (tirages.length - 1))];
     // ciel clair d'après la physique : couleur du soleil à travers l'air, éclairement du ciel, horizon. L'air est plus
@@ -845,17 +850,24 @@ export async function start(host, opts) {
     const gris0 = E0 * (lum(air.soleil) * haut * 0.3 + lum(air.ciel) * 0.9), hor = night ? new Color(0x14243a) : new Color(0.97, 1, 1.05).multiplyScalar(gris0 / Math.PI * 1.25);
     const top = night ? new Color(0x030a16) : hor.clone().multiplyScalar(0.62);
     skyU.gris.value = night ? Math.max(0.35, crep) : grey;
-    roadU.uNuit.value = night ? 1 : MathUtils.clamp(1 - sun.el / rad(2), 0, 1) * 0.5;
+    // les villes s'éteignent avant le lever du soleil
+    roadU.uNuit.value = night ? MathUtils.clamp(-sun.el / rad(4) + 0.1, 0, 1) : 0;
     skyU.voile.value = MathUtils.clamp(wx.cloud / 100, 0, 1); skyU.nuit.value = night ? 1 : 0;
     fogK = 1 - grey * 0.35;
     // lumière : soleil filtré par l'air, voilé par les nuages ; ciel bleu ou gris ; nuit bleue et faible
     const fort = Math.max(air.soleil.r, air.soleil.g, air.soleil.b, 1e-3), sunCol = air.soleil.clone().multiplyScalar(1 / fort);
+    sunCol.lerp(new Color(1, 1, 1).multiplyScalar(lum(sunCol)), rasant * 0.3);      // l'œil voit l'aube moins orange qu'un capteur
     sunL.color.copy(sunCol); sunL.intensity = night || sun.el < 0 ? 0 : E0 * fort * Math.max(0, 1 - veil) * (wx.rain > 0 && ens ? 0.4 : 1);
-    uSoleil.value.copy(sunCol).multiplyScalar(sunL.intensity);
     hemi.color.copy(air.ciel).multiplyScalar(E0 * 1.15).lerp(new Color(0.94, 1, 1.08).multiplyScalar(gris0 * 1.25), 0.42 + 0.45 * Math.max(grey, veil));
     if (night) hemi.color.lerp(new Color(0x34466a).multiplyScalar(4.6), Math.max(0.5, crep));
     hemi.intensity = 1;
+    // au lever et au coucher du soleil, le ciel est bien plus clair que le sol : l'œil éclaircit le sol à part
+    if (!night) {
+      const g = MathUtils.clamp((1.5 / Math.max(sunL.intensity * lum(sunCol) * haut + lum(hemi.color), 0.02)) ** 0.36, 1, 2.3) * (near ? 1 + rasant * 0.35 : 1);
+      sunL.intensity *= 1 + (g - 1) * 0.6; hemi.color.multiplyScalar(g);
+    }
     const recu = sunL.intensity * lum(sunCol) * haut + lum(hemi.color);      // éclairement du sol
+    uSoleil.value.copy(sunCol).multiplyScalar(sunL.intensity);
     hemi.groundColor.copy(hemi.color).multiplyScalar(0.25).lerp(new Color(0.3, 0.26, 0.18).multiplyScalar(recu * 0.5), 0.6);
     sunU.uShare.value = 1 - lum(hemi.color) / (recu + 1e-3);
     // balance des blancs : l'œil corrige une partie de la teinte dorée du matin
@@ -879,7 +891,7 @@ export async function start(host, opts) {
     if (night) cloudU.uLit.value.setRGB(0.05, 0.065, 0.095);
     cloudU.uShade.value.copy(hemi.color).lerp(new Color(1, 1, 1).multiplyScalar(lum(hemi.color)), 0.55).multiplyScalar(night ? 0.06 : 0.36);
     cloudU.uDens.value = wx.rain > 0 ? 11 : 6 + grey * 4;
-    { const l = cloudU.uLit.value; l.lerp(new Color(1, 1, 1.02).multiplyScalar(lum(l)), Math.min(1, grey * 1.1)); }
+    { const l = cloudU.uLit.value; l.lerp(new Color(1, 1, 1.02).multiplyScalar(lum(l)), Math.min(1, Math.max(grey * 1.1, rasant * 0.35))); }
     skyU.lit.value.copy(cloudU.uLit.value).multiplyScalar(0.8); skyU.ombre.value.copy(cloudU.uShade.value).multiplyScalar(1.15);
     // brouillard : code météo 45/48, ou visibilité réduite
     const vis = wx.vis ?? 30;
