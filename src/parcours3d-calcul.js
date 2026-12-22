@@ -154,13 +154,14 @@ function mer(t, w, h, u) { if (P.hors) for (let j = 0, k = 0; j < h; j++) for (l
 // pas de photo hors de France : couleurs du sol selon l'altitude, bleu sombre pour la mer
 function sol(h, g) { return h > 2700 ? [205, 208, 212] : h > 2000 ? [128 + g, 124 + g, 112 + g] : h > 0.6 ? [84 + g, 98 + g, 66 + g * 0.6] : [28, 48, 66]; }
 async function photoDe(t, w, h, rang) {
-  const b = await lire(wms(PHOTO, t, w, h, "image/jpeg"), "blob", rang); if (!P.hors) return b;
-  const im = await createImageBitmap(b, { colorSpaceConversion: "none" }), [c, g] = toile(w, h); g.drawImage(im, 0, 0); im.close(); const d = g.getImageData(0, 0, w, h), p = d.data; let n = 0;
+  const b = await lire(wms(PHOTO, t, w, h, "image/jpeg"), "blob", rang), im = await createImageBitmap(b, { colorSpaceConversion: "none" });
+  if (!P.hors) { const [, g] = toile(96); g.imageSmoothingEnabled = false; g.drawImage(im, 0, 0, 96, 96); const q = g.getImageData(0, 0, 96, 96).data; let n = 0; for (let k = 0; k < q.length; k += 4) if (q[k] > 250 && q[k + 1] > 250 && q[k + 2] > 250) n++; if (n < 40) { im.close(); return b; } }
+  const [c, g] = toile(w, h); g.drawImage(im, 0, 0); im.close(); const d = g.getImageData(0, 0, w, h), p = d.data; let n = 0;
   // le relief de l'IGN déborde un peu de la frontière, pas la photo : un carré entièrement blanc est aussi un manque
   const C = 16, cw = Math.ceil(w / C), ch = Math.ceil(h / C), plein = new Uint8Array(cw * ch).fill(1);
   for (let j = 0, k = 0; j < h; j++) for (let i = 0; i < w; i++, k += 4) if (p[k] < 251 || p[k + 1] < 251 || p[k + 2] < 251) plein[(j / C | 0) * cw + (i / C | 0)] = 0;
   const blanc = (i, j) => { const a = i / C | 0, b = j / C | 0; for (let y = Math.max(0, b - 1); y <= Math.min(ch - 1, b + 1); y++) for (let x = Math.max(0, a - 1); x <= Math.min(cw - 1, a + 1); x++) if (plein[y * cw + x]) return true; return false; };
-  for (let j = 0, k = 0; j < h; j++) for (let i = 0; i < w; i++, k += 4) if (p[k] > 243 && p[k + 1] > 243 && p[k + 2] > 243) { const a = ailleurs(t, i, j, w, h) ?? (blanc(i, j) ? altitude(t, i, j, w, h) : null); if (a !== null) { const s = sol(a, 0); p[k] = s[0]; p[k + 1] = s[1]; p[k + 2] = s[2]; n++; } }
+  for (let j = 0, k = 0; j < h; j++) for (let i = 0; i < w; i++, k += 4) if (p[k] > 243 && p[k + 1] > 243 && p[k + 2] > 243) { const a = (P.hors ? ailleurs(t, i, j, w, h) : null) ?? (blanc(i, j) ? altitude(t, i, j, w, h) : null); if (a !== null) { const s = sol(a, 0); p[k] = s[0]; p[k + 1] = s[1]; p[k + 2] = s[2]; n++; } }
   if (!n) return b; g.putImageData(d, 0, 0); return c.convertToBlob({ type: "image/jpeg", quality: 0.9 });
 }
 
