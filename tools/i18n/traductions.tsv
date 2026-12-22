@@ -993,3 +993,27 @@ de chances de rester au sec	chance of staying dry	de probabilidad de no mojarse
 🎯 Chances de rester au sec : ># % (confiance faible)	🎯 Chance of staying dry: ># % (low confidence)	🎯 Probabilidad de no mojarse: ># % (confianza baja)
 🎯 Chances de rester au sec : <# % (confiance faible)	🎯 Chance of staying dry: <# % (low confidence)	🎯 Probabilidad de no mojarse: <# % (confianza baja)
 Sec d'ici # h	Dry until #:00	Seco hasta las #:00
+# --- alertes de sortie (notifications) ---
+Me prévenir si la météo change	Tell me if the weather changes	Avísame si cambia el tiempo
+Me prévenir	Notify me	Avísame
+Une notification si la pluie, le vent ou le verglas changent la donne avant le départ.	One notification if rain, wind or ice change the picture before you set off.	Una notificación si la lluvia, el viento o el hielo cambian la situación antes de salir.
+Quelques points du parcours (à # km près), l'heure et l'adresse de notification de l'appareil sont enregistrés, puis effacés au départ.	A few points of the route (rounded to # km), the time and this device's notification address are stored, then deleted when you set off.	Se guardan algunos puntos del recorrido (con # km de precisión), la hora y la dirección de notificación del dispositivo, y se borran a la hora de salida.
+Alertes activées pour cette sortie	Alerts are on for this ride	Alertas activadas para esta salida
+Vous recevrez une notification si la pluie, le vent ou le verglas changent la donne, jusqu'au départ.	You will get a notification if rain, wind or ice change the picture, until you set off.	Recibirás una notificación si la lluvia, el viento o el hielo cambian la situación, hasta la salida.
+Arrêter les alertes	Turn alerts off	Desactivar las alertas
+Sur iPhone, les alertes marchent depuis l'appli : ajoutez-la à l'écran d'accueil, puis refaites l'analyse dans l'appli.	On iPhone, alerts work from the app: add it to your Home Screen, then run the analysis again in the app.	En iPhone, las alertas funcionan desde la app: añádela a la pantalla de inicio y repite el análisis en la app.
+Les alertes demandent iOS #.# ou plus récent.	Alerts need iOS #.# or later.	Las alertas requieren iOS #.# o posterior.
+Les alertes demandent iOS # ou plus récent.	Alerts need iOS # or later.	Las alertas requieren iOS # o posterior.
+Ce navigateur ne sait pas recevoir de notifications.	This browser cannot receive notifications.	Este navegador no puede recibir notificaciones.
+Les notifications sont bloquées pour ce site : autorisez-les dans les réglages de l'appareil, puis réessayez.	Notifications are blocked for this site: allow them in your device settings, then try again.	Las notificaciones están bloqueadas para este sitio: permítelas en los ajustes del dispositivo e inténtalo de nuevo.
+Autorisation non donnée : aucune alerte ne sera envoyée.	Permission not given: no alerts will be sent.	Permiso no concedido: no se enviará ninguna alerta.
+Activation…	Turning on…	Activando…
+Une notification de confirmation vient de partir.	A confirmation notification has just been sent.	Se acaba de enviar una notificación de confirmación.
+# sorties sont déjà surveillées sur cet appareil : arrêtez-en une.	# rides are already being watched on this device: turn one off.	Ya se vigilan # salidas en este dispositivo: desactiva una.
+L'activation a échoué. Vérifiez le réseau et réessayez.	Could not turn alerts on. Check your connection and try again.	No se pudo activar. Comprueba la conexión e inténtalo de nuevo.
+L'arrêt a échoué. Vérifiez le réseau et réessayez.	Could not turn alerts off. Check your connection and try again.	No se pudo desactivar. Comprueba la conexión e inténtalo de nuevo.
+Sorties surveillées	Watched rides	Salidas vigiladas
+Revoir	View again	Ver de nuevo
+Arrêter	Stop	Detener
+Cette sortie n'est plus surveillée sur cet appareil.	This ride is no longer being watched on this device.	Esta salida ya no se vigila en este dispositivo.
+La sortie est trop loin pour être analysée aujourd'hui.	This ride is too far ahead to analyse today.	La salida es demasiado lejana para analizarla hoy.

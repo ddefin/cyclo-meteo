@@ -39,6 +39,17 @@ Il s'ouvre alors en plein écran avec une barre d'onglets (Météo, Radar, Club,
 - `js/site.js` : enregistrement du service worker, barre d'onglets (classe `.app`), invitation à installer (lien « Installer l'appli » du pied de page, ou `/#installer`), bandeau hors ligne.
 - `.htaccess` : type du manifeste et `sw.js` jamais mis en cache par Apache.
 
+## Alertes de sortie (notifications)
+
+Après une analyse, « Me prévenir » surveille la sortie jusqu'au départ. Sur iPhone : iOS 16.4 ou plus, et seulement depuis l'appli installée.
+
+- `js/alertes.js` (analyse) : abonnement aux notifications, bloc `#alerteBox`, liste « Sorties surveillées ». Le tracé reste dans le navigateur (localStorage « alertes ») ; le service reçoit 8 points au plus, arrondis à 1 km, l'heure et l'adresse de notification, effacés au départ. `sw.js` affiche la notification ; la toucher ouvre `analyse.html#sortie=<id>` et relance l'analyse.
+- `supabase/functions/alertes` : fonction du projet Supabase gratuit `cyclo-meteo-alertes` (Paris). `index.js` (inscription, arrêt, vérification), `meteo.js` (résumé, comparaison, textes fr/en/es), `push.js` (chiffrement et signature), `chaussee.js` (copie de `js/chaussee.js` faite par `tools/version.mjs`). Elle n'est **pas** déployée par GitHub : la redéployer sur Supabase après modification, sans vérification JWT.
+- `supabase/migrations` : tables dans le schéma `prive`, absent de l'API publique. La clé privée VAPID et le secret de la tâche planifiée naissent dans la base et n'en sortent pas : rien de secret dans ce dépôt.
+- Rythme : une tâche `pg_cron` passe toutes les 10 min ; chaque sortie est relue toutes les 3 h, puis toutes les heures à moins de 24 h du départ, puis toutes les 30 min à moins de 6 h. Pas de message entre 22 h et 6 h, sauf départ dans moins de 4 h.
+- Une alerte part quand un palier est franchi nettement par rapport à la dernière situation annoncée : pluie 0,3 / 2 / 6 mm (et au moins 0,5 mm d'écart), rafales 45 / 60 / 75 km/h (et au moins 8 km/h d'écart), givre ou verglas qui apparaît ou disparaît.
+- Tests : `node --test tools/alertes/test.mjs`.
+
 ## Vigilance Météo-France, alertes européennes et radar de pluie
 
 - **Vigilance** : `api/vigilance.php` (seul fichier PHP du site, exécuté par l'hébergement OVH) lit les bulletins CAP officiels de Météo-France relayés par MeteoAlarm (`https://feeds.meteoalarm.org/api/v1/warnings/feeds-france`, public, sans clé, mais sans en-tête CORS, d'où le relais). Il garde 10 min de cache (`api/.cache-vigilance.json`) et ne renvoie que les bulletins en français des 48 dernières heures. Si la source ne répond pas, il sert l'ancienne copie (moins de 12 h), sinon une erreur 503 : les pages affichent alors un lien vers vigilance.meteofrance.fr.

@@ -7,14 +7,14 @@
    La liste PRECACHE et VERSION sont réécrites par « node tools/version.mjs » : ne pas les modifier à la main. */
 
 // <precache>
-const VERSION = "bce4d5ac8d";
+const VERSION = "379ef9e498";
 const PRECACHE = [
   "/",
   "/analyse.html",
   "/comparer.html",
   "/hors-ligne.html",
-  "/js/i18n/en.js?v=a1c9c702e0",
-  "/js/i18n/es.js?v=5578ddd5bc",
+  "/js/i18n/en.js?v=af28a5a136",
+  "/js/i18n/es.js?v=2c9c6c9904",
   "/icone-velo.svg",
   "/icone-velo-180.png",
   "/icones/icone-192.png",
@@ -124,6 +124,27 @@ self.addEventListener("fetch", e => {
   if (h.endsWith("tile.openstreetmap.org"))
     return e.respondWith(cacheFirst(req, C_TILES, 400));
   // RainViewer et le reste : réseau seul.
+});
+
+// Alertes de sortie (supabase/functions/alertes). iOS exige une notification visible à chaque message reçu.
+self.addEventListener("push", e => {
+  let m = {};
+  try { m = e.data.json(); } catch (err) { /* message illisible : texte par défaut */ }
+  e.waitUntil(self.registration.showNotification(m.titre || "La météo du cyclo", {
+    body: m.corps || "La météo de votre sortie a changé.", tag: m.tag, renotify: !!m.tag,
+    icon: "/icones/icone-192.png", badge: "/icones/icone-192.png", data: { url: m.url || "/analyse.html" }
+  }));
+});
+self.addEventListener("notificationclick", e => {
+  e.notification.close();
+  const u = new URL(e.notification.data && e.notification.data.url || "/analyse.html", location.origin);
+  if (u.origin !== location.origin) return;
+  u.searchParams.set("alerte", Date.now()); // adresse neuve : la page se recharge même si elle est déjà ouverte
+  e.waitUntil((async () => {
+    const c = (await self.clients.matchAll({ type: "window", includeUncontrolled: true }))[0];
+    if (c) try { await c.focus(); await c.navigate(u.href); return; } catch (err) { /* fenêtre non pilotable */ }
+    await self.clients.openWindow(u.href);
+  })());
 });
 
 self.addEventListener("message", e => { if (e.data === "skipWaiting") self.skipWaiting(); });

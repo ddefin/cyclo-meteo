@@ -1,0 +1,75 @@
+// Tests des alertes : node --test tools/alertes/test.mjs
+import test from "node:test";
+import assert from "node:assert/strict";
+import crypto from "node:crypto";
+import { chiffrer, jeton, nouvellesCles, serviceConnu, b64 } from "../../supabase/functions/alertes/push.js";
+import { resumer, comparer, instant, silence, prochaine, messageAlerte, messageAccueil } from "../../supabase/functions/alertes/meteo.js";
+
+const S = { id: "x", langue: "fr", titre: "Boucle 92 km", jour: "2026-12-27", depart_min: 540, duree_min: 240, points: [{ lat: 48.8, lon: 2.8, t: 0 }, { lat: 48.9, lon: 3, t: 120 }] };
+const heures = Array.from({ length: 72 }, (_, i) => new Date(Date.parse("2026-12-26T00:00Z") + i * 36e5).toISOString().slice(0, 16));
+const meteo = (o = {}) => S.points.map(() => {
+  const h = { time: heures, precipitation: heures.map(() => 0), wind_gusts_10m: heures.map(() => 30), temperature_2m: heures.map(() => 8), relative_humidity_2m: heures.map(() => 70), dew_point_2m: heures.map(() => 3), is_day: heures.map(() => 1) };
+  for (const k in o) for (const t in o[k]) h[k][heures.indexOf(t)] = o[k][t];
+  return { hourly: h };
+});
+
+test("notification : le téléphone relit le message (déchiffrement RFC 8291 indépendant)", async () => {
+  const ua = crypto.createECDH("prime256v1"); ua.generateKeys(); const auth = crypto.randomBytes(16);
+  const m = Buffer.from(await chiffrer("Pluie à 11 h 🌧", b64(ua.getPublicKey()), b64(auth)));
+  const sel = m.subarray(0, 16), n = m[20], as = m.subarray(21, 21 + n), c = m.subarray(21 + n);
+  assert.equal(m.readUInt32BE(16), 4096); assert.equal(n, 65);
+  const hk = (salt, ikm, info, len) => Buffer.from(crypto.hkdfSync("sha256", ikm, salt, info, len));
+  const ikm = hk(auth, ua.computeSecret(as), Buffer.concat([Buffer.from("WebPush: info\0"), ua.getPublicKey(), as]), 32);
+  const d = crypto.createDecipheriv("aes-128-gcm", hk(sel, ikm, "Content-Encoding: aes128gcm\0", 16), hk(sel, ikm, "Content-Encoding: nonce\0", 12));
+  d.setAuthTag(c.subarray(-16));
+  const clair = Buffer.concat([d.update(c.subarray(0, -16)), d.final()]);
+  assert.equal(clair.at(-1), 2); assert.equal(clair.subarray(0, -1).toString(), "Pluie à 11 h 🌧");
+});
+test("signature VAPID vérifiable avec la clé publique", async () => {
+  const k = await nouvellesCles(), [a, b, s] = (await jeton("https://web.push.apple.com/abc", k, "https://www.lameteoducyclo.fr")).split(".");
+  const pub = crypto.createPublicKey({ key: { kty: "EC", crv: "P-256", x: k.jwk.x, y: k.jwk.y }, format: "jwk" });
+  assert.ok(crypto.verify("sha256", Buffer.from(a + "." + b), { key: pub, dsaEncoding: "ieee-p1363" }, Buffer.from(s, "base64url")));
+  assert.equal(JSON.parse(Buffer.from(b, "base64url")).aud, "https://web.push.apple.com");
+});
+test("seuls les services de notification sont appelés", () => {
+  assert.ok(serviceConnu("https://web.push.apple.com/x")); assert.ok(serviceConnu("https://fcm.googleapis.com/fcm/send/x"));
+  for (const u of ["http://web.push.apple.com/x", "https://exemple.fr/push.apple.com", "https://push.apple.com.exemple.fr/", "https://fauxpush.apple.com.fr", "https://web.push.apple.com:8443/", "x"]) assert.ok(!serviceConnu(u), u);
+});
+test("la pluie notée à 11 h tombe entre 10 h et 11 h", () => {
+  const r = resumer(S, meteo({ precipitation: { "2026-12-27T11:00": 3 } }));
+  assert.equal(r.pluie, 3); assert.equal(r.tPluie, 600);
+  // tombée avant le départ : ne compte pas
+  assert.equal(resumer(S, meteo({ precipitation: { "2026-12-27T09:00": 3 } })).pluie, 0);
+});
+test("alerte sur un vrai changement, pas sur un frémissement", () => {
+  const b = resumer(S, meteo());
+  assert.deepEqual(comparer(b, b), []);
+  assert.deepEqual(comparer(b, { ...b, pluie: 0.4 }), []);
+  assert.deepEqual(comparer(b, { ...b, pluie: 3 }), [{ quoi: "pluie", pire: true }]);
+  assert.deepEqual(comparer({ ...b, rafale: 44 }, { ...b, rafale: 47 }), []);
+  assert.deepEqual(comparer({ ...b, rafale: 62 }, { ...b, rafale: 40 }), [{ quoi: "vent", pire: false }]);
+});
+test("verglas : route humide et 0 °C", () => {
+  const r = resumer(S, meteo({ precipitation: { "2026-12-27T08:00": 1 }, temperature_2m: { "2026-12-27T09:00": 0 } }));
+  assert.equal(r.route, 2); assert.equal(r.tRoute, 540);
+  const m = messageAlerte(S, resumer(S, meteo()), r, comparer(resumer(S, meteo()), r));
+  assert.equal(m.titre, "La météo se dégrade"); assert.match(m.corps, /Risque de verglas vers 9 h 00/);
+});
+test("messages dans les trois langues", () => {
+  const a = resumer(S, meteo()), b = { ...a, pluie: 4.2, tPluie: 645, rafale: 62, tRafale: 700 };
+  for (const langue of ["fr", "en", "es"]) {
+    const m = messageAlerte({ ...S, langue }, a, b, comparer(a, b)); console.log(m.titre, "|", m.corps.replace("\n", " / "));
+    console.log(messageAccueil({ ...S, langue }, a).corps.replace("\n", " / "));
+    assert.doesNotMatch(m.corps + m.titre, /undefined|null|NaN/);
+  }
+});
+test("heure locale, nuit et rythme", () => {
+  assert.equal(new Date(instant("2026-12-27", 540, "Europe/Paris")).toISOString(), "2026-12-27T08:00:00.000Z");
+  assert.equal(new Date(instant("2027-03-28", 540, "Europe/Paris")).toISOString(), "2027-03-28T07:00:00.000Z"); // jour du changement d'heure
+  const s = { ...S, depart: "2026-12-27T08:00:00Z" }, a = x => Date.parse(x);
+  assert.ok(silence(s, a("2026-12-26T22:30Z"))); assert.ok(!silence(s, a("2026-12-26T20:30Z"))); assert.ok(!silence(s, a("2026-12-27T04:30Z")));
+  assert.equal(prochaine(a(s.depart), a("2026-12-27T06:00Z")) - a("2026-12-27T06:00Z"), 18e5);
+});
+test("prévision incomplète : erreur plutôt qu'une fausse bonne nouvelle", () => {
+  const m = meteo(); m.forEach(x => x.hourly.precipitation.fill(null)); assert.throws(() => resumer(S, m));
+});
