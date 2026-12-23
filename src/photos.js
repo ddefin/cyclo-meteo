@@ -22,6 +22,12 @@ export const sources = (lo, la) => [...(enFrance(lo, la) ? [{ nom: "fr", u: ignP
 export const merX = (lo, z) => (lo + 180) / 360 * 2 ** z, merY = (la, z) => (1 - Math.asinh(Math.tan(la * Math.PI / 180)) / Math.PI) / 2 * 2 ** z;
 export const lonDe = (x, z) => x / 2 ** z * 360 - 180, latDe = (y, z) => Math.atan(Math.sinh(Math.PI * (1 - 2 * y / 2 ** z))) * 180 / Math.PI;
 
+// l'image satellite est plus sombre et plus verte que la photo de l'IGN, pour laquelle les couleurs du moteur sont réglées :
+// correspondance des quantiles, mesurée sur douze secteurs de France
+const COURBES = [[[0, 0], [11, 16], [17, 29], [25, 43], [39, 60], [64, 91], [91, 133], [131, 200], [255, 255]], [[0, 0], [26, 45], [36, 52], [45, 60], [58, 80], [75, 105], [92, 134], [130, 192], [255, 255]], [[0, 0], [27, 14], [32, 25], [37, 35], [47, 54], [59, 79], [71, 100], [100, 150], [255, 255]]]
+  .map(l => Uint8Array.from({ length: 256 }, (_, v) => { const i = Math.max(1, l.findIndex(p => p[0] >= v)), [a, b] = l[i - 1], [c, d] = l[i]; return b + (d - b) * (v - a) / (c - a); }));
+export function accorder(p) { const [R, G, B] = COURBES; for (let k = 0; k < p.length; k += 4) if (p[k + 2] <= p[k + 1] * 1.12) { p[k] = R[p[k]]; p[k + 1] = G[p[k + 1]]; p[k + 2] = B[p[k + 2]]; } }
+
 const toile = () => { const c = new OffscreenCanvas(256, 256); return [c, c.getContext("2d", { willReadFrequently: true })]; };
 // prendre(url) → Blob ; rend une image, ou null
 export async function photo(z, x, y, prendre) {
@@ -30,8 +36,8 @@ export async function photo(z, x, y, prendre) {
   if ([[-m, -m], [m, -m], [-m, m], [m, m]].every(([a, b]) => enFrance(lo + a, la + b))) return createImageBitmap(await prendre(ignPM(z, x, y)));
   for (const s of sources(lo, la)) {
     let im; try { im = await createImageBitmap(await prendre(s.u(z, x, y)), { colorSpaceConversion: "none" }); } catch (e) { if (e && e.message === "abandonné") throw e; continue; }
-    if (s.nom === "sat") { couches.push(im); break; }
     const [c, g] = toile(); g.drawImage(im, 0, 0, 256, 256); const d = g.getImageData(0, 0, 256, 256), p = d.data; let n = 0;
+    if (s.nom === "sat") { im.close(); accorder(p); g.putImageData(d, 0, 0); couches.push(c); break; }
     for (let k = 0; k < p.length; k += 4) if (p[k + 3] < 128 || (p[k] > 249 && p[k + 1] > 249 && p[k + 2] > 249)) { p[k + 3] = 0; n++; }
     // quelques pixels blancs : un toit ou de la neige, pas un manque
     if (n < 1300) { couches.push(im); break; }

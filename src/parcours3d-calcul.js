@@ -11,7 +11,7 @@
 //   bati      → maisons d'un bloc de ~4 km, une par une
 //   lointain  → 400 km de paysage jusqu'à l'horizon
 import { altitudes } from "./mnt.js";
-import { enFrance, photo as tuilePhoto, satellite, merX, merY, lonDe, latDe } from "./photos.js";
+import { enFrance, photo as tuilePhoto, satellite, accorder, merX, merY, lonDe, latDe } from "./photos.js";
 
 const GEO = "https://data.geopf.fr", KM = 111.2;
 const Z = "ELEVATION.ELEVATIONGRIDCOVERAGE.HIGHRES", PHOTO = "ORTHOIMAGERY.ORTHOPHOTOS";
@@ -141,10 +141,10 @@ async function plan({ trace, leger }) {
     const d = z[k] - ((i ? z[k - 1] : 0) + (j ? z[k - nx] : 0) - (i && j ? z[k - nx - 1] : 0));
     if (d > -128 && d < 128) A[o++] = d; else { A[o++] = 128; A[o++] = d & 255; A[o++] = d >> 8 & 255; }
   }
-  const parts = { alti: A.slice(0, o) }, neutre = await vide("rgb(128,128,128)"), noir = await vide("#000");
+  const parts = { alti: A.slice(0, o) }, vite = p => Promise.race([p.catch(() => null), pause(P.long > 1 || P.etranger ? 1500 : 60000).then(() => null)]), neutre = await vide("rgb(128,128,128)"), noir = await vide("#000");
   await Promise.all(M.tuiles.map(async t => {
     const w = leger ? 256 : 512, h = Math.round(w * t.h / t.w);
-    const fr = part(t) < 1, [ph, fo, cu, sa] = await Promise.all([photoDe(t, w, h, 0), fr ? foret(t, w, h, 0).catch(() => null) : null, fr ? cultures(t, w, h, 0).catch(() => null) : null, vuDuCiel(t, w, h, 0)]), sur = marier(t, w, h, fo, sa);
+    const fr = part(t) < 1, [ph, fo, cu, sa] = await Promise.all([photoDe(t, w, h, 0), fr ? vite(foret(t, w, h, 0)) : null, fr ? vite(cultures(t, w, h, 0)) : null, P.etranger && z0 < 5 ? vuDuCiel(t, w, h, 0) : null]), sur = marier(t, w, h, fo, sa);
     Object.assign(parts, { [t.nom + "/photo"]: ph, [t.nom + "/sursol"]: sur ? await png(sur, w, h) : noir, [t.nom + "/bati"]: noir, [t.nom + "/micro"]: neutre, [t.nom + "/cultures"]: cu ? await png(cu, w, h) : noir, [t.nom + "/eau"]: P.hors ? await png(mer(t, w, h, new Uint8Array(w * h), sa), w, h) : noir });
   }));
   return { M, apercu: paquet(parts) };
@@ -164,12 +164,12 @@ function part(t) { if (!P.hors) return 0; let n = 0; for (let j = 0; j < 40; j++
 // photo d'un rectangle : chaque tuile est posée à sa place (l'écart de projection est négligeable à cette échelle)
 const memoire = new Map();                        // image satellite : lue pour la photo, les forêts et l'horizon
 const image = (u, rang) => { let p = memoire.get(u); if (!p) { p = lire(u, "blob", rang, 2); p.catch(() => memoire.delete(u)); memoire.set(u, p); if (memoire.size > 700) memoire.delete(memoire.keys().next().value); } return p; };
-async function mosaique(b, w, h, rang, sat, zmax = 17) {
+async function mosaique(b, w, h, rang, sat, zmax = 17, accord = false) {
   const z = borne(Math.ceil(Math.log2(w * 360 / (b.lo1 - b.lo0) / 256) - 0.35), 3, zmax), [c, g] = toile(w, h), l = []; let ok = 0;
   const X = x => (lonDe(x, z) - b.lo0) / (b.lo1 - b.lo0) * w, Y = y => (b.la1 - latDe(y, z)) / (b.la1 - b.la0) * h;
   for (let y = Math.floor(merY(b.la1, z)); y <= Math.floor(merY(b.la0, z)); y++) for (let x = Math.floor(merX(b.lo0, z)); x <= Math.floor(merX(b.lo1, z)); x++)
     l.push((sat ? image(satellite(z, x, y), rang).then(createImageBitmap) : tuilePhoto(z, x, y, u => image(u, rang))).then(im => { if (!im) return; const x0 = Math.floor(X(x)), y0 = Math.floor(Y(y)); g.drawImage(im, x0, y0, Math.ceil(X(x + 1)) - x0, Math.ceil(Y(y + 1)) - y0); im.close(); ok++; }).catch(() => { }));
-  await Promise.all(l); if (ok < l.length * 0.5) throw new Error("photo du monde absente");
+  await Promise.all(l); if (accord) { const d = g.getImageData(0, 0, w, h); accorder(d.data); g.putImageData(d, 0, 0); } if (ok < l.length * 0.5) throw new Error("photo du monde absente");
   return c;
 }
 // forêts et eau d'après la couleur du satellite ; coefficients ajustés sur le masque de forêt de l'IGN (14 secteurs, 82 % d'accord)
@@ -211,7 +211,8 @@ function marier(t, w, h, ign, sa) {
 function sol(h, g) { return h > 2700 ? [205, 208, 212] : h > 2000 ? [128 + g, 124 + g, 112 + g] : h > 0.6 ? [84 + g, 98 + g, 66 + g * 0.6] : [28, 48, 66]; }
 async function photoDe(t, w, h, rang) {
   const manque = P.etranger ? part(t) : 0;
-  if (manque === 1) return (await mosaique(t, w, h, rang)).convertToBlob({ type: "image/jpeg", quality: 0.9 });
+  // très long parcours : pour la première image, les tuiles toutes prêtes arrivent bien avant une photo faite sur mesure
+  if (manque === 1 || (P.long > 1 && !rang)) return (await mosaique(t, w, h, rang)).convertToBlob({ type: "image/jpeg", quality: 0.9 });
   const ailleursVu = manque > 0.01 ? await mosaique(t, w, h, rang).then(c => c.getContext("2d").getImageData(0, 0, w, h).data).catch(() => null) : null;
   const b = await lire(wms(PHOTO, t, w, h, "image/jpeg"), "blob", rang), im = await createImageBitmap(b, { colorSpaceConversion: "none" });
   if (!P.hors) { const [, g] = toile(96); g.imageSmoothingEnabled = false; g.drawImage(im, 0, 0, 96, 96); const q = g.getImageData(0, 0, 96, 96).data; let n = 0; for (let k = 0; k < q.length; k += 4) if (q[k] > 250 && q[k + 1] > 250 && q[k + 2] > 250) n++; if (n < 40) { im.close(); return b; } }
@@ -388,7 +389,7 @@ async function lointain() {
   const { M, kx, leger, long, etranger } = P, R = 200 * long, T = 45 * long, K = Math.atan(R / T), n = leger ? 1024 : 1792, m = leger ? 192 : 448;
   const boite = d => ({ lo0: M.lonc - d / kx, lo1: M.lonc + d / kx, la0: M.latc - d / KM, la1: M.latc + d / KM });
   const etages = await Promise.all((leger ? [70, 200] : [50, 100, 200]).map(async e => {
-    const q = leger ? 900 : 1400, d = e * long; if (etranger) return mosaique(boite(d), q, q, 1, true).then(c => ({ d, q, p: c.getContext("2d").getImageData(0, 0, q, q).data })).catch(() => null);
+    const q = leger ? 900 : 1400, d = e * long; if (etranger) return mosaique(boite(d), q, q, 1, true, 13, true).then(c => ({ d, q, p: c.getContext("2d").getImageData(0, 0, q, q).data })).catch(() => null);
     try { return { d, q, p: await pixels(await lire(wms(PHOTO, boite(d), q, q, "image/jpeg"), "blob", 1), q, q) }; } catch (e) { return null; }
   }));
   const E = etages.filter(Boolean); if (!E.length) throw new Error("lointain absent");
@@ -418,7 +419,7 @@ async function lointain() {
 }
 
 // ---------- noms : villes et villages proches du tracé, cols ----------
-async function noms({ trace }) {
+async function noms({ trace, villes }) {
   const { kx } = P, fr = trace.filter(p => enFrance(p[1], p[0])), hors = P.etranger ? trace.filter(p => !enFrance(p[1], p[0])) : [], mn = (l, f) => l.reduce((a, b) => f(a, b));
   // en France : IGN, par étapes de 150 km au plus
   const etapes = []; let e = []; for (const p of fr) { e.push(p); const la = e.map(q => q[0]), lo = e.map(q => q[1]); if (e.length % 40 === 0 && ((mn(la, Math.max) - mn(la, Math.min)) * KM > 150 || (mn(lo, Math.max) - mn(lo, Math.min)) * kx > 150)) { etapes.push(e); e = []; } } if (e.length) etapes.push(e);
@@ -430,19 +431,22 @@ async function noms({ trace }) {
     const mettre = (fs, o) => { for (const f of fs) if (f.geometry && f.properties.toponyme) o.push([f.properties.toponyme.replace(/^(commune|ville) (de |d.)(?=\S)/i, ""), ...pt(f.geometry), +f.properties.importance || 9]); };
     mettre(v, V); mettre(c, C);
   }));
-  // ailleurs : OpenStreetMap
+  // ailleurs : liste de villes du site (GeoNames, voir tools/villes.mjs), cols d'OpenStreetMap
   if (hors.length > 1) {
+    const cases = new Set(); for (const [y, x] of hors) for (const u of [-0.1, 0.1]) for (const v of [-0.1, 0.1]) cases.add(Math.floor((x + u) / 10) + "_" + Math.floor((y + v) / 10));
+    await Promise.all([...cases].map(async k => { try { for (const v of await lire(villes + k + ".json", "json", 1, 2)) V.push(v); } catch (e) { /* carré sans ville, ou hors d'Europe */ } }));
     const pas = Math.max(1, Math.ceil(hors.length / 90)), l = hors.filter((_, i) => i % pas === 0 || i === hors.length - 1).map(p => p[0].toFixed(3) + "," + p[1].toFixed(3)).join(",");
-    const q = `[out:json][timeout:20];(node[place~"^(city|town|village)$"](around:2500,${l});node[mountain_pass=yes][name](around:1200,${l}););out body 600;`;
+    const q = `[out:json][timeout:20];node[mountain_pass=yes][name](around:1200,${l});out body 100;`;
     for (const srv of ["https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter"]) try {
       const c = new AbortController(), t = setTimeout(() => c.abort(), 22000); let r; try { r = await fetch(srv, { method: "POST", body: new URLSearchParams({ data: q }), signal: c.signal }); if (!r.ok) throw new Error("HTTP " + r.status); r = await r.json(); } finally { clearTimeout(t); }
-      for (const n of r.elements) if (n.tags && n.tags.name) n.tags.place ? V.push([n.tags.name, n.lon, n.lat, { city: 1, town: 2 }[n.tags.place] || 4]) : C.push([n.tags.name, n.lon, n.lat, 9]);
+      for (const n of r.elements) if (n.tags && n.tags.name) C.push([n.tags.name, n.lon, n.lat, 9]);
       break;
-    } catch (e) { /* serveur occupé : on essaie le suivant ; sinon, la vue reste sans noms */ }
+    } catch (e) { /* serveur occupé : on essaie le suivant ; sinon, la vue reste sans noms de cols */ }
   }
+  const la0 = mn(trace.map(p => p[0]), Math.min) - 0.1, la1 = mn(trace.map(p => p[0]), Math.max) + 0.1, lo0 = mn(trace.map(p => p[1]), Math.min) - 0.1, lo1 = mn(trace.map(p => p[1]), Math.max) + 0.1, ici = l => l.filter(([, x, y]) => x > lo0 && x < lo1 && y > la0 && y < la1);
   const dist = (x, y) => { let d = 1e9, k = 0; trace.forEach((p, i) => { const e = Math.hypot((p[1] - x) * kx, (p[0] - y) * KM); if (e < d) { d = e; k = i; } }); return [d, k]; };
-  const liste = (l, r, kind) => l.map(([n, x, y, imp]) => { const [d, k] = dist(x, y); return { text: n.replace(/^\S/, c => c.toUpperCase()), lon: kind === "col" ? trace[k][1] : x, lat: kind === "col" ? trace[k][0] : y, d, k, imp, kind }; }).filter(e => e.d < r);
-  return { villes: liste(V, 1.8, "ville").sort((a, b) => a.imp - b.imp || a.d - b.d).slice(0, P.long > 1 ? 60 : 24), cols: liste(C, 0.15, "col") };
+  const liste = (l, r, kind) => l.map(([n, x, y, imp]) => { const [d, k] = dist(x, y); return { text: n.replace(/^\S/, c => c.toUpperCase()), lon: kind === "col" ? trace[k][1] : x, lat: kind === "col" ? trace[k][0] : y, d, k, imp, kind }; }).filter(e => e.d < (e.imp < 3 ? r * (kind === "col" ? 1 : 2) : r));
+  return { villes: liste(ici(V), 1.8, "ville").sort((a, b) => a.imp - b.imp || a.d - b.d).slice(0, P.long > 1 ? 60 : 24), cols: liste(ici(C), 0.15, "col") };
 }
 
 const TACHES = { plan, noms, lointain, bati: ({ cle }) => bati(cle), fin: async ({ nom }) => emballer(await fin(nom)), couloir: ({ nom }, dire) => couloir(nom, (n, sur) => dire({ n, sur })) };

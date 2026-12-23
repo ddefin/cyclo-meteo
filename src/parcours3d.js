@@ -56,9 +56,15 @@ export async function ouvrir(el, adresses, donnees, dire = () => { }) {
   const FR = '<a href="https://geoservices.ign.fr/" target="_blank" rel="noopener">IGN</a> (BD ORTHO, RGE ALTI, BD TOPO, RPG)';
   function sourcer(route) {
     const l = credits(route).map(([u, n]) => `<a href="${u}" target="_blank" rel="noopener">${n}</a>`); if (!l.length) return;
-    const s = $(".v3-src"); s.innerHTML = s.innerHTML.replace(/^© .*?RPG\)/, "© " + [...(route.some(p => enFrance(p[1], p[0])) ? [FR] : []), ...l, '<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'].join(" · "));
+    const s = $(".v3-src"); s.innerHTML = s.innerHTML.replace(/^© .*?RPG\)/, "© " + [...(route.some(p => enFrance(p[1], p[0])) ? [FR] : []), ...l, '<a href="https://www.geonames.org/" target="_blank" rel="noopener">GeoNames</a>', '<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'].join(" · "));
   }
   // « Au ras du sol » a besoin des routes, des maisons et du relief fin de l'IGN
+  // vue d'ensemble : le temps à mi-parcours ; s'il y fait nuit, celui du passage le plus proche du milieu de la journée
+  const ensemble = () => {
+    const h = d => { const e = Math.abs((D.info(d).t - D.midi) % 1440); return Math.min(e, 1440 - e); }; let d = D.total / 2;
+    if (h(d) > 210) for (let i = 0; i <= 60; i++) if (h(i / 60 * D.total) < h(d) - 1) d = i / 60 * D.total;
+    vue.setWeather(D.meteo(d));
+  };
   const presPossible = () => { const p = point(pos); return enFrance(p.lon, p.lat); };
   async function monter() {
     const trace = alleger(D.trace, 0.004), route = alleger(D.trace, 0.05);
@@ -74,12 +80,12 @@ export async function ouvrir(el, adresses, donnees, dire = () => { }) {
       colors: { head: "#ff5d3a", tail: "#3bdb8b", cross: "#ffc531" }
     });
     if (fini) return vue.destroy();
-    vue.setWeather(D.meteo(D.total / 2)); reperes();
+    ensemble(); reperes();
     neiger(vue);
     // ensuite, sans gêner l'affichage : hauteurs mesurées autour du tracé, puis noms des villages et des cols
     const v = vue;
     fond = (async () => {
-      T.faire("noms", { trace: alleger(D.trace, 0.12) }).then(n => { if (vue === v && !fini) placerNoms(n); }).catch(() => { });
+      T.faire("noms", { trace: alleger(D.trace, D.total > 3e5 ? 0.4 : 0.12), villes: new URL("js/villes/", document.baseURI).href }).then(n => { if (vue === v && !fini) placerNoms(n); }).catch(() => { });
       for (const t of M.tuiles) { try { const b = await T.faire("couloir", { nom: t.nom }); if (fini || vue !== v) return; if (b) await v.majTuile(t.nom, b); } catch (e) { if (!fini) console.debug("couloir", t.nom, e.message); } }
     })();
   }
@@ -104,7 +110,7 @@ export async function ouvrir(el, adresses, donnees, dire = () => { }) {
   function placerNoms({ villes, cols }) {
     const g = [], loin = (a, m) => g.every(b => Math.hypot((a.lat - b.lat) * KM, (a.lon - b.lon) * 73) > m), d0 = { lat: D.trace[0].lat, lon: D.trace[0].lon }; g.push(d0);
     for (const c of cols) if (loin(c, 0.4)) g.push(c);
-    for (const v of villes) if (g.length < (leger ? 9 : D.total > 3e5 ? 24 : 16) && loin(v, D.total / 14000)) g.push(v);
+    for (const v of villes) if (g.length < (leger ? 9 : D.total > 3e5 ? 24 : 16) && loin(v, Math.min(D.total / 14000, 25))) g.push(v);
     vue.addMarkers(g.slice(1));
   }
 
@@ -167,7 +173,7 @@ export async function ouvrir(el, adresses, donnees, dire = () => { }) {
       if (d !== undefined) placer(d); else if (pos > D.total * 0.995) placer(0);
       $(".v3-info").hidden = false;
       vue.flyover({ seconds: D.total < 4e5 ? D.total / 900 : 444 + (D.total - 4e5) / 3000, u: borne(pos / D.total, 0, 0.9998), rythme: RYTHMES[r][0], wxAt: u => D.meteo(u * D.total), onStep: u => { placer(u * D.total); if ($(".v3-pres").hidden === presPossible()) { if (vue.near() && !presPossible()) vue.setNear(false); boutons(); } },
-        onEnd: f => { boutons(); if (f) { placer(0); $(".v3-info").hidden = true; vue.setWeather(D.meteo(D.total / 2)); } } });
+        onEnd: f => { boutons(); if (f) { placer(0); $(".v3-info").hidden = true; ensemble(); } } });
       vue.pauseFly(!o);
     } else { if (d !== undefined) { placer(d); vue.allerA(borne(pos / D.total, 0, 0.9998)); } vue.pauseFly(!o); }
     boutons();
@@ -193,7 +199,7 @@ export async function ouvrir(el, adresses, donnees, dire = () => { }) {
   return {
     moteur: () => vue, fond: () => fond, d: donnees,
     // seule la météo ou l'heure change : le décor reste ; autre tracé : la page ouvre une nouvelle vue
-    maj(d) { if (d.trace !== D.trace) return false; D = d; prevoir(); if (enVol()) vue.stopFly(false); couleurs(); vue.teindre(); vue.setWeather(D.meteo(D.total / 2)); if (d.jour !== jourNeige) { jourNeige = d.jour; neiger(vue); } placer(0); $(".v3-info").hidden = true; boutons(); return true; },
+    maj(d) { if (d.trace !== D.trace) return false; D = d; prevoir(); if (enVol()) vue.stopFly(false); couleurs(); vue.teindre(); ensemble(); if (d.jour !== jourNeige) { jourNeige = d.jour; neiger(vue); } placer(0); $(".v3-info").hidden = true; boutons(); return true; },
     couleurs() { couleurs(); vue.teindre(); profil(); },
     montrer(d) { if (d === null || (enVol() && !arrete())) return; if (enVol()) return; placer(d); $(".v3-info").hidden = false; vue.setWeather(D.meteo(d)); },
     survoler: () => voler(true), arreter: () => { if (enVol()) { vue.pauseFly(true); boutons(); } vue.veille(true); }, aller: d => voler(false, d), pres: v => { vue.setNear(v && presPossible()); boutons(); }, redim() { vue.veille(false); profil(); }, fermer
