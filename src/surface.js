@@ -166,7 +166,7 @@ export function makeSurface(E) {
     const gn = decoder(geo.rg);
     col = col.mul(smoothstep(0.3, 0.75, length(gn)).mul(kBois).mul(0.42).oneMinus());
     // givre, neige, pluie
-    col = mix(col, vec3(0.86, 0.9, 0.95), uFrost.mul(mix(0.82, 0.35, kBois)).mul(kEau.oneMinus()));
+    col = mix(col, vec3(0.86, 0.9, 0.95), max(uFrost.mul(mix(0.82, 0.35, kBois)), E.neige(sqrt(max(float(1).sub(dot(gn, gn)), 0)), gn.y).mul(mix(0.96, 0.5, kBois))).mul(kEau.oneMinus()));
     col = col.mul(uWet.mul(0.3).oneMinus());
     // bord des tuiles : fondu dans le paysage lointain
     const bord = min(float(W / 2).sub(abs(wp.x)), float(D / 2).sub(abs(wp.z)));

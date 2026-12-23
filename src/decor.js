@@ -71,7 +71,7 @@ export function makeDecor(E, VS) {
     herbeMat.positionNode = t.xyz.add(q).add(vec3(dir.x.mul(houle), 0, dir.y.mul(houle)));
     herbeMat.normalNode = transformNormalToView(vec3(0, 1, 0));
     const vert = mix(vec3(0.1, 0.15, 0.035), vec3(0.075, 0.12, 0.03), E.uHiver), paille = mix(vec3(0.34, 0.29, 0.14), vec3(0.25, 0.2, 0.12), E.uHiver);
-    herbeMat.colorNode = vec4(mix(mix(vert, paille, th.y), vec3(0.75, 0.8, 0.85), E.uFrost.mul(0.5)).mul(varying(y).mul(0.75).add(0.45)), 1);
+    herbeMat.colorNode = vec4(mix(mix(vert, paille, th.y), vec3(0.75, 0.8, 0.85), max(E.uFrost.mul(0.5), E.neige().mul(0.9))).mul(varying(y).mul(0.75).add(0.45)), 1);
   }
   let pres = null;                                  // mailles de 40 m proches du tracé
   const maille = (x, z) => Math.floor(x * 25) + "," + Math.floor(z * 25);
@@ -110,7 +110,7 @@ export function makeDecor(E, VS) {
   const beton = new MeshStandardNodeMaterial({ roughness: 0.92, metalness: 0, side: DoubleSide });
   {
     const n = texture3D(E.bruit, positionWorld.mul(vec3(60, 25, 60)), 0).r, n2 = texture3D(E.bruit, positionWorld.mul(410), 0).r;
-    beton.colorNode = vec4(mix(vec3(0.36, 0.35, 0.33).mul(n.mul(0.55).add(0.7)).mul(n2.mul(0.25).add(0.87)).mul(E.uWet.mul(0.3).oneMinus()), vec3(0.8, 0.83, 0.87), E.uFrost.mul(0.35)), 1);
+    beton.colorNode = vec4(mix(vec3(0.36, 0.35, 0.33).mul(n.mul(0.55).add(0.7)).mul(n2.mul(0.25).add(0.87)).mul(E.uWet.mul(0.3).oneMinus()), vec3(0.8, 0.83, 0.87), max(E.uFrost.mul(0.35), E.neige().mul(0.3))), 1);
   }
   function ouvrages(O, A) {
     if (!O.length) return null;
