@@ -27,7 +27,7 @@ export async function ouvrir(el, adresses, donnees, dire = () => { }) {
   const calme = matchMedia("(prefers-reduced-motion:reduce)").matches;
   const leger = matchMedia("(pointer:coarse)").matches || matchMedia("(max-width:720px)").matches || (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) < 4;
   el.innerHTML = `<div class="v3-carte v3-moteur"></div>
-<div class="v3-info" hidden><b class="v3-km" translate="no"></b><span class="v3-heure" translate="no"></span><span><i class="v3-fl" aria-hidden="true">↑</i> <em class="v3-sens"></em> <b class="v3-vent" translate="no"></b></span><span class="v3-temps" translate="no"></span></div>
+<div class="v3-info" hidden><b class="v3-km" translate="no"></b><span class="v3-heure" translate="no"></span><span><i class="v3-fl" aria-hidden="true">↑</i> <em class="v3-sens"></em> <b class="v3-vent" translate="no"></b></span><span class="v3-raf"></span><span class="v3-ciel"></span><span class="v3-temps" translate="no"></span><span class="v3-suite"></span></div>
 <div class="v3-cote"><button type="button" class="v3-b" data-a="plein" aria-label="Plein écran" title="Plein écran">${svg("plein")}</button><button type="button" class="v3-b" data-a="tout" aria-label="Tout le parcours" title="Tout le parcours">${svg("tout")}</button><button type="button" class="v3-b" data-a="plus" aria-label="Zoomer">+</button><button type="button" class="v3-b" data-a="moins" aria-label="Dézoomer">−</button></div>
 <div class="v3-bar"><button type="button" class="v3-go" data-a="vol"></button><button type="button" class="v3-pres" data-a="pres" aria-pressed="false" hidden>Au ras du sol</button><div class="v3-ligne"><canvas aria-hidden="true"></canvas><input type="range" min="0" max="1000" value="0" aria-label="Position sur le parcours"></div><button type="button" class="v3-vit" data-a="vitesse" aria-label="Vitesse du survol" title="Vitesse du survol" translate="no">×1</button></div>
 <div class="v3-src" translate="no">© <a href="https://geoservices.ign.fr/" target="_blank" rel="noopener">IGN</a> (BD ORTHO, RGE ALTI, BD TOPO, RPG) · <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Terrain Tiles</a> · <a href="https://threejs.org/" target="_blank" rel="noopener">three.js</a></div>`;
@@ -79,25 +79,45 @@ export async function ouvrir(el, adresses, donnees, dire = () => { }) {
 
   // ---------- profil ----------
   const PENTE = [[-99, "#4aa3ff"], [-2, "#8aa29a"], [2, "#7bd96b"], [4, "#ffd23f"], [7, "#ff8c2e"], [10, "#ff3d5a"]];
+  // la prévision à l'heure de passage, tout au long du parcours : une mesure tous les 1/160 du trajet
+  const N = 160; let prevu = [];
+  const prevoir = () => { prevu = Array.from({ length: N + 1 }, (_, i) => { const d = i / N * D.total, w = D.meteo(d); return { d, pluie: w.rain, neige: w.code >= 71 && w.code <= 77 || w.code === 85 || w.code === 86, rafale: w.gust, glace: w.glace }; }); };
+  // ce qui attend le cycliste dans les 40 prochains kilomètres
+  function suite(d) {
+    const i0 = Math.min(N, Math.ceil(d / D.total * N)), ici = prevu[Math.max(0, i0 - 1)], dans = i => `dans ${Math.max(1, Math.round((prevu[i].d - d) / 1000))} km, vers ${D.info(prevu[i].d).heure}`, voir = f => { for (let i = i0; i <= N && prevu[i].d - d < 40e3; i++) if (f(prevu[i])) return i; return -1; };
+    let i;
+    if (ici.pluie) { i = voir(p => !p.pluie); if (i >= 0) return `Fin ${ici.neige ? "de la neige" : "de la pluie"} ${dans(i)}`; }
+    else if ((i = voir(p => p.pluie)) >= 0) return `${prevu[i].neige ? "Neige" : "Pluie"} ${dans(i)}`;
+    if (!ici.glace && (i = voir(p => p.glace)) >= 0) return `Verglas possible ${dans(i)}`;
+    if (ici.rafale < 50 && (i = voir(p => p.rafale >= 50)) >= 0) return `Fortes rafales ${dans(i)}`;
+    return "";
+  }
   function profil() {
     const c = $(".v3-ligne canvas"), w = c.clientWidth, h = c.clientHeight, z = D.profil; if (!w || !h) return;
     const r = Math.min(2, devicePixelRatio || 1); c.width = w * r; c.height = h * r; const g = c.getContext("2d"); g.scale(r, r);
-    if (!z) { g.fillStyle = "#ffffff30"; g.fillRect(0, h / 2 - 2, w, 4); return; }
-    const a = Math.min(...z), b = Math.max(...z, a + 60), y = v => h - 3 - (v - a) / (b - a) * (h - 9), n = z.length - 1;
-    for (let x = 0; x < w; x++) {
-      const i = Math.min(n, Math.round(x / w * n)), e = Math.max(3, Math.round(n / w * 1.5)), p = (z[Math.min(n, i + e)] - z[Math.max(0, i - e)]) / ((Math.min(n, i + e) - Math.max(0, i - e)) * 100) * 100;
-      let k = PENTE[0][1]; for (const [s, q] of PENTE) if (p >= s) k = q;
-      g.globalAlpha = x / w <= pos / D.total ? 0.95 : 0.42; g.fillStyle = k; g.fillRect(x, y(z[i]), 1, h - y(z[i]));
-    }
-    g.globalAlpha = 1; const x = pos / D.total * w, i = Math.round(pos / D.total * n);
-    g.fillStyle = "#fff"; g.fillRect(x - 1, 0, 2, h); g.beginPath(); g.arc(x, borne(y(z[i]), 5, h - 5), 5, 0, 7); g.fillStyle = "#d7ff3d"; g.fill(); g.lineWidth = 2; g.strokeStyle = "#0b0d0c"; g.stroke();
+    // en haut, la pluie ; au milieu, le profil et ses pentes ; en bas, le vent, aux couleurs du tracé
+    const mouille = prevu.some(p => p.pluie), H = mouille ? 13 : 0, B = h - 7, passe = x => x / w <= pos / D.total ? 0.95 : 0.42; let y = () => (H + B) / 2;
+    for (let x = 0; teintes.length && x < w; x++) { g.globalAlpha = x / w <= pos / D.total ? 1 : 0.6; g.fillStyle = "#" + teintes[Math.round(x / w * (teintes.length - 1))].getHexString(); g.fillRect(x, h - 4, 1, 4); }
+    if (z) {
+      const a = Math.min(...z), b = Math.max(...z, a + 60), n = z.length - 1; y = v => B - 3 - (v - a) / (b - a) * (B - H - 9);
+      for (let x = 0; x < w; x++) {
+        const i = Math.min(n, Math.round(x / w * n)), e = Math.max(3, Math.round(n / w * 1.5)), p = (z[Math.min(n, i + e)] - z[Math.max(0, i - e)]) / ((Math.min(n, i + e) - Math.max(0, i - e)) * 100) * 100;
+        let k = PENTE[0][1]; for (const [s, q] of PENTE) if (p >= s) k = q;
+        g.globalAlpha = passe(x); g.fillStyle = k; g.fillRect(x, y(z[i]), 1, B - y(z[i]));
+      }
+    } else { g.fillStyle = "#ffffff30"; g.fillRect(0, y() - 2, w, 4); }
+    if (mouille) for (let x = 0; x < w; x += 3) { const p = prevu[Math.round(x / w * N)]; if (p.pluie) { g.globalAlpha = x / w <= pos / D.total ? 0.6 : 1; g.fillStyle = p.neige ? "#ffffff" : "#5cc4ff"; g.fillRect(x, 0, 2, Math.min(H - 2, 4 + p.pluie * 4)); } }
+    g.globalAlpha = 1; const x = pos / D.total * w, v = z ? y(z[Math.round(pos / D.total * (z.length - 1))]) : y();
+    g.fillStyle = "#fff"; g.fillRect(x - 1, 0, 2, h); g.beginPath(); g.arc(x, borne(v, 5, h - 5), 5, 0, 7); g.fillStyle = "#d7ff3d"; g.fill(); g.lineWidth = 2; g.strokeStyle = "#0b0d0c"; g.stroke();
   }
 
   // ---------- affichage ----------
+  // la traduction repasse derrière chaque texte écrit : on n'écrit que ce qui change
+  const ecrit = {}, ecrire = (s, t) => { if (ecrit[s] !== t) $(s).textContent = ecrit[s] = t || ""; };
   function placer(d) {
     pos = borne(d, 0, D.total); info = D.info(pos);
     $(".v3-km").textContent = info.km; $(".v3-heure").textContent = info.heure; $(".v3-temps").textContent = info.temps;
-    $(".v3-sens").textContent = info.sens; $(".v3-vent").textContent = info.vent;
+    $(".v3-sens").textContent = info.sens; $(".v3-vent").textContent = info.vent; ecrire(".v3-raf", info.rafale); ecrire(".v3-ciel", info.ciel); ecrire(".v3-suite", suite(pos));
     $(".v3-info").style.setProperty("--c", info.coul); $(".v3-fl").style.setProperty("--v", Math.round(info.to - capCamera()) + "deg");
     jauge.value = Math.round(pos / D.total * 1000); jauge.setAttribute("aria-valuetext", info.km + ", " + info.heure); profil();
   }
@@ -138,12 +158,12 @@ export async function ouvrir(el, adresses, donnees, dire = () => { }) {
 
   function fermer() { fini = true; abandon.abort(); io.disconnect(); ro.disconnect(); T.finir(); if (vue) try { vue.destroy(); } catch (e) { } vue = null; if (el.classList.contains("plein")) document.documentElement.classList.remove("v3-bloque"); el.classList.remove("plein", "vol", "suivi"); el.innerHTML = ""; }
   try { await monter(); } catch (e) { fermer(); throw e; }
-  boutons(); placer(0);
+  prevoir(); boutons(); placer(0);
   return {
     moteur: () => vue, fond: () => fond, d: donnees,
     // seule la météo ou l'heure change : le décor reste ; autre tracé : la page ouvre une nouvelle vue
-    maj(d) { if (d.trace !== D.trace) return false; D = d; if (enVol()) vue.stopFly(false); couleurs(); vue.teindre(); vue.setWeather(D.meteo(D.total / 2)); placer(0); $(".v3-info").hidden = true; boutons(); return true; },
-    couleurs() { couleurs(); vue.teindre(); },
+    maj(d) { if (d.trace !== D.trace) return false; D = d; prevoir(); if (enVol()) vue.stopFly(false); couleurs(); vue.teindre(); vue.setWeather(D.meteo(D.total / 2)); placer(0); $(".v3-info").hidden = true; boutons(); return true; },
+    couleurs() { couleurs(); vue.teindre(); profil(); },
     montrer(d) { if (d === null || (enVol() && !arrete())) return; if (enVol()) return; placer(d); $(".v3-info").hidden = false; vue.setWeather(D.meteo(d)); },
     survoler: () => voler(true), arreter: () => { if (enVol()) { vue.pauseFly(true); boutons(); } vue.veille(true); }, aller: d => voler(false, d), pres: v => { vue.setNear(v); boutons(); }, redim() { vue.veille(false); profil(); }, fermer
   };

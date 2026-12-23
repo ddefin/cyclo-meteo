@@ -3,6 +3,7 @@
 // fenêtres allumées la nuit) et les arbres des zones de végétation IGN (feuillus nus en hiver, conifères,
 // peupleraies, haies, vergers). Tout est chargé à la volée par cases d'environ 1,5 km depuis la
 // Géoplateforme (WMS et WFS, CORS ouvert), puis oublié quand le cycliste s'éloigne.
+import { ign } from "./ign.js";
 import {
   BufferGeometry, BufferAttribute, Mesh, MeshStandardMaterial, MeshStandardNodeMaterial, MeshBasicNodeMaterial, InstancedMesh,
   IcosahedronGeometry, CylinderGeometry, PlaneGeometry, InstancedBufferAttribute, Matrix4, CanvasTexture, SRGBColorSpace, DoubleSide,
@@ -21,7 +22,7 @@ const LIDAR = "IGNF_LIDAR-HD_MNH_ELEVATION.ELEVATIONGRIDCOVERAGE.WGS84G";   // h
 // hauteur des arbres et bâtiments (m) sur une case : LiDAR HD, complété par le modèle de surface moins le terrain
 async function canopy(c, n) {
   const box = `${c.la0},${c.lo0},${c.la1},${c.lo1}`;
-  const bil = layer => fetch(`${GEO}/wms-r?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=${layer}&STYLES=&CRS=EPSG:4326&BBOX=${box}&WIDTH=${n}&HEIGHT=${n}&FORMAT=image/x-bil;bits=32`)
+  const bil = layer => ign(`${GEO}/wms-r?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=${layer}&STYLES=&CRS=EPSG:4326&BBOX=${box}&WIDTH=${n}&HEIGHT=${n}&FORMAT=image/x-bil;bits=32`, { rang: 3, mort: () => c.dead })
     .then(r => { if (!r.ok) throw r.status; return r.arrayBuffer(); }).then(b => { if (b.byteLength !== n * n * 4) throw "taille"; return new Float32Array(b); });
   const h = await bil(LIDAR).catch(() => null);
   let miss = 0;
@@ -232,7 +233,7 @@ export function makeProche(E) {
         l.sort((a, b) => a[0] - b[0]);
         for (const [, x, y] of l.slice(0, 12 - enCours)) {
           const t = { x, y }; tuiles.set(x + "," + y, t); enCours++;
-          fetch(`${GEO}/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=ORTHOIMAGERY.ORTHOPHOTOS&STYLE=normal&TILEMATRIXSET=PM&TILEMATRIX=${Z}&TILECOL=${x}&TILEROW=${y}&FORMAT=image/jpeg`)
+          ign(`${GEO}/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=ORTHOIMAGERY.ORTHOPHOTOS&STYLE=normal&TILEMATRIXSET=PM&TILEMATRIX=${Z}&TILECOL=${x}&TILEROW=${y}&FORMAT=image/jpeg`, { rang: 1, mort: () => t.mort })
             .then(r => { if (!r.ok) throw r.status; return r.blob(); }).then(createImageBitmap)
             .then(img => { if (t.mort) img.close(); else { t.img = img; if (at) at.neuf = true; } }).catch(() => {}).finally(() => { enCours--; E.kick(); });
         }
@@ -260,21 +261,12 @@ export function makeProche(E) {
   }
 
   // --- chargement d'une case : photo, bâtiments, végétation ---
-  // l'IGN refuse au-delà d'une trentaine de demandes par seconde (429) : demandes espacées, et nouvel essai après un refus
-  let creneau = 0;
-  const demander = async (u, essai = 0) => {
-    const now = performance.now(), quand = creneau = Math.max(now, creneau + 55);
-    if (quand > now) await new Promise(ok => setTimeout(ok, quand - now));
-    const r = await fetch(u); if (r.ok) return r.json();
-    if (essai > 2 || r.status < 429) throw r.status;
-    await new Promise(ok => setTimeout(ok, 1100 * (essai + 1) + 400 * Math.random())); return demander(u, essai + 1);
-  };
   const wfs = async (type, c, props) => {
     const out = [];
     for (let start = 0; start < 30000; start += 5000) {
       const u = `${GEO}/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=BDTOPO_V3:${type}&OUTPUTFORMAT=application/json` +
         `&COUNT=5000&STARTINDEX=${start}&BBOX=${c.lo0},${c.la0},${c.lo1},${c.la1},CRS:84&PROPERTYNAME=${props}`;
-      const j = await demander(u);
+      const j = await (await ign(u, { rang: type === "troncon_de_route" ? 0 : 1, mort: () => c.dead, delai: 25000 })).json();
       out.push(...(j.features || []));
       if (!j.features || j.features.length < 5000) break;
     }
@@ -282,7 +274,7 @@ export function makeProche(E) {
   };
   async function load(c) {
     const box = `${c.la0},${c.lo0},${c.la1},${c.lo1}`;
-    const photo = fetch(`${GEO}/wms-r?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=ORTHOIMAGERY.ORTHOPHOTOS&STYLES=&CRS=EPSG:4326&BBOX=${box}&WIDTH=${S}&HEIGHT=${S}&FORMAT=image/jpeg`)
+    const photo = ign(`${GEO}/wms-r?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=ORTHOIMAGERY.ORTHOPHOTOS&STYLES=&CRS=EPSG:4326&BBOX=${box}&WIDTH=${S}&HEIGHT=${S}&FORMAT=image/jpeg`, { rang: 1, mort: () => c.dead })
       .then(r => { if (!r.ok) throw r.status; return r.blob(); }).then(createImageBitmap).then(img => {
         if (c.dead) { img.close(); return; }
         c.img = img;
@@ -326,7 +318,6 @@ export function makeProche(E) {
     c.ok = rp.status === "fulfilled" || rv.status === "fulfilled" || rb.status === "fulfilled";
     await c.relief;                                 // maisons, routes et arbres se posent sur le relief fin
     if (c.feats && !c.dead) { buildHouses(c); toitures(c); }
-    if (!c.dead) decor.charger(c, wfs, c.rues);
     if (rc.status === "fulfilled" && !c.dead) {
       // masque des bâtiments (le sursol les contient aussi) et de l'eau, puis les arbres un par un
       const cv = document.createElement("canvas"); cv.width = cv.height = CN;
@@ -367,8 +358,8 @@ export function makeProche(E) {
     list.sort((a, b) => Math.hypot(a.lo0 + CLO / 2 - lon, (a.la0 + CLA / 2 - lat) * 1.5) - Math.hypot(b.lo0 + CLO / 2 - lon, (b.la0 + CLA / 2 - lat) * 1.5));
     // le relief de toutes les cases d'abord : c'est lui qui se voit le plus, et tout le reste se pose dessus
     for (const c of list) {
-      c.rues = wfs("troncon_de_route", { ...c, lo0: c.lo0 - 0.0008, lo1: c.lo1 + 0.0008, la0: c.la0 - 0.0005, la1: c.la1 + 0.0005 }, "geometrie,nature,importance,largeur_de_chaussee,position_par_rapport_au_sol,sens_de_circulation,urbain");
-      c.relief = E.terrain.charger(c, c.rues).then(() => { if (c.dead) return; decor.reposer(c, cells.values()); popAt = null; });
+      c.rues = wfs("troncon_de_route", { __proto__: c, lo0: c.lo0 - 0.0008, lo1: c.lo1 + 0.0008, la0: c.la0 - 0.0005, la1: c.la1 + 0.0005 }, "geometrie,nature,importance,largeur_de_chaussee,position_par_rapport_au_sol,sens_de_circulation,urbain");
+      c.relief = E.terrain.charger(c, c.rues).then(() => { if (c.dead) return; decor.reposer(c, cells.values()); popAt = null; decor.charger(c, wfs, c.rues); });   // la route d'abord, sans attendre les maisons ni les arbres
     }
     queue.unshift(...list); pump();
   }
