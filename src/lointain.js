@@ -18,7 +18,7 @@ export function makeLointain({ fin, reflets, light, W, D, cx, cz, hy, photo, sai
     // forêts : vert sombre sur la photo ; l'hiver, elles virent au gris-brun comme celles des tuiles
     const bois = smoothstep(0, 0.012, c.g.sub(c.r.mul(0.95))).mul(smoothstep(0.02, 0.07, l).oneMinus()).mul(smoothstep(0, 0.004, c.g.sub(c.b)));
     const sol = mix(saison.couleurChamps(c, l, xz), saison.couleurBois(c, l, xz).mul(0.9), bois);
-    return mix(sol, vec3(0.88, 0.91, 0.95), max(uFrost.mul(0.7), neige(normalWorldGeometry.y).mul(mix(0.95, 0.5, bois))).mul(smoothstep(0.01, 0.03, c.r))).mul(uWet.mul(0.28).oneMinus());
+    return mix(sol, vec3(0.8, 0.84, 0.9), max(uFrost.mul(0.7), neige(normalWorldGeometry.y).mul(mix(0.95, 0.5, bois))).mul(smoothstep(0.01, 0.03, c.r))).mul(uWet.mul(0.28).oneMinus());
   };
 
   // fondu d'une couleur vers celle du paysage lointain, calculée seulement là où il commence (bord des tuiles)

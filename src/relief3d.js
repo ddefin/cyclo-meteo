@@ -221,6 +221,8 @@ export async function start(host, opts) {
     });
     return k;
   })();
+  // lacs d'altitude, gelés et couverts de neige bien au-dessus de sa limite
+  const gel = wp => smoothstep(neigeU.haut, neigeU.haut.add(0.15 * EXAG), wp.y);
   // photo HD et masque de l'eau de la vue rapprochée (remplis par proche.js)
   const HS = light ? 768 : 1024;
   const hiCv = document.createElement("canvas"); hiCv.width = hiCv.height = 3 * HS;
@@ -325,7 +327,7 @@ export async function start(host, opts) {
     if (!shadows) return col.mul(mix(1, soleil, sunU.uShare));
     m.receivedShadowNode = o => haut ? vec3(soleil) : o.mul(soleil); return col;
   };
-  const surface = makeSurface({ direct, montagne: direct && z16.reduce((a, b) => Math.max(a, b), 0) * M.scale > 250, light, scene, M, A, W, D, kx, EXAG, altTex, bruit, photo, saison, tiles, toX, toZ, hy, elevXZ, sunU, roadU, uBord, lointain: loin.couleurSi, finesse, nuees, radar, rides, reflets, lampes, ensoleiller, neige });
+  const surface = makeSurface({ direct, montagne: direct && z16.reduce((a, b) => Math.max(a, b), 0) * M.scale > 250, light, scene, M, A, W, D, kx, EXAG, altTex, bruit, photo, saison, tiles, toX, toZ, hy, elevXZ, sunU, roadU, uBord, lointain: loin.couleurSi, finesse, nuees, radar, rides, reflets, lampes, ensoleiller, neige, gel });
   const sols = surface.sols;                       // une entrée par tuile : textures calculées, matériau de la vue rapprochée
   // terrain nu au maillage de la grille d'altitude : sol de la vue rapprochée, caché vu d'avion
   const matOmbre = new MeshBasicNodeMaterial();
@@ -379,10 +381,12 @@ export async function start(host, opts) {
       });
       return c.mul(k);
     })(matieres.grain(wp.xz, col, float(0.85)));
-    const kEau = max(smoothstep(0.3, 0.7, texture(watTex, huv).r).mul(e), smoothstep(0.42, 0.08, fond.a).mul(e.oneMinus()));
+    const kEau = max(smoothstep(0.3, 0.7, texture(watTex, huv).r).mul(e), smoothstep(0.42, 0.08, fond.a).mul(e.oneMinus())).mul(gel(wp).oneMinus());
     col = mix(col, vec3(0.016, 0.026, 0.021), kEau);
     const gn0 = decoder(geo.rg);
-    col = mix(col, vec3(0.88, 0.91, 0.95), max(uFrost.mul(mix(0.8, 0.3, kBois)), neige(fin ? normalWorldGeometry.y : sqrt(max(float(1).sub(dot(gn0, gn0)), 0.05)), gn0.y).mul(mix(0.96, 0.8, kBois))).mul(kEau.oneMinus())).mul(uWet.mul(0.28).oneMinus());
+    // manteau ondulé par le vent, un peu moins blanc que le ciel pour garder du modelé en plein soleil
+    const manteau = vec3(0.74, 0.78, 0.84).mul(n1.sub(0.45).mul(0.34).add(n2.sub(0.45).mul(0.24)).add(1));
+    col = mix(col, manteau, max(uFrost.mul(mix(0.8, 0.3, kBois)), neige(fin ? normalWorldGeometry.y : sqrt(max(float(1).sub(dot(gn0, gn0)), 0.05)), gn0.y).mul(mix(0.96, 0.8, kBois))).mul(kEau.oneMinus())).mul(uWet.mul(0.28).oneMinus());
     const soleil = mix(1, texture(s.vis.texture, vUv).r, 0.85).mul(nuees(wp).oneMinus());
     col = ensoleiller(m, col, soleil);
     const { rgb, k: rk } = radar(wp);
@@ -1321,7 +1325,7 @@ export async function start(host, opts) {
     matiere: (s, bord) => s.pres[bord ? 1 : 0] ||= (matieres.dessiner(), solProche(s, true, bord)) });
   proche = makeProche({ terrain, bruit, uSoleil, sunDir: skyU.sunDir, msaa: fsr, ciel: roadU.uSkyCol, uWet: roadU.uWet, uFrost: roadU.uFrost, neige, uHiver: roadU.uHiver, vent: filU, temps: () => t, scene, light, gpu, shadows, hiU, kx, toX, toZ, hy, elevXZ: elevMesh, surAt, kick: () => kick(), route: road, courbe: roadCurve, colors: C, teinte: opts.teinte, windFrom: () => wx.from,
     toLon: x => (x + cx) / kx + M.lonc, toLat: z => M.latc - (z + cz) / KM_LAT, time: () => wx.time || Date.now() });
-  const villages = makeVillages({ direct, light, scene, kick: () => kick(), roadU, neige, ensoleiller, nuees, lire, base, toX, toZ, hy, elevXZ });
+  const villages = makeVillages({ direct, light, scene, kick: () => kick(), roadU, neige, gel, ensoleiller, nuees, lire, base, toX, toZ, hy, elevXZ });
 
   function fitShadow(p, dir) {
     if (!sunL.castShadow) return;
