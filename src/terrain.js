@@ -306,7 +306,7 @@ export function makeTerrain(E) {
     const mx = (MG + 0.5) * CLO / N, my = (MG + 0.5) * CLA / N;
     const releve = async (essai = 0) => {
       try { return await relief({ la0: c.la0 - my, la1: c.la1 + my, lo0: c.lo0 - mx, lo1: c.lo1 + mx }, NX, NX, 14); }
-      catch (x) { if (essai || c.dead) throw x; await new Promise(ok => setTimeout(ok, 900)); return releve(1); }
+      catch (x) { if (essai > 3 || c.dead) throw x; await new Promise(ok => setTimeout(ok, [900, 4e3, 1e4, 2e4][essai])); return releve(essai + 1); }   // le serveur de l'IGN se tait parfois une minute
     };
     try {
       const [Z, feats] = await Promise.all([releve(), rues.catch(() => [])]); if (c.dead) return;
