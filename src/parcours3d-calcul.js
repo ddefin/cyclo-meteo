@@ -109,7 +109,8 @@ async function plan({ trace, leger }) {
   let touche = false; for (let j = 0; j <= 24; j++) for (let i = 0; i <= 24; i++) touche ||= enFrance(b.lo0 + (b.lo1 - b.lo0) * i / 24, b.la0 + (b.la1 - b.la0) * j / 24);
   const zi = long > 1 ? borne(Math.round(Math.log2(180 / 256 * KM / pas)), 6, 10) : 10;
   const z = touche ? await altitudes(u => lire(u, "arrayBuffer", 0), 99)(b, nx, ny, zi) : new Float32Array(nx * ny).fill(-99999);
-  const etranger = trace.some(p => !enFrance(p[1], p[0]) && !bon(z[Math.round((la1 - p[0]) / dy) * nx + Math.round((p[1] - lo0) / dx)]));
+  // très long parcours : le satellite complète aussi les pays voisins, bien visibles de si haut
+  const etranger = long > 1 || trace.some(p => !enFrance(p[1], p[0]) && !bon(z[Math.round((la1 - p[0]) / dy) * nx + Math.round((p[1] - lo0) / dx)]));
   const zm = etranger || long > 1 ? borne(Math.ceil(Math.log2(156.5 * Math.cos(rad(latc)) / pas) - 0.3), 6, leger ? 10 : 12) : leger ? 9 : 10;
   // points sans donnée de l'IGN : la mer ou l'étranger
   const hors = Uint8Array.from(z, v => bon(v) ? 0 : 1);
@@ -119,7 +120,7 @@ async function plan({ trace, leger }) {
   // relief accentué en plaine, presque à l'échelle en montagne
   const exag = Math.round(borne(2 - (z1 - z0 - 200) / 700, 1.2, 2) * 100) / 100;
   const V = leger ? "mobile" : "bureau", M = {
-    exag, canopee: Math.min(1.6, exag), lonc, latc, min: z0, scale: 0.1, direct: true, long,
+    exag, canopee: Math.min(1.6, exag), lonc, latc, min: z0, scale: 0.1, direct: true, long, etranger,
     alti: { [V]: { lo0, la1, dx, dy, nx, ny } }, tuiles: [], blocs: [], fichiers: { [V]: "apercu" },
     lointain: { fichiers: { [V]: "lointain" }, fin: true }
   };
@@ -436,6 +437,11 @@ async function noms({ trace, villes }) {
     const cases = new Set(); for (const [y, x] of loin ? trace : hors) for (const u of [-0.1, 0.1]) for (const v of [-0.1, 0.1]) cases.add(Math.floor((x + u) / 10) + "_" + Math.floor((y + v) / 10));
     await Promise.all([...cases].map(async k => { try { for (const v of await lire(villes + k + ".json", "json", 1, 2)) V.push(v); } catch (e) { /* carré sans ville, ou hors d'Europe */ } }));
   }
+  return trier(trace, V, C);
+}
+// cols hors de France : OpenStreetMap, dont les serveurs sont souvent lents ; ils arrivent donc à part
+async function cols({ trace }) {
+  const hors = trace.filter(p => !enFrance(p[1], p[0])), C = [];
   if (hors.length > 1) {
     const pas = Math.max(1, Math.ceil(hors.length / 90)), l = hors.filter((_, i) => i % pas === 0 || i === hors.length - 1).map(p => p[0].toFixed(3) + "," + p[1].toFixed(3)).join(",");
     const q = `[out:json][timeout:20];node[mountain_pass=yes][name](around:1200,${l});out body 100;`;
@@ -445,13 +451,17 @@ async function noms({ trace, villes }) {
       break;
     } catch (e) { /* serveur occupé : on essaie le suivant ; sinon, la vue reste sans noms de cols */ }
   }
-  const la0 = mn(trace.map(p => p[0]), Math.min) - 0.1, la1 = mn(trace.map(p => p[0]), Math.max) + 0.1, lo0 = mn(trace.map(p => p[1]), Math.min) - 0.1, lo1 = mn(trace.map(p => p[1]), Math.max) + 0.1, ici = l => { const vus = new Set(); return l.filter(([n, x, y, i]) => x > lo0 && x < lo1 && y > la0 && y < la1 && !(P.long > 1 && i > 3) && !vus.has(n) && vus.add(n)); };
+  return trier(trace, [], C);
+}
+// lieux proches du tracé, un seul par nom, les plus importants d'abord
+function trier(trace, V, C) {
+  const { kx } = P, mn = (l, f) => l.reduce((a, b) => f(a, b)), la0 = mn(trace.map(p => p[0]), Math.min) - 0.1, la1 = mn(trace.map(p => p[0]), Math.max) + 0.1, lo0 = mn(trace.map(p => p[1]), Math.min) - 0.1, lo1 = mn(trace.map(p => p[1]), Math.max) + 0.1, ici = l => { const vus = new Set(); return l.filter(([n, x, y, i]) => x > lo0 && x < lo1 && y > la0 && y < la1 && !(P.long > 1 && i > 3) && !vus.has(n) && vus.add(n)); };
   const dist = (x, y) => { let d = 1e9, k = 0; trace.forEach((p, i) => { const e = Math.hypot((p[1] - x) * kx, (p[0] - y) * KM); if (e < d) { d = e; k = i; } }); return [d, k]; };
   const liste = (l, r, kind) => l.map(([n, x, y, imp]) => { const [d, k] = dist(x, y); return { text: n.replace(/^\S/, c => c.toUpperCase()), lon: kind === "col" ? trace[k][1] : x, lat: kind === "col" ? trace[k][0] : y, d, k, imp, kind }; }).filter(e => e.d < (e.imp < 3 ? r * (kind === "col" ? 1 : P.long > 1 ? 4 : 2) : r));
   return { villes: liste(ici(V), 1.8, "ville").sort((a, b) => a.imp - b.imp || a.d - b.d).slice(0, P.long > 1 ? 60 : 24), cols: liste(ici(C), 0.15, "col") };
 }
 
-const TACHES = { plan, noms, lointain, bati: ({ cle }) => bati(cle), fin: async ({ nom }) => emballer(await fin(nom)), couloir: ({ nom }, dire) => couloir(nom, (n, sur) => dire({ n, sur })) };
+const TACHES = { plan, noms, cols, lointain, bati: ({ cle }) => bati(cle), fin: async ({ nom }) => emballer(await fin(nom)), couloir: ({ nom }, dire) => couloir(nom, (n, sur) => dire({ n, sur })) };
 onmessage = async ({ data: { id, type, args } }) => {
   try { postMessage({ id, ok: await TACHES[type](args || {}, etape => postMessage({ id, etape })) }); }
   catch (e) { postMessage({ id, erreur: String(e && e.message || e) }); }

@@ -54,8 +54,9 @@ export async function ouvrir(el, adresses, donnees, dire = () => { }) {
   const moteur = import(adresses.moteur);
   const alleger = (l, m) => { const o = []; for (const p of l) { const q = o[o.length - 1]; if (!q || Math.hypot((p.lat - q[0]) * KM, (p.lon - q[1]) * KM * Math.cos(p.lat / 57.3)) > m) o.push([p.lat, p.lon]); } const f = l[l.length - 1]; o.push([f.lat, f.lon]); return o; };
   const FR = '<a href="https://geoservices.ign.fr/" target="_blank" rel="noopener">IGN</a> (BD ORTHO, RGE ALTI, BD TOPO, RPG)';
-  function sourcer(route) {
-    const l = credits(route).map(([u, n]) => `<a href="${u}" target="_blank" rel="noopener">${n}</a>`); if (!l.length) return;
+  function sourcer(route, monde) {
+    const c = credits(route); if (monde && !c.some(([u]) => /s2maps/.test(u))) c.push(["https://s2maps.eu/", "Sentinel-2 cloudless 2016, EOX (Copernicus)"]);
+    const l = c.map(([u, n]) => `<a href="${u}" target="_blank" rel="noopener">${n}</a>`); if (!l.length) return;
     const s = $(".v3-src"); s.innerHTML = s.innerHTML.replace(/^© .*?RPG\)/, "© " + [...(route.some(p => enFrance(p[1], p[0])) ? [FR] : []), ...l, '<a href="https://www.geonames.org/" target="_blank" rel="noopener">GeoNames</a>', '<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'].join(" · "));
   }
   // « Au ras du sol » a besoin des routes, des maisons et du relief fin de l'IGN
@@ -72,7 +73,7 @@ export async function ouvrir(el, adresses, donnees, dire = () => { }) {
     const [{ M, apercu }, m] = await Promise.all([T.faire("plan", { trace: route, leger }), moteur]);
     if (fini) return;
     dire("Construction du paysage…");
-    couleurs(); sourcer(route);
+    couleurs(); sourcer(route, M.etranger);
     const lire = u => { const [type, ...r] = u.split("/"); return T.faire(type, { nom: r.join("/"), cle: r.join("/") }); };
     vue = await m.start(scene, {
       route, trace, light: leger, manifest: M, base: "", apercu: Promise.resolve(apercu), telecharger: lire, startLabel: tr("Départ"), seg: Math.round(borne(D.total / 60, 500, D.total > 3e5 ? (leger ? 3200 : 9000) : leger ? 1600 : 4000)),
@@ -86,6 +87,7 @@ export async function ouvrir(el, adresses, donnees, dire = () => { }) {
     const v = vue;
     fond = (async () => {
       T.faire("noms", { trace: alleger(D.trace, D.total > 3e5 ? 0.4 : 0.12), villes: new URL("js/villes/", document.baseURI).href }).then(n => { if (vue === v && !fini) placerNoms(n); }).catch(() => { });
+      if (M.etranger) T.faire("cols", { trace: alleger(D.trace, 0.12) }).then(n => { if (vue === v && !fini) placerNoms(n); }).catch(() => { });
       for (const t of M.tuiles) { try { const b = await T.faire("couloir", { nom: t.nom }); if (fini || vue !== v) return; if (b) await v.majTuile(t.nom, b); } catch (e) { if (!fini) console.debug("couloir", t.nom, e.message); } }
     })();
   }
@@ -107,11 +109,12 @@ export async function ouvrir(el, adresses, donnees, dire = () => { }) {
     vue.addMarkers(l);
   }
   // quelques noms bien répartis le long du parcours, les plus grandes villes d'abord
+  let poses = [];
   function placerNoms({ villes, cols }) {
-    const g = [], loin = (a, m) => g.every(b => Math.hypot((a.lat - b.lat) * KM, (a.lon - b.lon) * 73) > m), d0 = { lat: D.trace[0].lat, lon: D.trace[0].lon }; g.push(d0);
+    const g = poses, n0 = g.length || 1, loin = (a, m) => g.every(b => Math.hypot((a.lat - b.lat) * KM, (a.lon - b.lon) * 73) > m), d0 = { lat: D.trace[0].lat, lon: D.trace[0].lon }; if (!g.length) g.push(d0);
     for (const c of cols) if (loin(c, 0.4)) g.push(c);
     for (const v of villes) if (g.length < (leger ? 9 : D.total > 3e5 ? 24 : 16) && loin(v, Math.min(D.total / 14000, 25))) g.push(v);
-    vue.addMarkers(g.slice(1));
+    vue.addMarkers(g.slice(n0));
   }
 
   // ---------- profil ----------
