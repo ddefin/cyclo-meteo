@@ -390,7 +390,7 @@ async function lointain() {
   const { M, kx, leger, long, etranger } = P, R = 200 * long, T = 45 * long, K = Math.atan(R / T), n = leger ? 1024 : 1792, m = leger ? 192 : 448;
   const boite = d => ({ lo0: M.lonc - d / kx, lo1: M.lonc + d / kx, la0: M.latc - d / KM, la1: M.latc + d / KM });
   const etages = await Promise.all((leger ? [70, 200] : [50, 100, 200]).map(async e => {
-    const q = leger ? 900 : 1400, d = e * long; if (etranger) return mosaique(boite(d), q, q, 1, true, 13, true).then(c => ({ d, q, p: c.getContext("2d").getImageData(0, 0, q, q).data })).catch(() => null);
+    const q = leger ? 900 : 1400, d = e * long; if (etranger) try { return { d, q, p: (await mosaique(boite(d), q, q, 1, true, 13, true)).getContext("2d").getImageData(0, 0, q, q).data }; } catch (e) { /* satellite injoignable : photo de l'IGN, plus bas */ }
     try { return { d, q, p: await pixels(await lire(wms(PHOTO, boite(d), q, q, "image/jpeg"), "blob", 1), q, q) }; } catch (e) { return null; }
   }));
   const E = etages.filter(Boolean); if (!E.length) throw new Error("lointain absent");
@@ -408,7 +408,7 @@ async function lointain() {
     const fx = borne((x + e.d) / (2 * e.d) * e.q - 0.5, 0, e.q - 1.001), fy = borne((y + e.d) / (2 * e.d) * e.q - 0.5, 0, e.q - 1.001), a = fx | 0, b = fy | 0, u = fx - a, v = fy - b, o = (b * e.q + a) * 4, l = e.q * 4;
     let blanc = false; const c = [0, 0, 0];
     for (let q = 0; q < 3; q++) c[q] = (e.p[o + q] * (1 - u) + e.p[o + 4 + q] * u) * (1 - v) + (e.p[o + l + q] * (1 - u) + e.p[o + l + 4 + q] * u) * v;
-    blanc = !etranger && c[0] > 243 && c[1] > 243 && c[2] > 243;
+    blanc = c[0] > 243 && c[1] > 243 && c[2] > 243;
     if (blanc) {
       const h = A[Math.min(m - 1, j / n * m | 0) * m + Math.min(m - 1, i / n * m | 0)], g = (bruitT[((j >> 3) * 71 + (i >> 3) * 13) & 4095] - 128) / 9;
       c.splice(0, 3, ...sol(h, g));
