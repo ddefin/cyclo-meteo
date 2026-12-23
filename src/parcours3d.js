@@ -113,7 +113,7 @@ export async function ouvrir(el, adresses, donnees, dire = () => { }) {
   function placerNoms({ villes, cols }) {
     const g = poses, n0 = g.length || 1, loin = (a, m) => g.every(b => Math.hypot((a.lat - b.lat) * KM, (a.lon - b.lon) * 73) > m), d0 = { lat: D.trace[0].lat, lon: D.trace[0].lon }; if (!g.length) g.push(d0);
     for (const c of cols) if (loin(c, 0.4)) g.push(c);
-    for (const v of villes) if (g.length < (leger ? 9 : D.total > 3e5 ? 24 : 16) && loin(v, Math.min(D.total / 14000, 25))) g.push(v);
+    for (const v of villes) if (g.length < (leger ? 9 : D.total > 3e5 ? 24 : 16) && loin(v, Math.min(D.total / (D.total > 15e4 ? 22000 : 14000), 25))) g.push(v);
     vue.addMarkers(g.slice(n0));
   }
 

@@ -18,7 +18,8 @@ export function enFrance(lo, la) {
   let d = false; for (let i = 0, j = FR.length - 1; i < FR.length; j = i++) { const [x, y] = FR[i], [u, v] = FR[j]; if ((y > la) !== (v > la) && lo < (u - x) * (la - y) / (v - y) + x) d = !d; } return d;
 }
 const dans = ({ b }, lo, la) => lo > b[0] && la > b[1] && lo < b[2] && la < b[3];
-export const sources = (lo, la) => [...(enFrance(lo, la) ? [{ nom: "fr", u: ignPM }] : []), ...PAYS.filter(p => dans(p, lo, la)), { nom: "sat", u: satellite, lien: ["https://s2maps.eu/", "Sentinel-2 cloudless 2016, EOX (Copernicus)"] }];
+// aux petites échelles, les photos nationales sont remplacées par des images très colorées : le satellite est plus fidèle
+export const sources = (lo, la, z = 14) => [...(enFrance(lo, la) ? [{ nom: "fr", u: ignPM }] : []), ...(z > 11 ? PAYS.filter(p => dans(p, lo, la)) : []), { nom: "sat", u: satellite, lien: ["https://s2maps.eu/", "Sentinel-2 cloudless 2016, EOX (Copernicus)"] }];
 export const merX = (lo, z) => (lo + 180) / 360 * 2 ** z, merY = (la, z) => (1 - Math.asinh(Math.tan(la * Math.PI / 180)) / Math.PI) / 2 * 2 ** z;
 export const lonDe = (x, z) => x / 2 ** z * 360 - 180, latDe = (y, z) => Math.atan(Math.sinh(Math.PI * (1 - 2 * y / 2 ** z))) * 180 / Math.PI;
 
@@ -34,7 +35,7 @@ export async function photo(z, x, y, prendre) {
   const couches = [], lo = lonDe(x + 0.5, z), la = latDe(y + 0.5, z), m = 0.12 + 180 / 2 ** z;
   // loin des frontières, la photo de l'IGN est complète : rien à vérifier
   if ([[-m, -m], [m, -m], [-m, m], [m, m]].every(([a, b]) => enFrance(lo + a, la + b))) return createImageBitmap(await prendre(ignPM(z, x, y)));
-  for (const s of sources(lo, la)) {
+  for (const s of sources(lo, la, z)) {
     let im; try { im = await createImageBitmap(await prendre(s.u(z, x, y)), { colorSpaceConversion: "none" }); } catch (e) { if (e && e.message === "abandonné") throw e; continue; }
     const [c, g] = toile(); g.drawImage(im, 0, 0, 256, 256); const d = g.getImageData(0, 0, 256, 256), p = d.data; let n = 0;
     if (s.nom === "sat") { im.close(); accorder(p); g.putImageData(d, 0, 0); couches.push(c); break; }
