@@ -268,7 +268,7 @@ export async function start(host, opts) {
     // cours, parkings et rochers en plein soleil sont presque blancs sur la photo : un sol clair ne renvoie qu'un tiers de la lumière
     const lo = luminance(o); return o.mul(min(lo, float(0.26).add(lo.sub(0.26).mul(0.42))).div(max(lo, 1e-4)));
   });
-  const loin = makeLointain({ fin: !!(M.lointain && M.lointain.fin), reflets: (...a) => reflets(...a), light, W, D, cx, cz, hy, photo, saison, couvert, uCouvert: tacheU.k, uShare: sunU.uShare, uWet: roadU.uWet, uFrost: roadU.uFrost, uNuit: roadU.uNuit, neige });
+  const loin = makeLointain({ fin: !!(M.lointain && M.lointain.fin), reflets: (...a) => reflets(...a), light, W, D, cx, cz, hy, photo, saison, couvert, uCouvert: tacheU.k, uShare: sunU.uShare, uWet: roadU.uWet, uFrost: roadU.uFrost, uNuit: roadU.uNuit, neige, long: M.long });
   const uBord = uniform(1);                        // 1 : bords du relief perdus dans la brume ; 0 : paysage lointain en place
   // photo aérienne plus fine que celle des tuiles, chargée autour du cycliste : elle apporte ses détails (sillons, haies,
   // chemins), rapportés à sa propre moyenne sur ~12 m ; la couleur reste celle du sol à la saison de la sortie
@@ -416,7 +416,7 @@ export async function start(host, opts) {
   renderer.domElement.setAttribute("aria-hidden", "true");
 
   scene.add(world);
-  const camera = new PerspectiveCamera(40, 1, 0.1, 500); camera.layers.enable(1);
+  const camera = new PerspectiveCamera(40, 1, 0.1, 500 * (M.long || 1)); camera.layers.enable(1);
   // même point de vue sans la couche 1 (branches, feuilles, herbes) : pour l'occlusion ambiante, leurs plans seraient
   // pleins et assombriraient le sol. Une caméra à part, car Three.js range la liste des objets par caméra.
   const camPre = camera.clone(); camPre.layers.set(0);
@@ -511,7 +511,7 @@ export async function start(host, opts) {
     const b = min(float(W / 2).sub(abs(positionWorld.x)), float(D / 2).sub(abs(positionWorld.z)));
     const n = texture3D(bruit, vec3(positionWorld.x.mul(0.05), 0.5, positionWorld.z.mul(0.05)), 0).r;
     // le paysage lointain s'efface avant sa limite, à 200 km
-    const lim = smoothstep(105, 185, length(positionWorld.xz));
+    const lim = smoothstep(105 * (M.long || 1), 185 * (M.long || 1), length(positionWorld.xz));
     const k = max(max(f, vec3(lim)), vec3(smoothstep(0.3, 6, b.add(n.mul(4)).sub(2)).oneMinus().mul(uBord)));
     // brouillard : une nappe plus dense au fond des vallées (Marne, Grand Morin), d'où sortent les coteaux et les bois.
     // Épaisseur optique d'une couche dont la densité diminue avec l'altitude, le long du regard (calcul exact)
@@ -1348,7 +1348,7 @@ export async function start(host, opts) {
     surface.montrer(!v); villages.montrer(!v); arrows.visible = filU.mesh.visible = !v; ombreLoin = false;
     thinMesh.visible = !v;                       // en vue rapprochée, le tracé est un ruban posé sur la route (decor.js)
     rider.scale.setScalar(0.36); rider.visible = !v;          // en vue rapprochée, un vrai cycliste (proche.js) remplace la boule
-    camera.near = v ? 0.004 : 0.1; camera.far = v ? 60 : 500; camera.updateProjectionMatrix();
+    camera.near = v ? 0.004 : 0.1; camera.far = v ? 60 : 500 * (M.long || 1); camera.updateProjectionMatrix();
     if (loin.mesh()) loin.mesh().visible = !v;
     // sol nu et détaillé près du cycliste
     for (const x of sols) { if (v && !x.proche) { matieres.dessiner(); x.proche = solProche(x); } x.nu.material = v ? x.proche : matOmbre; x.nu.visible = !!v; }
