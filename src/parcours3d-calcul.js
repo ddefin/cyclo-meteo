@@ -445,7 +445,7 @@ async function noms({ trace, villes }) {
       break;
     } catch (e) { /* serveur occupé : on essaie le suivant ; sinon, la vue reste sans noms de cols */ }
   }
-  const la0 = mn(trace.map(p => p[0]), Math.min) - 0.1, la1 = mn(trace.map(p => p[0]), Math.max) + 0.1, lo0 = mn(trace.map(p => p[1]), Math.min) - 0.1, lo1 = mn(trace.map(p => p[1]), Math.max) + 0.1, vus = new Set(), ici = l => l.filter(([n, x, y, i]) => !vus.has(n) && !(P.long > 1 && i > 3) && vus.add(n) && x > lo0 && x < lo1 && y > la0 && y < la1);
+  const la0 = mn(trace.map(p => p[0]), Math.min) - 0.1, la1 = mn(trace.map(p => p[0]), Math.max) + 0.1, lo0 = mn(trace.map(p => p[1]), Math.min) - 0.1, lo1 = mn(trace.map(p => p[1]), Math.max) + 0.1, ici = l => { const vus = new Set(); return l.filter(([n, x, y, i]) => x > lo0 && x < lo1 && y > la0 && y < la1 && !(P.long > 1 && i > 3) && !vus.has(n) && vus.add(n)); };
   const dist = (x, y) => { let d = 1e9, k = 0; trace.forEach((p, i) => { const e = Math.hypot((p[1] - x) * kx, (p[0] - y) * KM); if (e < d) { d = e; k = i; } }); return [d, k]; };
   const liste = (l, r, kind) => l.map(([n, x, y, imp]) => { const [d, k] = dist(x, y); return { text: n.replace(/^\S/, c => c.toUpperCase()), lon: kind === "col" ? trace[k][1] : x, lat: kind === "col" ? trace[k][0] : y, d, k, imp, kind }; }).filter(e => e.d < (e.imp < 3 ? r * (kind === "col" ? 1 : P.long > 1 ? 4 : 2) : r));
   return { villes: liste(ici(V), 1.8, "ville").sort((a, b) => a.imp - b.imp || a.d - b.d).slice(0, P.long > 1 ? 60 : 24), cols: liste(ici(C), 0.15, "col") };
