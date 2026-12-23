@@ -1341,12 +1341,14 @@ export async function start(host, opts) {
     sc.left = -half; sc.right = half; sc.top = half; sc.bottom = -half; sc.near = 18; sc.far = 22; sc.updateProjectionMatrix();
     sunL.shadow.needsUpdate = true;
   }
+  // hauteur des mâts : de près, à hauteur de clocher ; en survol d'un très long parcours, celle d'un parcours ordinaire
+  function mats() { for (const L of allLabels) { const k = near ? 0.09 : fly ? 1 / ep3 : 1, e = near ? 0.05 : k; L.pin.scale.set(e, k, e); L.pin.position.y = L.y + L.hpin * k / 2 + 0.02 * k; L.sp.position.y = L.y + (L.hpin + 0.12) * k; } }
   function setNear(v) {
     v = !!v && !!fly;
     if (v === near) return near;
     near = v; proche.setOn(v); terrain.setOn(v);
     // les étiquettes descendent à hauteur de clocher, sur un mât fin
-    for (const L of allLabels) { const k = v ? 0.09 : 1; L.pin.scale.set(v ? 0.05 : 1, k, v ? 0.05 : 1); L.pin.position.y = L.y + L.hpin * k / 2 + 0.02 * k; L.sp.position.y = L.y + (L.hpin + 0.12) * k; }
+    mats();
     surface.montrer(!v); villages.montrer(!v); arrows.visible = filU.mesh.visible = !v; ombreLoin = false;
     thinMesh.visible = !v;                       // en vue rapprochée, le tracé est un ruban posé sur la route (decor.js)
     rider.scale.setScalar(0.36); rider.visible = !v;          // en vue rapprochée, un vrai cycliste (proche.js) remplace la boule
@@ -1367,7 +1369,7 @@ export async function start(host, opts) {
   function flyover(opts) {
     fly = { u: 0, seconds: opts.seconds || 50, wxAt: opts.wxAt || (() => null), onStep: opts.onStep, onEnd: opts.onEnd,
       cam: camera.position.clone(), rythme: opts.rythme, look: target.clone(), dir: new Vector3(0, 0, -1), tick: 0, first: false };
-    villages.montrer(true); chargerVillages();
+    villages.montrer(true); chargerVillages(); mats();
     if (opts.u) { fly.u = opts.u; fly.first = true; }
     if (libre) { libre.quitter(); libre.pres = false; camera.near = 0.1; }
     arrivee = 1; fogBase = 9; camera.fov = 55; tubeMesh.visible = false; thinMesh.visible = true; rider.scale.setScalar(0.36); camera.updateProjectionMatrix(); applyFog(); kick();
@@ -1375,7 +1377,7 @@ export async function start(host, opts) {
   function stopFly(done) {
     if (!fly) return;
     if (near) setNear(false);
-    const f = fly; fly = null; idle = 0; proche.loin(null); resize();
+    const f = fly; fly = null; idle = 0; mats(); proche.loin(null); resize();
     tubeMesh.visible = true; thinMesh.visible = false; rider.scale.setScalar(1); villages.montrer(false);
     // les gouttes regagnent les nuages
     for (const d of drops) d[1] = -99;

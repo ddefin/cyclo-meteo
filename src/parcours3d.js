@@ -152,6 +152,7 @@ export async function ouvrir(el, adresses, donnees, dire = () => { }) {
   // la traduction repasse derrière chaque texte écrit : on n'écrit que ce qui change
   const ecrit = {}, ecrire = (s, t) => { if (ecrit[s] !== t) $(s).textContent = ecrit[s] = t || ""; };
   function placer(d) {
+    if (fini) return;
     pos = borne(d, 0, D.total); info = D.info(pos);
     $(".v3-km").textContent = info.km; $(".v3-heure").textContent = info.heure; $(".v3-temps").textContent = info.temps;
     $(".v3-sens").textContent = info.sens; $(".v3-vent").textContent = info.vent; ecrire(".v3-raf", info.rafale); ecrire(".v3-ciel", info.ciel); ecrire(".v3-suite", suite(pos));
@@ -163,6 +164,7 @@ export async function ouvrir(el, adresses, donnees, dire = () => { }) {
   const RYTHMES = [[1, "×1"], [2.5, "×2,5"], [0.4, "×0,4"]], PAS = [1, 2, 0.4]; let r = 0;
   const enVol = () => !!vue && vue.flying(), arrete = () => !vue || vue.paused();
   function boutons() {
+    if (fini) return;
     const v = enVol() && !arrete(), pres = enVol() && vue.near(); $(".v3-go").innerHTML = svg(v ? "pause" : "jouer") + `<span>${v ? "Suspendre" : "Survoler"}</span>`; $(".v3-go").setAttribute("aria-pressed", v);
     $(".v3-pres").hidden = !enVol() || !presPossible(); $(".v3-pres").setAttribute("aria-pressed", pres); el.classList.toggle("vol", v); el.classList.toggle("suivi", enVol()); $(".v3-vit").textContent = RYTHMES[r][1];
   }
