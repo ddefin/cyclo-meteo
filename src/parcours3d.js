@@ -23,6 +23,18 @@ export function possible(d) {
   return a0 > 41.3 && a1 < 51.2 && o0 > -5.3 && o1 < 9.7 && Math.max(W, 24) * Math.max(D, 24) < 11000 && Math.max(W, D) < 190;
 }
 
+// mesures [altitude, hauteur de neige en m] → altitudes où la neige commence et où elle couvre tout, ou null
+export function limiteNeige(mesures) {
+  const l = mesures.filter(([z, h]) => z != null && h != null).sort((a, b) => a[0] - b[0]), n = l.length, blanc = h => h >= 0.05;
+  if (!n || !l.some(q => blanc(q[1]))) return null;
+  // la limite qui classe le mieux les points : le moins de blancs dessous et de nus dessus
+  let faux = l.filter(q => !blanc(q[1])).length, mieux = faux, k = 0;
+  for (let i = 0; i < n; i++) { faux += blanc(l[i][1]) ? 1 : -1; if (faux < mieux) { mieux = faux; k = i + 1; } }
+  if (k >= n) return null;
+  const z = k ? (l[k - 1][0] + l[k][0]) / 2 : -1000;
+  return { bas: z - 60, haut: z + (k ? 220 : 60) };
+}
+
 export async function ouvrir(el, adresses, donnees, dire = () => { }) {
   const calme = matchMedia("(prefers-reduced-motion:reduce)").matches;
   const leger = matchMedia("(pointer:coarse)").matches || matchMedia("(max-width:720px)").matches || (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) < 4;
@@ -32,7 +44,7 @@ export async function ouvrir(el, adresses, donnees, dire = () => { }) {
 <div class="v3-bar"><button type="button" class="v3-go" data-a="vol"></button><button type="button" class="v3-pres" data-a="pres" aria-pressed="false" hidden>Au ras du sol</button><div class="v3-ligne"><canvas aria-hidden="true"></canvas><input type="range" min="0" max="1000" value="0" aria-label="Position sur le parcours"></div><button type="button" class="v3-vit" data-a="vitesse" aria-label="Vitesse du survol" title="Vitesse du survol" translate="no">×1</button></div>
 <div class="v3-src" translate="no">© <a href="https://geoservices.ign.fr/" target="_blank" rel="noopener">IGN</a> (BD ORTHO, RGE ALTI, BD TOPO, RPG) · <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Terrain Tiles</a> · <a href="https://threejs.org/" target="_blank" rel="noopener">three.js</a></div>`;
   const $ = s => el.querySelector(s), scene = $(".v3-carte"), jauge = $("input"), T = travailleur(adresses.calcul);
-  let D = donnees, vue = null, pos = 0, info = null, fini = false, visible = true, fond = Promise.resolve();
+  let D = donnees, jourNeige = D.jour, vue = null, pos = 0, info = null, fini = false, visible = true, fond = Promise.resolve();
 
   // ---------- parcours ----------
   let teintes = [];
@@ -55,12 +67,23 @@ export async function ouvrir(el, adresses, donnees, dire = () => { }) {
     });
     if (fini) return vue.destroy();
     vue.setWeather(D.meteo(D.total / 2)); reperes();
+    neiger(vue);
     // ensuite, sans gêner l'affichage : hauteurs mesurées autour du tracé, puis noms des villages et des cols
     const v = vue;
     fond = (async () => {
       T.faire("noms", { trace: alleger(D.trace, 0.12) }).then(n => { if (vue === v && !fini) placerNoms(n); }).catch(() => { });
       for (const t of M.tuiles) { try { const b = await T.faire("couloir", { nom: t.nom }); if (fini || vue !== v) return; if (b) await v.majTuile(t.nom, b); } catch (e) { if (!fini) console.debug("couloir", t.nom, e.message); } }
     })();
+  }
+  // neige au sol prévue ce jour-là : hauteur en 25 points autour du parcours, chacun à son altitude, d'où la limite de la neige
+  async function neiger(v) {
+    try {
+      const la = D.trace.map(p => p.lat), lo = D.trace.map(p => p.lon), m = (l, f) => l.reduce((a, b) => f(a, b)), a0 = m(la, Math.min) - 0.12, a1 = m(la, Math.max) + 0.12, o0 = m(lo, Math.min) - 0.16, o1 = m(lo, Math.max) + 0.16;
+      const G = Array.from({ length: 25 }, (_, i) => [a0 + (a1 - a0) * (i % 5) / 4, o0 + (o1 - o0) * Math.floor(i / 5) / 4]), jour = D.jour;
+      const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${G.map(g => g[0].toFixed(3))}&longitude=${G.map(g => g[1].toFixed(3))}&hourly=snow_depth&start_date=${jour}&end_date=${jour}`, { signal: AbortSignal.timeout ? AbortSignal.timeout(12000) : undefined });
+      if (!r.ok) return; const l = limiteNeige((await r.json()).map(x => [x.elevation, x.hourly.snow_depth[12]]));
+      if (!fini && vue === v && D.jour === jour) v.setNeige(l);
+    } catch (e) { if (!fini) console.debug("neige", e.message); }
   }
   const point = d => { const l = D.trace; let a = 0, b = l.length - 1; while (b - a > 1) { const m = (a + b) >> 1; l[m].d <= d ? a = m : b = m; } return l[a]; };
   function reperes() {
@@ -162,7 +185,7 @@ export async function ouvrir(el, adresses, donnees, dire = () => { }) {
   return {
     moteur: () => vue, fond: () => fond, d: donnees,
     // seule la météo ou l'heure change : le décor reste ; autre tracé : la page ouvre une nouvelle vue
-    maj(d) { if (d.trace !== D.trace) return false; D = d; prevoir(); if (enVol()) vue.stopFly(false); couleurs(); vue.teindre(); vue.setWeather(D.meteo(D.total / 2)); placer(0); $(".v3-info").hidden = true; boutons(); return true; },
+    maj(d) { if (d.trace !== D.trace) return false; D = d; prevoir(); if (enVol()) vue.stopFly(false); couleurs(); vue.teindre(); vue.setWeather(D.meteo(D.total / 2)); if (d.jour !== jourNeige) { jourNeige = d.jour; neiger(vue); } placer(0); $(".v3-info").hidden = true; boutons(); return true; },
     couleurs() { couleurs(); vue.teindre(); profil(); },
     montrer(d) { if (d === null || (enVol() && !arrete())) return; if (enVol()) return; placer(d); $(".v3-info").hidden = false; vue.setWeather(D.meteo(d)); },
     survoler: () => voler(true), arreter: () => { if (enVol()) { vue.pauseFly(true); boutons(); } vue.veille(true); }, aller: d => voler(false, d), pres: v => { vue.setNear(v); boutons(); }, redim() { vue.veille(false); profil(); }, fermer

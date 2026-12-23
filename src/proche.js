@@ -414,7 +414,7 @@ export function makeProche(E) {
     const pu = fwidth(wuv.x).add(1e-3), pv = fwidth(wuv.y).add(1e-3), mil = abs(wuv.x.sub(mur.x.mul(1.6)));
     const portail = step(3.5, mur.x).mul(step(0.35, fract(gr.mul(5.9)))).mul(smoothstep(0, pu, float(2.1).sub(mil))).mul(smoothstep(0, pv, float(3.5).sub(wuv.y)));
     c = mix(c, mix(mix(c.mul(bardage), vec3(0.3, 0.295, 0.28).mul(tache), beton), teinteV.mul(0.7).add(0.05).mul(smoothstep(0.02, 0.05, mil).mul(0.6).add(0.4)), portail), nu);
-    houseMat.colorNode = vec4(c.mul(mix(1, roofK, roof)), 1);
+    houseMat.colorNode = vec4(mix(c.mul(mix(1, roofK, roof)), vec3(0.88, 0.91, 0.95), max(E.uFrost.mul(0.7), E.neige().mul(0.94)).mul(roof)), 1);
     houseMat.roughnessNode = mix(float(0.88), 0.2, isWin);
     const lit = isWin.mul(step(0.62, fract(alea.mul(17.3))));
     houseMat.emissiveNode = mix(vec3(1, 0.6, 0.26), vec3(1, 0.8, 0.55), fract(alea.mul(5.1))).mul(lit.mul(night).mul(fract(alea.mul(29)).mul(1.4).add(0.6)));
@@ -616,6 +616,8 @@ export function makeProche(E) {
   {
     const p = positionWorld.mul(1000 / 3.1), n = texture3D(E.bruit, p, 0).r, n2 = texture3D(E.bruit, p.mul(3.7).add(0.4), 0).r, m = mix(n, n2, 0.55), b = uv().x;
     coneMat.colorNode = vec4(vec3(1, 1, 0.96).mul(mix(0.32, 1.25, b.mul(b))).mul(smoothstep(0.25, 0.7, m).mul(0.8).add(0.5)), 1);
+    // sapins enneigés : la neige tient au bout des branches (la teinte de l'arbre multiplie cette couleur, d'où les valeurs élevées)
+    coneMat.colorNode = vec4(mix(coneMat.colorNode.rgb, vec3(11, 7, 11), max(E.uFrost.mul(0.4), E.neige()).mul(smoothstep(0.35, 0.8, b)).mul(smoothstep(0.35, 0.6, m)).mul(0.6)), 1);
     coneMat.opacityNode = step(smoothstep(0.3, 1.02, b).mul(0.62), m).mul(coneMat.opacityNode);
     coneMat.normalNode = normalize(normalize(normalViewGeometry).add(vec3(n2, n, n2.oneMinus()).sub(0.5).mul(0.9)));
   }
@@ -646,7 +648,7 @@ export function makeProche(E) {
   }
   for (const m of [leaves, cards, cones, bare]) m.setColorAt(0, _c.set(0x557744));
   const all = [trunks, leaves, cards, cones, bare];
-  const _o = new Object3D(), tc = new Color(), green = new Color(0x4f6b35), dark = new Color(0x2c4430), barec = new Color(0x5a5047);
+  const _o = new Object3D(), tc = new Color(), green = new Color(0x4f6b35), dark = new Color(0x2c4430), barec = new Color(0x6c6055);
 
   function sampleCell(lon, lat) {
     const c = cells.get(Math.floor(lon / CLO) + "," + Math.floor(lat / CLA));

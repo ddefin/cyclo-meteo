@@ -156,7 +156,7 @@ export function makeSurface(E) {
     })();
     const wp = positionWorld, fond = texture(s.fond.texture, vUv), geo = texture(s.geo.texture, vUv);
     let col = H2(fond.rgb);
-    const kBois = smoothstep(0.55, 0.92, fond.a), kEau = smoothstep(0.42, 0.08, fond.a);
+    const kBois = smoothstep(0.55, 0.92, fond.a), kEau = smoothstep(0.42, 0.08, fond.a).mul(E.gel(positionWorld).oneMinus());
     col = E.finesse(col, kBois);                   // photo plus fine autour du cycliste
     // houppiers : relief des cimes, creux sombres entre les arbres, un arbre un peu différent de l'autre
     const c1 = nCime(wp.xz.mul(1000 / 256)), c2 = nCime(vec2(wp.x.mul(0.8).add(wp.z.mul(0.6)), wp.z.mul(0.8).sub(wp.x.mul(0.6))).mul(1000 / 256 * 0.63));
@@ -166,7 +166,7 @@ export function makeSurface(E) {
     const gn = decoder(geo.rg);
     col = col.mul(smoothstep(0.3, 0.75, length(gn)).mul(kBois).mul(0.42).oneMinus());
     // givre, neige, pluie
-    col = mix(col, vec3(0.86, 0.9, 0.95), uFrost.mul(mix(0.82, 0.35, kBois)).mul(kEau.oneMinus()));
+    col = mix(col, vec3(0.8, 0.84, 0.9), max(uFrost.mul(mix(0.82, 0.35, kBois)), E.neige(sqrt(max(float(1).sub(dot(gn, gn)), 0)), gn.y).mul(mix(0.96, 0.5, kBois))).mul(kEau.oneMinus()));
     col = col.mul(uWet.mul(0.3).oneMinus());
     // bord des tuiles : fondu dans le paysage lointain
     const bord = min(float(W / 2).sub(abs(wp.x)), float(D / 2).sub(abs(wp.z)));
