@@ -3,6 +3,7 @@
 // (RGE ALTI) à 4 m (6 m sur mobile), où l'on inscrit les routes : plates en travers, lissées en long. Le relief IGN ne
 // contient pas les ponts : leur altitude vient de la BD TOPO, et le tablier est construit au-dessus du sol.
 // Le maillage est découpé en morceaux, de plus en plus simples avec la distance.
+import { ign } from "./ign.js";
 import { BufferGeometry, BufferAttribute, Mesh, Sphere, Vector3, DataTexture, RedFormat, NearestFilter } from "three/webgpu";
 import { texture, vec2, positionWorld } from "three/tsl";
 import { altitudes } from "./mnt.js";
@@ -29,7 +30,7 @@ export function makeTerrain(E) {
   const DX = toX(CLO) - toX(0), DZ = toZ(0) - toZ(CLA);                       // une case, en unités de la scène
   const PM = DX * 1000 / N;                                                  // pas de la grille (m)
   const cases = new Map();
-  const relief = altitudes(async u => { const r = await fetch(u, { signal: AbortSignal.timeout(12000) }); if (!r.ok) throw r.status; return r.arrayBuffer(); }, light ? 12 : 24);
+  const relief = altitudes(async u => (await ign(u, { rang: 0, essais: 2, delai: 12000 })).arrayBuffer(), light ? 30 : 60);
   const no = (ci, cj) => ci * 1e5 + cj;
   let on = false, der = null;
 
