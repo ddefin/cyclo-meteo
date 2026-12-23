@@ -648,7 +648,7 @@ export function makeProche(E) {
   }
   for (const m of [leaves, cards, cones, bare]) m.setColorAt(0, _c.set(0x557744));
   const all = [trunks, leaves, cards, cones, bare];
-  const _o = new Object3D(), tc = new Color(), green = new Color(0x4f6b35), dark = new Color(0x2c4430), barec = new Color(0x7d6f62);
+  const _o = new Object3D(), tc = new Color(), green = new Color(0x4f6b35), dark = new Color(0x2c4430), barec = new Color(0x6c6055);
 
   function sampleCell(lon, lat) {
     const c = cells.get(Math.floor(lon / CLO) + "," + Math.floor(lat / CLA));
