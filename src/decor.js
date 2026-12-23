@@ -144,6 +144,24 @@ export function makeDecor(E, VS) {
     const g = new BufferGeometry(); g.setAttribute("position", new BufferAttribute(new Float32Array(pos), 3)); g.computeVertexNormals();
     const m = new Mesh(g, beton); m.castShadow = m.receiveShadow = E.shadows; return m;
   }
+  // --- lacets serrés : la chaussée garde son profil, un mur de soutènement la porte au-dessus de l'autre bras ---
+  const surMur = (x, z, dx, dz) => { const h = E.terrain.tablier(x, z, dx, dz, true); return h == null ? null : E.hy(h); };
+  function murs(A) {
+    const pos = [];
+    for (const { pts, w } of A) for (const e of [-1, 1]) {
+      let av = null;
+      pts.forEach((q, i) => {
+        if (q.mur == null) { av = null; return; }
+        const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], d = Math.hypot(b.x - a.x, b.z - a.z) || 1e-9, nx = -(b.z - a.z) / d * M * e, nz = (b.x - a.x) / d * M * e;
+        const x = q.x + nx * w, z = q.z + nz * w, y = q.mur + 0.05 * VS, bas = Math.min(sol(x, z), sol(q.x + nx * (w + 1.2), q.z + nz * (w + 1.2))), T = [x, z, y, bas - 0.4 * VS, y - bas > 0.25 * VS];
+        if (av && (av[4] || T[4])) { const p = av, r = T; pos.push(p[0], p[3], p[1], r[0], r[3], r[1], r[0], r[2], r[1], p[0], p[3], p[1], r[0], r[2], r[1], p[0], p[2], p[1]); }
+        av = T;
+      });
+    }
+    if (!pos.length) return null;
+    const g = new BufferGeometry(); g.setAttribute("position", new BufferAttribute(new Float32Array(pos), 3)); g.computeVertexNormals();
+    const m = new Mesh(g, beton); m.castShadow = m.receiveShadow = E.shadows; return m;
+  }
   // le relief fin d'une case voisine vient d'arriver : les routes et les herbes qui y débordent se reposent dessus
   function reposer(c, cases) {
     const x0 = E.toX(c.lo0), x1 = E.toX(c.lo1), z0 = E.toZ(c.la1), z1 = E.toZ(c.la0), dans = (x, z) => x >= x0 && x <= x1 && z >= z0 && z <= z1;
@@ -152,7 +170,7 @@ export function makeDecor(E, VS) {
       for (const m of v.decor.children) {
         const H = m.userData.haut, t = m.geometry && m.geometry.attributes.touffe, a = H ? m.geometry.attributes.position : t; if (!a) continue;
         const e = a.itemSize, A = a.array; let n = 0;
-        for (let i = 0, k = 0; i < A.length; i += e, k++) if (dans(A[i], A[i + 2]) && !(H && H[k] !== H[k])) { A[i + 1] = sol(A[i], A[i + 2]) + (H ? H[k] : 0); n++; }
+        for (let i = 0, k = 0; i < A.length; i += e, k++) if (dans(A[i], A[i + 2]) && !(H && H[k] !== H[k])) { const x = m.userData.axe, y = x && surMur(x[k * 4], x[k * 4 + 1], x[k * 4 + 2], x[k * 4 + 3]); A[i + 1] = (y ?? sol(A[i], A[i + 2])) + (H ? H[k] : 0); n++; }
         if (n) a.needsUpdate = true;
       }
     }
@@ -160,7 +178,7 @@ export function makeDecor(E, VS) {
   }
 
   function routes(c, feats) {
-    const pos = [], rue = [], bout = [], idx = [], nor = [], haut_ = [], A = [], O = [];
+    const pos = [], rue = [], bout = [], idx = [], nor = [], haut_ = [], axe = [], A = [], O = [];
     // nombre de tronçons à chaque extrémité : au-delà de deux, c'est un carrefour
     const cle = p => p[0].toFixed(6) + "," + p[1].toFixed(6), deg = new Map();
     const L = [];
@@ -206,9 +224,11 @@ export function makeDecor(E, VS) {
         let k = 1;
         if (i && i < pts.length - 1) { const d1 = Math.hypot(q.x - a.x, q.z - a.z) || 1e-9, co = ((q.x - a.x) * (b.x - a.x) + (q.z - a.z) * (b.z - a.z)) / (d1 * d); k = Math.min(1.6, 1 / Math.max(0.5, co)); }
         const nx = -(b.z - a.z) / d * w * M * k, nz = (b.x - a.x) / d * w * M * k, dj = Math.min(c0 ? q.s : 99, c1 ? S - q.s : 99, 99);
+        if (!pont && chemin < 3) q.mur = surMur(q.x, q.z, b.x - a.x, b.z - a.z);
         for (const e of [-1, 1]) {
           const x = q.x + nx * e, z = q.z + nz * e;
-          pos.push(x, (pont ? q.y : sol(x, z)) + haut, z); haut_.push(pont ? NaN : haut); nor.push(0, 1, 0); rue.push(q.s, w * e, w, genre); bout.push(dj, zebre);
+          axe.push(q.x, q.z, b.x - a.x, b.z - a.z);
+          pos.push(x, (pont ? q.y : q.mur ?? sol(x, z)) + haut, z); haut_.push(pont ? NaN : haut); nor.push(0, 1, 0); rue.push(q.s, w * e, w, genre); bout.push(dj, zebre);
         }
         if (i) { const j = o + i * 2; idx.push(j - 2, j - 1, j, j - 1, j + 1, j); }
       });
@@ -217,7 +237,7 @@ export function makeDecor(E, VS) {
     const g = new BufferGeometry();
     g.setAttribute("position", new BufferAttribute(new Float32Array(pos), 3)); g.setAttribute("normal", new BufferAttribute(new Float32Array(nor), 3));
     g.setAttribute("rue", new BufferAttribute(new Float32Array(rue), 4)); g.setAttribute("bout", new BufferAttribute(new Float32Array(bout), 2)); g.setIndex(idx);
-    const m = new Mesh(g, rueMat); m.receiveShadow = E.shadows; m.renderOrder = 1; m.userData.haut = haut_; return [m, herbes(A), ouvrages(O, A)].filter(Boolean);
+    const m = new Mesh(g, rueMat); m.receiveShadow = E.shadows; m.renderOrder = 1; m.userData.haut = haut_; m.userData.axe = axe; return [m, herbes(A), ouvrages(O, A), murs(A)].filter(Boolean);
   }
 
   // --- repères du paysage ---

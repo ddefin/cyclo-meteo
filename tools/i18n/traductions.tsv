@@ -1040,3 +1040,17 @@ Vitesse du survol	Flyover speed	Velocidad del sobrevuelo
 vent de face	headwind	viento en contra
 vent de dos	tailwind	viento a favor
 vent de travers	crosswind	viento de costado
+Peu nuageux	Partly cloudy	Poco nuboso
+rafales # km/h	gusts # km/h	rachas # km/h
+Pluie dans # km, vers # h #	Rain in # km, around #:#	Lluvia en # km, hacia las #:#
+Pluie dans # km, vers # h	Rain in # km, around #:00	Lluvia en # km, hacia las #:00
+Neige dans # km, vers # h #	Snow in # km, around #:#	Nieve en # km, hacia las #:#
+Neige dans # km, vers # h	Snow in # km, around #:00	Nieve en # km, hacia las #:00
+Fin de la pluie dans # km, vers # h #	Rain ends in # km, around #:#	Fin de la lluvia en # km, hacia las #:#
+Fin de la pluie dans # km, vers # h	Rain ends in # km, around #:00	Fin de la lluvia en # km, hacia las #:00
+Fin de la neige dans # km, vers # h #	Snow ends in # km, around #:#	Fin de la nieve en # km, hacia las #:#
+Fin de la neige dans # km, vers # h	Snow ends in # km, around #:00	Fin de la nieve en # km, hacia las #:00
+Verglas possible dans # km, vers # h #	Ice possible in # km, around #:#	Posible hielo en # km, hacia las #:#
+Verglas possible dans # km, vers # h	Ice possible in # km, around #:00	Posible hielo en # km, hacia las #:00
+Fortes rafales dans # km, vers # h #	Strong gusts in # km, around #:#	Fuertes rachas en # km, hacia las #:#
+Fortes rafales dans # km, vers # h	Strong gusts in # km, around #:00	Fuertes rachas en # km, hacia las #:00

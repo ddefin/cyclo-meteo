@@ -65,12 +65,14 @@ export function makeTerrain(E) {
   const at = (x, z) => { const c = dans(x, z); return c ? lire(c, x, z) : null; };
 
   // tablier de pont sous (ou sur) lequel passe un point qui avance dans la direction (dx, dz) ; null s'il n'y en a pas
-  function tablier(x, z, dx, dz) {
+  // mur : seulement les chaussées serrées (lacets), pour qui est sur leur axe
+  function tablier(x, z, dx, dz, mur) {
     const ci = Math.floor(toLon(x) / CLO), cj = Math.floor(toLat(z) / CLA); let best = null, bd = 1; const ld = Math.hypot(dx, dz);
     for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
       const c = cases.get(no(ci + i, cj + j)); if (!c || !c.pret) continue;
       for (const P of c.ponts) {
-        const m = (P.w + 2.5) / 1000; if (x < P.b[0] - m || x > P.b[1] + m || z < P.b[2] - m || z > P.b[3] + m) continue;
+        if (mur && !P.mur) continue;
+        const m = mur ? 0.0012 : (P.w + 2.5) / 1000; if (x < P.b[0] - m || x > P.b[1] + m || z < P.b[2] - m || z > P.b[3] + m) continue;
         for (let q = 1; q < P.pts.length; q++) {
           const a = P.pts[q - 1], b = P.pts[q], ux = b.x - a.x, uz = b.z - a.z, l2 = ux * ux + uz * uz || 1e-12, t = ((x - a.x) * ux + (z - a.z) * uz) / l2;
           if (t < -0.02 || t > 1.02) continue;
@@ -159,6 +161,63 @@ export function makeTerrain(E) {
       for (let it = 0; it < 4; it++) { const H = P.map(q => q.h); for (let i = 1; i < n; i++) if (H[i - 1] === H[i - 1] && H[i + 1] === H[i + 1]) P[i].h = (H[i - 1] + 2 * H[i] + H[i + 1]) / 4; }
     }
     return L;
+  }
+
+  // chaussées qui se frôlent à des hauteurs différentes (les deux bras d'un lacet) : le relevé, un point tous les 4 m, ne peut
+  // pas les séparer. Chacune garde alors son propre profil, et le sol passe sous la plus basse ; decor.js pose un mur entre elles.
+  function serrer(c, L) {
+    const G = new Map(), C = 0.018, R = L.filter(r => !r.pont && r.chemin < 3), no = (a, b) => a * 1e6 + b;
+    for (const r of R) r.pts.forEach((q, i) => { if (q.h !== q.h) return; const k = no(Math.floor(q.x / C), Math.floor(q.z / C)); (G.get(k) || G.set(k, []).get(k)).push([r, q]); });
+    for (const r of R) {
+      const P = r.pts, n = P.length, M = new Uint8Array(n); let un = false;
+      for (let i = 0; i < n; i++) {
+        const q = P[i]; if (q.h !== q.h) continue;
+        const a = P[Math.max(0, i - 1)], b = P[Math.min(n - 1, i + 1)], l = Math.hypot(b.x - a.x, b.z - a.z) || 1e-9, ux = (b.x - a.x) / l, uz = (b.z - a.z) / l, ci = Math.floor(q.x / C), cj = Math.floor(q.z / C);
+        voir: for (let u = -1; u <= 1; u++) for (let v = -1; v <= 1; v++) for (const [o, t] of G.get(no(ci + u, cj + v)) || []) {
+          if (o === r && Math.abs(t.s - q.s) < 25) continue;
+          const x = t.x - q.x, z = t.z - q.z, d = Math.hypot(x, z);
+          if (d * 1000 > r.w + o.w + 1.5 * PM || Math.abs(t.h - q.h) < 0.5 || Math.abs(x * ux + z * uz) > 0.6 * d) continue;
+          for (let k = Math.max(0, i - 2); k <= Math.min(n - 1, i + 2); k++) M[k] = 1; un = true; break voir;
+        }
+      }
+      if (un) r.serre = M;
+    }
+    if (!R.some(r => r.serre)) return [];
+    // le sol creusé pour un bras peut manquer sous une chaussée voisine, ou sous la suite de la même : elle garde aussi son profil
+    for (let tour = 0; ; tour++) {
+      const T = R.flatMap(troncons), V = creuser(c, T); let plus = false; if (tour === 4) return T;
+      for (const r of R) r.pts.forEach((q, i) => {
+        if (q.h !== q.h || r.serre && r.serre[i]) return;
+        const x = Math.round((q.x - c.x0) / DX * N + MG), y = Math.round((q.z - c.z0) / DZ * N + MG);
+        if (V.has(y * NX + x) && q.h - lire(c, q.x, q.z) > 0.3) { r.serre ||= new Uint8Array(r.pts.length); r.serre[i] = 2; plus = true; }
+      });
+      if (!plus) return T;
+      for (const r of R) if (r.serre) for (let i = 0; i < r.serre.length; i++) if (r.serre[i] === 2) { if (i) r.serre[i - 1] ||= 1; r.serre[i] = 1; if (i + 1 < r.serre.length) r.serre[i + 1] ||= 1; }
+    }
+  }
+  function troncons(r) {
+    const M = r.serre, P = r.pts, n = P.length, out = []; if (!M) return out;
+    for (let i = 0; i < n; i++) if (M[i] && P[i].h === P[i].h) {
+      let j = i; while (j + 1 < n && M[j + 1] && P[j + 1].h === P[j + 1].h) j++;
+      if (j > i) { const pts = P.slice(i, j + 1), X = pts.map(q => q.x), Z = pts.map(q => q.z); out.push({ mur: true, pts, w: r.w, b: [Math.min(...X), Math.max(...X), Math.min(...Z), Math.max(...Z)] }); }
+      i = j;
+    }
+    return out;
+  }
+  function creuser(c, T) {
+    const V = new Map(), ky = DZ / DX;
+    for (const r of T) {
+      const R = r.w / PM + 1.5;
+      for (let i = 1; i < r.pts.length; i++) {
+        const a = r.pts[i - 1], b = r.pts[i], ax = (a.x - c.x0) / DX * N + MG, ay = (a.z - c.z0) / DZ * N + MG, ux = (b.x - a.x) / DX * N, uy = (b.z - a.z) / DZ * N * ky, l2 = ux * ux + uy * uy || 1e-9;
+        for (let y = Math.max(0, Math.ceil(Math.min(ay, ay + uy / ky) - R)); y <= Math.min(NX - 1, Math.max(ay, ay + uy / ky) + R); y++) for (let x = Math.max(0, Math.ceil(Math.min(ax, ax + ux) - R)); x <= Math.min(NX - 1, Math.max(ax, ax + ux) + R); x++) {
+          const t = Math.min(1, Math.max(0, ((x - ax) * ux + (y - ay) * ky * uy) / l2)); if (Math.hypot(x - ax - ux * t, (y - ay) * ky - uy * t) > R) continue;
+          const k = y * NX + x, h = a.h + (b.h - a.h) * t - 0.06; if (!(V.get(k) <= h)) V.set(k, h);
+        }
+      }
+    }
+    for (const [k, h] of V) if (c.z[k] > h) c.z[k] = h; else V.delete(k);
+    return V;
   }
 
   // les routes sont inscrites dans le relevé : plat sur la largeur de la route, raccord en talus sur une dizaine de mètres
@@ -257,6 +316,7 @@ export function makeTerrain(E) {
       const L = tracerRoutes(e, feats); await souffle();
       await inscrire(e, L, souffle);
       e.ponts = L.filter(r => r.pont); e.profils = new Map(e.ponts.map(r => [r.l, r]));
+      e.ponts.push(...serrer(e, L)); await souffle();
       await mailler(e, souffle);
       if (c.dead) return oublier(c);
       der = null; e.pret = true; masquer(c, 255); chaque(e, m => { m.visible = on; }); bordures(); E.kick();
@@ -286,5 +346,5 @@ export function makeTerrain(E) {
     for (const b of [false, true]) { const m = new Mesh(g, E.matiere(E.dalles()[0], b)); m.frustumCulled = false; m.receiveShadow = m.castShadow = E.shadows; scene.add(m); }
   }
   function setOn(v) { if (v) chauffer(); on = v; for (const c of cases.values()) if (c.pret) chaque(c, m => { m.visible = v; }); bordures(); }
-  return { at, tablier, charger, oublier, maj, setOn, masque, profil: (c, l) => c.sol && c.sol.profils ? c.sol.profils.get(l) : null };
+  return { at, tablier, serres: () => [...cases.values()].flatMap(c => c.ponts.filter(p => p.mur)), charger, oublier, maj, setOn, masque, profil: (c, l) => c.sol && c.sol.profils ? c.sol.profils.get(l) : null };
 }
