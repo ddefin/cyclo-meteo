@@ -2138,7 +2138,7 @@ function brg(p,q){const a=rad(p[0]),b=rad(q[0]),dl=rad(q[1]-p[1]);return(Math.at
   // le script et le premier fichier du relief, demandés en même temps et une seule fois ; après un échec, on pourra redemander
   function fichiers3D(){
     if(!apercu){const a=apercu=telecharger("js/relief/"+TUILES.fichiers[light?"mobile":"bureau"]);a.catch(()=>{if(apercu===a)apercu=null})}
-    if(!mod){const m=mod=charger3D("js/relief3d.js?v=34ce00d092");m.catch(()=>{if(mod===m)mod=null})}
+    if(!mod){const m=mod=charger3D("js/relief3d.js?v=eb45983d55");m.catch(()=>{if(mod===m)mod=null})}
     return {mod,apercu};
   }
   /* Préchargement : une fois la page affichée, au premier geste du visiteur (défilement, appui, touche), ou après 2 s de

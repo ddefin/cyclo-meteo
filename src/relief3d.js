@@ -682,6 +682,7 @@ export async function start(host, opts) {
   // repères ajoutés par la page : côtes, cafés, bornes kilométriques, nom des groupes
   function addMarkers(list) {
     for (const m of list) markers.push(...label(m.text, m.lon, m.lat, false, m.kind));
+    if (fly) mats();
   }
   // nom de chaque groupe à l'endroit où son tracé s'écarte le plus des autres
   if (extra.length) {
