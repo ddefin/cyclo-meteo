@@ -338,7 +338,7 @@ export function makeDecor(E, VS) {
     await Promise.all([
       rues.then(f => { if (c.dead) return; for (const m of routes(c, f)) c.decor.add(m); E.kick(); }),
       (tous ||= liste(wfs)).then(t => { if (c.dead) return; for (const m of reperes(c, t)) c.decor.add(m); E.kick(); })
-    ]).catch(() => {});
+    ]).catch(x => { if (!c.dead) console.warn("Routes ou repères absents", c.ci, c.cj, x); });
   }
   function oublier(c) { if (!c.decor) return; E.scene.remove(c.decor); c.decor.traverse(o => { if (o.geometry) o.geometry.dispose(); }); c.decor = null; }
 
