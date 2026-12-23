@@ -266,7 +266,7 @@ export function makeProche(E) {
     for (let start = 0; start < 30000; start += 5000) {
       const u = `${GEO}/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=BDTOPO_V3:${type}&OUTPUTFORMAT=application/json` +
         `&COUNT=5000&STARTINDEX=${start}&BBOX=${c.lo0},${c.la0},${c.lo1},${c.la1},CRS:84&PROPERTYNAME=${props}`;
-      const j = await (await ign(u, { rang: type === "troncon_de_route" ? 0 : 2, mort: () => c.dead, delai: 25000 })).json();
+      const j = await (await ign(u, { rang: type === "troncon_de_route" ? 0 : 1, mort: () => c.dead, delai: 25000 })).json();
       out.push(...(j.features || []));
       if (!j.features || j.features.length < 5000) break;
     }
@@ -318,7 +318,6 @@ export function makeProche(E) {
     c.ok = rp.status === "fulfilled" || rv.status === "fulfilled" || rb.status === "fulfilled";
     await c.relief;                                 // maisons, routes et arbres se posent sur le relief fin
     if (c.feats && !c.dead) { buildHouses(c); toitures(c); }
-    if (!c.dead) decor.charger(c, wfs, c.rues);
     if (rc.status === "fulfilled" && !c.dead) {
       // masque des bâtiments (le sursol les contient aussi) et de l'eau, puis les arbres un par un
       const cv = document.createElement("canvas"); cv.width = cv.height = CN;
@@ -360,7 +359,7 @@ export function makeProche(E) {
     // le relief de toutes les cases d'abord : c'est lui qui se voit le plus, et tout le reste se pose dessus
     for (const c of list) {
       c.rues = wfs("troncon_de_route", { __proto__: c, lo0: c.lo0 - 0.0008, lo1: c.lo1 + 0.0008, la0: c.la0 - 0.0005, la1: c.la1 + 0.0005 }, "geometrie,nature,importance,largeur_de_chaussee,position_par_rapport_au_sol,sens_de_circulation,urbain");
-      c.relief = E.terrain.charger(c, c.rues).then(() => { if (c.dead) return; decor.reposer(c, cells.values()); popAt = null; });
+      c.relief = E.terrain.charger(c, c.rues).then(() => { if (c.dead) return; decor.reposer(c, cells.values()); popAt = null; decor.charger(c, wfs, c.rues); });   // la route d'abord, sans attendre les maisons ni les arbres
     }
     queue.unshift(...list); pump();
   }

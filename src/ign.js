@@ -1,7 +1,7 @@
 // Demandes au serveur de l'IGN depuis la vue rapprochée : une seule file pour le relief, les routes, les photos et les maisons.
 // Au-delà d'environ 40 demandes par seconde, il refuse, puis se tait pendant une minute. On reste donc nettement en dessous,
 // le plus utile passe d'abord (rang), et un refus met toute la file en pause avant un nouvel essai.
-const MAX = 20, PAS = 32; const file = []; let actifs = 0, creneau = 0, reveil = 0;
+const MAX = 32, PAS = 28; const file = []; let actifs = 0, creneau = 0, reveil = 0;
 // Sur un appareil lent, une image longue ne fait pas perdre de tour : jusqu'à 16 demandes partent alors ensemble.
 // options : rang (0 = d'abord), mort() → vrai si le résultat ne sert plus, essais, delai (ms) → Response
 export function ign(url, { rang = 1, mort, essais = 4, delai = 15000 } = {}) {
