@@ -26,7 +26,7 @@ export const lonDe = (x, z) => x / 2 ** z * 360 - 180, latDe = (y, z) => Math.at
 // correspondance des quantiles, mesurée sur douze secteurs de France
 const COURBES = [[[0, 0], [11, 16], [17, 29], [25, 43], [39, 60], [64, 91], [91, 133], [131, 200], [255, 255]], [[0, 0], [26, 45], [36, 52], [45, 60], [58, 80], [75, 105], [92, 134], [130, 192], [255, 255]], [[0, 0], [27, 14], [32, 25], [37, 35], [47, 54], [59, 79], [71, 100], [100, 150], [255, 255]]]
   .map(l => Uint8Array.from({ length: 256 }, (_, v) => { const i = Math.max(1, l.findIndex(p => p[0] >= v)), [a, b] = l[i - 1], [c, d] = l[i]; return b + (d - b) * (v - a) / (c - a); }));
-export function accorder(p) { const [R, G, B] = COURBES; for (let k = 0; k < p.length; k += 4) if (p[k + 2] <= p[k + 1] * 1.12) { p[k] = R[p[k]]; p[k + 1] = G[p[k + 1]]; p[k + 2] = B[p[k + 2]]; } }
+export function accorder(p) { const [R, G, B] = COURBES; for (let k = 0; k < p.length; k += 4) if (p[k + 2] <= p[k + 1] * 1.12) { const r = R[p[k]], g = G[p[k + 1]], b = B[p[k + 2]], l = (r * 0.3 + g * 0.59 + b * 0.11) * 0.35; p[k] = r * 0.65 + l; p[k + 1] = g * 0.65 + l; p[k + 2] = b * 0.65 + l; } }
 
 const toile = () => { const c = new OffscreenCanvas(256, 256); return [c, c.getContext("2d", { willReadFrequently: true })]; };
 // prendre(url) → Blob ; rend une image, ou null

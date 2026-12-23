@@ -427,14 +427,16 @@ async function noms({ trace, villes }) {
   await Promise.all(etapes.map(async l => {
     const la = l.map(p => p[0]), lo = l.map(p => p[1]), m = 0.03, bb = [mn(la, Math.min) - m, mn(lo, Math.min) - m, mn(la, Math.max) + m, mn(lo, Math.max) + m].join(",");
     const q = (couche, champs, filtre) => lire(wfs(couche, null, champs, "&COUNT=400&CQL_FILTER=" + encodeURIComponent(`BBOX(geometrie,${bb}) AND ${filtre}`)), "json", 1).then(j => j.features).catch(() => []);
-    const [v, c] = await Promise.all([q("BDTOPO_V3:zone_d_habitation", "geometrie,toponyme,importance", etapes.length > 1 ? "importance IN ('1','2','3')" : "importance IN ('1','2','3','4') AND nature='Lieu-dit habité' OR (BBOX(geometrie," + bb + ") AND importance IN ('1','2','3'))"), q("BDTOPO_V3:detail_orographique", "geometrie,toponyme,importance", "nature='Col'")]);
+    const [v, c] = await Promise.all([P.long > 1 ? [] : q("BDTOPO_V3:zone_d_habitation", "geometrie,toponyme,importance", "importance IN ('1','2','3','4') AND nature='Lieu-dit habité' OR (BBOX(geometrie," + bb + ") AND importance IN ('1','2','3'))"), q("BDTOPO_V3:detail_orographique", "geometrie,toponyme,importance", "nature='Col'")]);
     const mettre = (fs, o) => { for (const f of fs) if (f.geometry && f.properties.toponyme) o.push([f.properties.toponyme.replace(/^(commune|ville) (de |d.)(?=\S)/i, ""), ...pt(f.geometry), +f.properties.importance || 9]); };
     mettre(v, V); mettre(c, C);
   }));
   // ailleurs : liste de villes du site (GeoNames, voir tools/villes.mjs), cols d'OpenStreetMap
-  if (hors.length > 1) {
-    const cases = new Set(); for (const [y, x] of hors) for (const u of [-0.1, 0.1]) for (const v of [-0.1, 0.1]) cases.add(Math.floor((x + u) / 10) + "_" + Math.floor((y + v) / 10));
+  const loin = P.long > 1; if (hors.length > 1 || loin) {
+    const cases = new Set(); for (const [y, x] of loin ? trace : hors) for (const u of [-0.1, 0.1]) for (const v of [-0.1, 0.1]) cases.add(Math.floor((x + u) / 10) + "_" + Math.floor((y + v) / 10));
     await Promise.all([...cases].map(async k => { try { for (const v of await lire(villes + k + ".json", "json", 1, 2)) V.push(v); } catch (e) { /* carré sans ville, ou hors d'Europe */ } }));
+  }
+  if (hors.length > 1) {
     const pas = Math.max(1, Math.ceil(hors.length / 90)), l = hors.filter((_, i) => i % pas === 0 || i === hors.length - 1).map(p => p[0].toFixed(3) + "," + p[1].toFixed(3)).join(",");
     const q = `[out:json][timeout:20];node[mountain_pass=yes][name](around:1200,${l});out body 100;`;
     for (const srv of ["https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter"]) try {
@@ -443,9 +445,9 @@ async function noms({ trace, villes }) {
       break;
     } catch (e) { /* serveur occupé : on essaie le suivant ; sinon, la vue reste sans noms de cols */ }
   }
-  const la0 = mn(trace.map(p => p[0]), Math.min) - 0.1, la1 = mn(trace.map(p => p[0]), Math.max) + 0.1, lo0 = mn(trace.map(p => p[1]), Math.min) - 0.1, lo1 = mn(trace.map(p => p[1]), Math.max) + 0.1, ici = l => l.filter(([, x, y]) => x > lo0 && x < lo1 && y > la0 && y < la1);
+  const la0 = mn(trace.map(p => p[0]), Math.min) - 0.1, la1 = mn(trace.map(p => p[0]), Math.max) + 0.1, lo0 = mn(trace.map(p => p[1]), Math.min) - 0.1, lo1 = mn(trace.map(p => p[1]), Math.max) + 0.1, vus = new Set(), ici = l => l.filter(([n, x, y, i]) => !vus.has(n) && !(P.long > 1 && i > 3) && vus.add(n) && x > lo0 && x < lo1 && y > la0 && y < la1);
   const dist = (x, y) => { let d = 1e9, k = 0; trace.forEach((p, i) => { const e = Math.hypot((p[1] - x) * kx, (p[0] - y) * KM); if (e < d) { d = e; k = i; } }); return [d, k]; };
-  const liste = (l, r, kind) => l.map(([n, x, y, imp]) => { const [d, k] = dist(x, y); return { text: n.replace(/^\S/, c => c.toUpperCase()), lon: kind === "col" ? trace[k][1] : x, lat: kind === "col" ? trace[k][0] : y, d, k, imp, kind }; }).filter(e => e.d < (e.imp < 3 ? r * (kind === "col" ? 1 : 2) : r));
+  const liste = (l, r, kind) => l.map(([n, x, y, imp]) => { const [d, k] = dist(x, y); return { text: n.replace(/^\S/, c => c.toUpperCase()), lon: kind === "col" ? trace[k][1] : x, lat: kind === "col" ? trace[k][0] : y, d, k, imp, kind }; }).filter(e => e.d < (e.imp < 3 ? r * (kind === "col" ? 1 : P.long > 1 ? 4 : 2) : r));
   return { villes: liste(ici(V), 1.8, "ville").sort((a, b) => a.imp - b.imp || a.d - b.d).slice(0, P.long > 1 ? 60 : 24), cols: liste(ici(C), 0.15, "col") };
 }
 
