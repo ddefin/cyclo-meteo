@@ -1,7 +1,9 @@
-// Décor 3D d'un parcours chargé, n'importe où en France : fabrique dans le navigateur, à partir des données ouvertes de
+// Décor 3D d'un parcours chargé, où qu'il soit. En France, ce travailleur fabrique dans le navigateur, à partir des données ouvertes de
 // l'IGN, les mêmes paquets que ceux préparés à l'avance pour le secteur du club (tools/relief/hd.py, batiments.py et
 // lointain.py). Le moteur 3D de l'accueil (relief3d.js) les lit sans faire la différence.
 // Tout se passe dans un travailleur : l'analyse et la carte ne ralentissent pas pendant la préparation.
+//
+// Hors de France : photos nationales ouvertes ou Sentinel-2 (photos.js), relief mondial, forêts et eau déduites du satellite.
 //
 //   plan      → manifeste et premier paquet : altitudes, photo et forêts en basse définition ; le relief s'affiche avec lui
 //   fin       → une tuile en pleine définition (photo, cultures, eau, forêts)
@@ -9,23 +11,25 @@
 //   bati      → maisons d'un bloc de ~4 km, une par une
 //   lointain  → 400 km de paysage jusqu'à l'horizon
 import { altitudes } from "./mnt.js";
+import { enFrance, photo as tuilePhoto, satellite, accorder, merX, merY, lonDe, latDe } from "./photos.js";
 
 const GEO = "https://data.geopf.fr", KM = 111.2;
 const Z = "ELEVATION.ELEVATIONGRIDCOVERAGE.HIGHRES", PHOTO = "ORTHOIMAGERY.ORTHOPHOTOS";
 const rad = d => d * Math.PI / 180, borne = (x, a, b) => Math.max(a, Math.min(b, x));
 
 // ---------- téléchargements : peu à la fois, espacés, avec de nouveaux essais (l'IGN refuse au-delà de 40 par seconde) ----------
-const MAX = 8, file = []; let actifs = 0, creneau = 0;
+// une file pour l'IGN, une autre, plus large, pour les serveurs de tuiles étrangers
+const fileDe = (max, pas) => ({ max, pas, l: [], actifs: 0, creneau: 0 }), IGN = fileDe(8, 45), MONDE = fileDe(20, 8);
 const pause = ms => new Promise(ok => setTimeout(ok, ms));
 function lire(u, type = "arrayBuffer", rang = 1, essais = 3) {
-  return new Promise((ok, non) => { file.push({ u, type, rang, essais, ok, non }); file.sort((a, b) => a.rang - b.rang); suite(); });
+  return new Promise((ok, non) => { const f = u.startsWith(GEO) ? IGN : MONDE; let i = f.l.length; while (i && f.l[i - 1].rang > rang) i--; f.l.splice(i, 0, { u, type, rang, essais, ok, non }); suite(f); });
 }
-function suite() {
-  while (actifs < MAX && file.length) {
-    const q = file.shift(); actifs++;
+function suite(f) {
+  while (f.actifs < f.max && f.l.length) {
+    const q = f.l.shift(); f.actifs++;
     (async () => {
       for (let e = 0; ; e++) try {
-        const now = performance.now(), quand = creneau = Math.max(now, creneau + 45); if (quand > now) await pause(quand - now);
+        const now = performance.now(), quand = f.creneau = Math.max(now, f.creneau + f.pas); if (quand > now) await pause(quand - now);
         const c = new AbortController(), t = setTimeout(() => c.abort(), 30000);
         try {
           const r = await fetch(q.u, { signal: c.signal });
@@ -33,7 +37,7 @@ function suite() {
           return q.ok(await r[q.type]());
         } finally { clearTimeout(t); }
       } catch (x) { if (e >= q.essais - 1 || (x.code >= 400 && x.code < 429 && x.code !== 408)) return q.non(x); await pause(700 * (e + 1) + 500 * Math.random()); }
-    })().finally(() => { actifs--; suite(); });
+    })().finally(() => { f.actifs--; suite(f); });
   }
 }
 const wms = (couche, b, w, h, format) => `${GEO}/wms-r?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=${couche}&STYLES=&CRS=EPSG:4326&BBOX=${b.la0},${b.lo0},${b.la1},${b.lo1}&WIDTH=${w}&HEIGHT=${h}&FORMAT=${format}`;
@@ -95,25 +99,28 @@ async function plan({ trace, leger }) {
   let W = Math.max(24, (mx(lo) - mn(lo)) * kx + 2 * MARGE), D = Math.max(24, (mx(la) - mn(la)) * KM + 2 * MARGE);
   // tuiles de 26 km au plus, élargies quand le parcours est grand
   const NT = leger ? 4 : 6; let cote = 26; while (Math.ceil(W / cote) * Math.ceil(D / cote) > NT) cote *= 1.06;
-  if (cote > (leger ? 42 : 48)) throw new Error("parcours trop étendu pour le relief détaillé");
+  const long = Math.max(1, Math.max(W, D) / 190);                                        // très long parcours : tout le paysage s'étend d'autant
   const nc = Math.ceil(W / cote), nl = Math.ceil(D / cote);
-  const pas = Math.max(0.06, Math.sqrt(W * D / (leger ? 70000 : 200000)));                // km entre deux altitudes
+  const pas = Math.max(0.06, Math.sqrt(W * D / ((leger ? 70000 : 200000) * Math.min(long ** 2, leger ? 2 : 3))));                // km entre deux altitudes
   const cx = Math.ceil(W / nc / pas), cy = Math.ceil(D / nl / pas), nx = cx * nc + 1, ny = cy * nl + 1;
   const dx = W / kx / (nx - 1), dy = D / KM / (ny - 1), lo0 = lonc - W / kx / 2, la1 = latc + D / KM / 2;
   const b = { lo0: lo0 - dx / 2, lo1: lo0 + dx * (nx - 0.5), la1: la1 + dy / 2, la0: la1 - dy * (ny - 0.5) };
-  const z = await altitudes(u => lire(u, "arrayBuffer", 0), 99)(b, nx, ny, 10);
-  // le parcours doit être en France : sinon, ni maisons ni photo fine
-  let dehors = 0; for (const p of trace) { const i = Math.round((p[1] - lo0) / dx), j = Math.round((la1 - p[0]) / dy); if (!bon(z[j * nx + i])) dehors++; }
-  if (dehors > trace.length * 0.04) throw new Error("parcours hors de France");
+  // relief de l'IGN si le secteur touche la France, au niveau de détail utile
+  let touche = false; for (let j = 0; j <= 24; j++) for (let i = 0; i <= 24; i++) touche ||= enFrance(b.lo0 + (b.lo1 - b.lo0) * i / 24, b.la0 + (b.la1 - b.la0) * j / 24);
+  const zi = long > 1 ? borne(Math.round(Math.log2(180 / 256 * KM / pas)), 6, 10) : 10;
+  const z = touche ? await altitudes(u => lire(u, "arrayBuffer", 0), 99)(b, nx, ny, zi) : new Float32Array(nx * ny).fill(-99999);
+  // très long parcours : le satellite complète aussi les pays voisins, bien visibles de si haut
+  const etranger = long > 1 || trace.some(p => !enFrance(p[1], p[0]) && !bon(z[Math.round((la1 - p[0]) / dy) * nx + Math.round((p[1] - lo0) / dx)]));
+  const zm = etranger || long > 1 ? borne(Math.ceil(Math.log2(156.5 * Math.cos(rad(latc)) / pas) - 0.3), 6, leger ? 10 : 12) : leger ? 9 : 10;
   // points sans donnée de l'IGN : la mer ou l'étranger
   const hors = Uint8Array.from(z, v => bon(v) ? 0 : 1);
-  if (hors.some(v => v)) { const m = await mondial(leger ? 9 : 10).charger(b); for (let j = 0, k = 0; j < ny; j++) for (let i = 0; i < nx; i++, k++) if (!bon(z[k])) z[k] = m.alt(lo0 + i * dx, la1 - j * dy); }
+  if (hors.some(v => v)) { const m = await mondial(zm).charger(b); for (let j = 0, k = 0; j < ny; j++) for (let i = 0; i < nx; i++, k++) if (!bon(z[k])) z[k] = m.alt(lo0 + i * dx, la1 - j * dy); }
   let z0 = 1e9, z1 = -1e9; for (const v of z) { if (v < z0) z0 = v; if (v > z1) z1 = v; }
   z0 = Math.floor(z0); for (let k = 0; k < z.length; k++) z[k] = Math.round((z[k] - z0) * 10);
   // relief accentué en plaine, presque à l'échelle en montagne
   const exag = Math.round(borne(2 - (z1 - z0 - 200) / 700, 1.2, 2) * 100) / 100;
   const V = leger ? "mobile" : "bureau", M = {
-    exag, canopee: Math.min(1.6, exag), lonc, latc, min: z0, scale: 0.1, direct: true,
+    exag, canopee: Math.min(1.6, exag), lonc, latc, min: z0, scale: 0.1, direct: true, long, etranger,
     alti: { [V]: { lo0, la1, dx, dy, nx, ny } }, tuiles: [], blocs: [], fichiers: { [V]: "apercu" },
     lointain: { fichiers: { [V]: "lointain" }, fin: true }
   };
@@ -124,22 +131,22 @@ async function plan({ trace, leger }) {
   }
   // blocs du couloir : tuiles d'altitude de l'IGN traversées par le tracé, dans l'ordre du parcours
   const ZB = 12, c = 180 / 2 ** ZB, vus = new Set(), m = leger ? 0.006 : 0.011;
-  for (const [y, x] of trace) for (const [a, e] of [[0, 0], [m, 0], [-m, 0], [0, m], [0, -m]]) {
+  for (const [y, x] of trace) if (enFrance(x, y)) for (const [a, e] of [[0, 0], [m, 0], [-m, 0], [0, m], [0, -m]]) {
     const i = Math.floor((x + e * 1.4 + 180) / c), j = Math.floor((90 - y - a) / c), k = i + "-" + j; if (vus.has(k)) continue; vus.add(k);
     M.blocs.push({ nom: "b-" + k, i, j, z: ZB, lo0: i * c - 180, lo1: (i + 1) * c - 180, la1: 90 - j * c, la0: 90 - (j + 1) * c, nc: 3, fichiers: { bati: "bati/" + k } });
   }
-  P = { M, V, leger, z, hors: hors.some(v => v) ? hors : null, nx, ny, lo0, la1, dx, dy, z0, kx, W, D, RES, tuiles: new Map(), blocs: new Map() };
+  P = { M, V, leger, long, etranger, z, hors: hors.some(v => v) ? hors : null, nx, ny, lo0, la1, dx, dy, z0, kx, W, D, RES, tuiles: new Map(), blocs: new Map() };
   // premier paquet : altitudes en écarts au voisin (voir altitudes() dans relief3d.js)
   const A = new Uint8Array(nx * ny * 3); let o = 0;
   for (let j = 0, k = 0; j < ny; j++) for (let i = 0; i < nx; i++, k++) {
     const d = z[k] - ((i ? z[k - 1] : 0) + (j ? z[k - nx] : 0) - (i && j ? z[k - nx - 1] : 0));
     if (d > -128 && d < 128) A[o++] = d; else { A[o++] = 128; A[o++] = d & 255; A[o++] = d >> 8 & 255; }
   }
-  const parts = { alti: A.slice(0, o) }, neutre = await vide("rgb(128,128,128)"), noir = await vide("#000");
+  const parts = { alti: A.slice(0, o) }, vite = p => Promise.race([p.catch(() => null), pause(P.long > 1 || P.etranger ? 1500 : 60000).then(() => null)]), neutre = await vide("rgb(128,128,128)"), noir = await vide("#000");
   await Promise.all(M.tuiles.map(async t => {
     const w = leger ? 256 : 512, h = Math.round(w * t.h / t.w);
-    const [ph, fo, cu] = await Promise.all([photoDe(t, w, h, 0), foret(t, w, h, 0).catch(() => null), cultures(t, w, h, 0).catch(() => null)]);
-    Object.assign(parts, { [t.nom + "/photo"]: ph, [t.nom + "/sursol"]: fo ? await png(fo, w, h) : noir, [t.nom + "/bati"]: noir, [t.nom + "/micro"]: neutre, [t.nom + "/cultures"]: cu ? await png(cu, w, h) : noir, [t.nom + "/eau"]: P.hors ? await png(mer(t, w, h, new Uint8Array(w * h)), w, h) : noir });
+    const fr = part(t) < 1, [ph, fo, cu, sa] = await Promise.all([photoDe(t, w, h, 0), fr ? vite(foret(t, w, h, 0)) : null, fr ? vite(cultures(t, w, h, 0)) : null, P.etranger && z0 < 5 ? vuDuCiel(t, w, h, 0) : null]), sur = marier(t, w, h, fo, sa);
+    Object.assign(parts, { [t.nom + "/photo"]: ph, [t.nom + "/sursol"]: sur ? await png(sur, w, h) : noir, [t.nom + "/bati"]: noir, [t.nom + "/micro"]: neutre, [t.nom + "/cultures"]: cu ? await png(cu, w, h) : noir, [t.nom + "/eau"]: P.hors ? await png(mer(t, w, h, new Uint8Array(w * h), sa), w, h) : noir });
   }));
   return { M, apercu: paquet(parts) };
 }
@@ -150,10 +157,64 @@ function place(t, i, j, w, h) {
 }
 const altitude = (t, i, j, w, h) => P.z[place(t, i, j, w, h)] / 10 + P.z0;
 function ailleurs(t, i, j, w, h) { const k = place(t, i, j, w, h); return P.hors[k] ? P.z[k] / 10 + P.z0 : null; }
-function mer(t, w, h, u) { if (P.hors) for (let j = 0, k = 0; j < h; j++) for (let i = 0; i < w; i++, k++) { const a = ailleurs(t, i, j, w, h); if (a !== null && a < 0.6) u[k] = 255; } return u; }
+function mer(t, w, h, u, sa) { if (P.hors) for (let j = 0, k = 0; j < h; j++) for (let i = 0; i < w; i++, k++) { const a = ailleurs(t, i, j, w, h); if (a === null) continue; if (sa ? sa.eau[k] === 2 || (sa.eau[k] && a < 0.6) : a < 0.6) u[k] = 255; } return u; }
+// part de la tuile sans donnée de l'IGN
+function part(t) { if (!P.hors) return 0; let n = 0; for (let j = 0; j < 40; j++) for (let i = 0; i < 40; i++) n += P.hors[place(t, i, j, 40, 40)]; return n / 1600; }
+
+// ---------- hors de France : image et forêts à partir des tuiles du monde ----------
+// photo d'un rectangle : chaque tuile est posée à sa place (l'écart de projection est négligeable à cette échelle)
+const memoire = new Map();                        // image satellite : lue pour la photo, les forêts et l'horizon
+const image = (u, rang) => { let p = memoire.get(u); if (!p) { p = lire(u, "blob", rang, 2); p.catch(() => memoire.delete(u)); memoire.set(u, p); if (memoire.size > 700) memoire.delete(memoire.keys().next().value); } return p; };
+async function mosaique(b, w, h, rang, sat, zmax = 17, accord = false) {
+  const z = borne(Math.ceil(Math.log2(w * 360 / (b.lo1 - b.lo0) / 256) - 0.35), 3, zmax), [c, g] = toile(w, h), l = []; let ok = 0;
+  const X = x => (lonDe(x, z) - b.lo0) / (b.lo1 - b.lo0) * w, Y = y => (b.la1 - latDe(y, z)) / (b.la1 - b.la0) * h;
+  for (let y = Math.floor(merY(b.la1, z)); y <= Math.floor(merY(b.la0, z)); y++) for (let x = Math.floor(merX(b.lo0, z)); x <= Math.floor(merX(b.lo1, z)); x++)
+    l.push((sat ? image(satellite(z, x, y), rang).then(createImageBitmap) : tuilePhoto(z, x, y, u => image(u, rang))).then(im => { if (!im) return; const x0 = Math.floor(X(x)), y0 = Math.floor(Y(y)); g.drawImage(im, x0, y0, Math.ceil(X(x + 1)) - x0, Math.ceil(Y(y + 1)) - y0); im.close(); ok++; }).catch(() => { }));
+  await Promise.all(l); if (accord) { const d = g.getImageData(0, 0, w, h); accorder(d.data); g.putImageData(d, 0, 0); } if (ok < l.length * 0.5) throw new Error("photo du monde absente");
+  return c;
+}
+// forêts et eau d'après la couleur du satellite ; coefficients ajustés sur le masque de forêt de l'IGN (14 secteurs, 82 % d'accord)
+const R1 = [-0.0157 + 0.0254, -0.0325 - 0.0254 - 0.0952, -0.0369 + 0.0952], R4 = [-0.002, -0.0336, 0.0361];
+async function vuDuCiel(t, w, h, rang) {
+  if (!P.etranger || part(t) < 0.02) return null;
+  try {
+    const km = (t.lo1 - t.lo0) * P.kx, W = Math.min(w, Math.max(256, Math.round(km / 0.027))), H = Math.round(W * h / w), d = (await mosaique(t, W, H, rang, true, 13)).getContext("2d").getImageData(0, 0, W, H).data;
+    // moyennes glissantes par sommes cumulées
+    const S = [0, 1, 2, 3].map(() => new Float64Array((W + 1) * (H + 1)));
+    for (let j = 0, k = 0; j < H; j++) for (let i = 0; i < W; i++, k += 4) { const o = (j + 1) * (W + 1) + i + 1, s = d[k] + d[k + 1] + d[k + 2], v = [d[k], d[k + 1], d[k + 2], s * s]; for (let q = 0; q < 4; q++) S[q][o] = v[q] + S[q][o - 1] + S[q][o - W - 1] - S[q][o - W - 2]; }
+    const moy = (q, i, j, r) => { const a = Math.max(0, i - r), b = Math.min(W, i + r + 1), c = Math.max(0, j - r), e = Math.min(H, j + r + 1), s = S[q], n = W + 1; return (s[e * n + b] - s[c * n + b] - s[e * n + a] + s[c * n + a]) / ((b - a) * (e - c)); };
+    const F = new Float32Array(W * H), E = new Uint8Array(W * H);
+    for (let j = 0, k = 0; j < H; j++) for (let i = 0; i < W; i++, k++) {
+      const r = moy(0, i, j, 1), g = moy(1, i, j, 1), b = moy(2, i, j, 1), r4 = moy(0, i, j, 4), g4 = moy(1, i, j, 4), b4 = moy(2, i, j, 4), l4 = r4 + g4 + b4, et = Math.sqrt(Math.max(0, moy(3, i, j, 4) - l4 * l4)) / 3;
+      F[k] = 6.3169 + r * R1[0] + g * R1[1] + b * R1[2] + r4 * R4[0] + g4 * R4[1] + b4 * R4[2] + 0.0034 * et;
+      // eau : bleu dominant et sombre, sur un terrain plat (l'ombre des montagnes est bleue aussi)
+      if (b > g * 1.12 && r + g + b < 185) { const z = [[0, 0], [2, 0], [-2, 0], [0, 2], [0, -2]].map(([u, v]) => altitude(t, borne(i + u * 3, 0, W - 1), borne(j + v * 3, 0, H - 1), W, H)); E[k] = Math.max(...z) - Math.min(...z) < km / W * 6 * 40 ? 2 : 0; }
+      else if (b > g || b > r * 1.3) E[k] = 1;
+      if (E[k] === 2) F[k] = -9;
+    }
+    const foret = new Uint8Array(w * h), eau = new Uint8Array(w * h);
+    for (let j = 0, k = 0; j < h; j++) for (let i = 0; i < w; i++, k++) {
+      const x = borne((i + 0.5) / w * W - 0.5, 0, W - 1.001), y = borne((j + 0.5) / h * H - 0.5, 0, H - 1.001), a = x | 0, c = y | 0, u = x - a, v = y - c, o = c * W + a;
+      const f = (F[o] * (1 - u) + F[o + 1] * u) * (1 - v) + (F[o + W] * (1 - u) + F[o + W + 1] * u) * v; eau[k] = E[Math.round(y) * W + Math.round(x)];
+      // lisière un peu irrégulière, arbres plus hauts au cœur du bois ; plus d'arbres au-dessus de 2 300 m
+      const q = f + (bruitT[((j >> 1) * 71 + (i >> 1) * 13) & 4095] - 128) / 260; if (q > 0.35) foret[k] = 58 + Math.min(38, q * 16) + (bruitT[(j * 71 + i * 13) & 4095] >> 4);
+    }
+    return { foret, eau };
+  } catch (e) { return null; }
+}
+// forêts : masque de l'IGN en France, satellite au-delà
+function marier(t, w, h, ign, sa) {
+  if (!sa) return ign; const u = ign || new Uint8Array(w * h);
+  for (let j = 0, k = 0; j < h; j++) for (let i = 0; i < w; i++, k++) { const a = ailleurs(t, i, j, w, h); if (a !== null) u[k] = a < 2300 ? sa.foret[k] : 0; }
+  return u;
+}
 // pas de photo hors de France : couleurs du sol selon l'altitude, bleu sombre pour la mer
 function sol(h, g) { return h > 2700 ? [205, 208, 212] : h > 2000 ? [128 + g, 124 + g, 112 + g] : h > 0.6 ? [84 + g, 98 + g, 66 + g * 0.6] : [28, 48, 66]; }
 async function photoDe(t, w, h, rang) {
+  const manque = P.etranger ? part(t) : 0;
+  // très long parcours : pour la première image, les tuiles toutes prêtes arrivent bien avant une photo faite sur mesure
+  if (manque === 1 || (P.long > 1 && !rang)) return (await mosaique(t, w, h, rang)).convertToBlob({ type: "image/jpeg", quality: 0.9 });
+  const ailleursVu = manque > 0.01 ? await mosaique(t, w, h, rang).then(c => c.getContext("2d").getImageData(0, 0, w, h).data).catch(() => null) : null;
   const b = await lire(wms(PHOTO, t, w, h, "image/jpeg"), "blob", rang), im = await createImageBitmap(b, { colorSpaceConversion: "none" });
   if (!P.hors) { const [, g] = toile(96); g.imageSmoothingEnabled = false; g.drawImage(im, 0, 0, 96, 96); const q = g.getImageData(0, 0, 96, 96).data; let n = 0; for (let k = 0; k < q.length; k += 4) if (q[k] > 250 && q[k + 1] > 250 && q[k + 2] > 250) n++; if (n < 40) { im.close(); return b; } }
   const [c, g] = toile(w, h); g.drawImage(im, 0, 0); im.close(); const d = g.getImageData(0, 0, w, h), p = d.data; let n = 0;
@@ -161,7 +222,7 @@ async function photoDe(t, w, h, rang) {
   const C = 16, cw = Math.ceil(w / C), ch = Math.ceil(h / C), plein = new Uint8Array(cw * ch).fill(1);
   for (let j = 0, k = 0; j < h; j++) for (let i = 0; i < w; i++, k += 4) if (p[k] < 251 || p[k + 1] < 251 || p[k + 2] < 251) plein[(j / C | 0) * cw + (i / C | 0)] = 0;
   const blanc = (i, j) => { const a = i / C | 0, b = j / C | 0; for (let y = Math.max(0, b - 1); y <= Math.min(ch - 1, b + 1); y++) for (let x = Math.max(0, a - 1); x <= Math.min(cw - 1, a + 1); x++) if (plein[y * cw + x]) return true; return false; };
-  for (let j = 0, k = 0; j < h; j++) for (let i = 0; i < w; i++, k += 4) if (p[k] > 243 && p[k + 1] > 243 && p[k + 2] > 243) { const a = (P.hors ? ailleurs(t, i, j, w, h) : null) ?? (blanc(i, j) ? altitude(t, i, j, w, h) : null); if (a !== null) { const s = sol(a, 0); p[k] = s[0]; p[k + 1] = s[1]; p[k + 2] = s[2]; n++; } }
+  for (let j = 0, k = 0; j < h; j++) for (let i = 0; i < w; i++, k += 4) if (p[k] > 243 && p[k + 1] > 243 && p[k + 2] > 243) { const a = (P.hors ? ailleurs(t, i, j, w, h) : null) ?? (blanc(i, j) ? altitude(t, i, j, w, h) : null); if (a !== null) { const s = ailleursVu ? ailleursVu.subarray(k, k + 3) : sol(a, 0); p[k] = s[0]; p[k + 1] = s[1]; p[k + 2] = s[2]; n++; } }
   if (!n) return b; g.putImageData(d, 0, 0); return c.convertToBlob({ type: "image/jpeg", quality: 0.9 });
 }
 
@@ -203,10 +264,10 @@ function dessiner(t, w, h, fs, trait) {
 function fin(nom) {
   if (!P.tuiles.has(nom)) P.tuiles.set(nom, (async () => {
     const t = P.M.tuiles.find(t => t.nom === nom), { w, h } = t;
-    const [photo, sur, cul, eau] = await Promise.all([
-      photoDe(t, w, h, 1), foret(t, w, h, 1), cultures(t, w, h, 1).catch(() => new Uint8Array(w * h)),
-      entites("BDTOPO_V3:surface_hydrographique", t, "cleabs,geometrie,persistance,position_par_rapport_au_sol", 1).then(l => dessiner(t, w, h, l.filter(f => f.properties.persistance !== "Intermittent" && !/outerrain/.test(f.properties.position_par_rapport_au_sol || "")), 0.8)).catch(() => new Uint8Array(w * h))]);
-    return { t, w, h, photo, sur, cul, bati: new Uint8Array(w * h), micro: new Uint8Array(w * h).fill(128), fixes: { photo, cultures: await png(cul, w, h), eau: await png(mer(t, w, h, eau), w, h) } };
+    const rien = () => new Uint8Array(w * h), fr = part(t) < 1, [photo, bois, cul, eau, sa] = await Promise.all([
+      photoDe(t, w, h, 1), fr ? foret(t, w, h, 1) : null, fr ? cultures(t, w, h, 1).catch(rien) : rien(),
+      !fr || P.long > 1.6 ? rien() : entites("BDTOPO_V3:surface_hydrographique", t, "cleabs,geometrie,persistance,position_par_rapport_au_sol", 1).then(l => dessiner(t, w, h, l.filter(f => f.properties.persistance !== "Intermittent" && !/outerrain/.test(f.properties.position_par_rapport_au_sol || "")), 0.8)).catch(rien), vuDuCiel(t, w, h, 1)]), sur = marier(t, w, h, bois, sa) || rien();
+    return { t, w, h, photo, sur, cul, bati: new Uint8Array(w * h), micro: new Uint8Array(w * h).fill(128), fixes: { photo, cultures: await png(cul, w, h), eau: await png(mer(t, w, h, eau, sa), w, h) } };
   })());
   return P.tuiles.get(nom);
 }
@@ -326,15 +387,18 @@ async function bati(cle) {
 
 // ---------- paysage lointain : le pixel u (-1…1) montre le point situé à T·tan(K·u) km (voir lointain.js) ----------
 async function lointain() {
-  const { M, kx, leger } = P, R = 200, T = 45, K = Math.atan(R / T), n = leger ? 1024 : 1792, m = leger ? 192 : 448;
+  const { M, kx, leger, long, etranger } = P, R = 200 * long, T = 45 * long, K = Math.atan(R / T), n = leger ? 1024 : 1792, m = leger ? 192 : 448;
   const boite = d => ({ lo0: M.lonc - d / kx, lo1: M.lonc + d / kx, la0: M.latc - d / KM, la1: M.latc + d / KM });
-  const etages = await Promise.all((leger ? [70, 200] : [50, 100, 200]).map(async d => {
-    const q = leger ? 900 : 1400; try { return { d, q, p: await pixels(await lire(wms(PHOTO, boite(d), q, q, "image/jpeg"), "blob", 1), q, q) }; } catch (e) { return null; }
+  const etages = await Promise.all((leger ? [70, 200] : [50, 100, 200]).map(async e => {
+    const q = leger ? 900 : 1400, d = e * long; if (etranger) try { return { d, q, p: (await mosaique(boite(d), q, q, 1, true, 13, true)).getContext("2d").getImageData(0, 0, q, q).data }; } catch (e) { /* satellite injoignable : photo de l'IGN, plus bas */ }
+    try { return { d, q, p: await pixels(await lire(wms(PHOTO, boite(d), q, q, "image/jpeg"), "blob", 1), q, q) }; } catch (e) { return null; }
   }));
   const E = etages.filter(Boolean); if (!E.length) throw new Error("lointain absent");
-  const [pres, loin] = await Promise.all([mondial(leger ? 8 : 9).charger(boite(75)), mondial(7).charger(boite(R))]);
+  const [pres, loin] = await Promise.all([mondial(long > 1.5 ? 7 : leger ? 8 : 9).charger(boite(75 * long)), mondial(long > 1.5 ? 6 : 7).charger(boite(R))]);
   const A = new Float32Array(m * m);
-  for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) { const x = T * Math.tan(K * ((i + 0.5) / m * 2 - 1)), y = T * Math.tan(K * ((j + 0.5) / m * 2 - 1)); A[j * m + i] = (Math.max(Math.abs(x), Math.abs(y)) < 73 ? pres : loin).alt(M.lonc + x / kx, M.latc - y / KM); }
+  for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) { const x = T * Math.tan(K * ((i + 0.5) / m * 2 - 1)), y = T * Math.tan(K * ((j + 0.5) / m * 2 - 1)); A[j * m + i] = (Math.max(Math.abs(x), Math.abs(y)) < 73 * long ? pres : loin).alt(M.lonc + x / kx, M.latc - y / KM); }
+  // polders : sous le niveau de la mer, mais ce n'est pas la mer
+  if (etranger) { const e = E[E.length - 1]; for (let j = 0, k = 0; j < m; j++) for (let i = 0; i < m; i++, k++) if (A[k] < 0.5) { const x = T * Math.tan(K * ((i + 0.5) / m * 2 - 1)), y = T * Math.tan(K * ((j + 0.5) / m * 2 - 1)), o = (borne((y + e.d) / (2 * e.d) * e.q | 0, 0, e.q - 1) * e.q + borne((x + e.d) / (2 * e.d) * e.q | 0, 0, e.q - 1)) * 4; if (e.p[o + 2] < e.p[o + 1] && e.p[o + 2] < e.p[o] * 1.3) A[k] = 1; } }
   // altitudes sur deux octets (rouge et vert), au quart de mètre
   const [ca, ga] = toile(m), da = ga.createImageData(m, m); for (let k = 0; k < A.length; k++) { const v = Math.round(A[k] * 4); da.data.set([v >> 8, v & 255, 0, 255], k * 4); } ga.putImageData(da, 0, 0);
   const [cp, gp] = toile(n), dp = gp.createImageData(n, n), S = E.slice().sort((a, b) => a.d - b.d);
@@ -356,17 +420,48 @@ async function lointain() {
 }
 
 // ---------- noms : villes et villages proches du tracé, cols ----------
-async function noms({ trace }) {
-  const { M, kx } = P, la = trace.map(p => p[0]), lo = trace.map(p => p[1]), m = 0.03, bb = [Math.min(...la) - m, Math.min(...lo) - m, Math.max(...la) + m, Math.max(...lo) + m].join(",");
-  const q = (couche, champs, filtre) => lire(wfs(couche, null, champs, "&COUNT=400&CQL_FILTER=" + encodeURIComponent(`BBOX(geometrie,${bb}) AND ${filtre}`)), "json", 1).then(j => j.features).catch(() => []);
-  const [v, c] = await Promise.all([q("BDTOPO_V3:zone_d_habitation", "geometrie,toponyme,importance", "importance IN ('1','2','3','4') AND nature='Lieu-dit habité' OR (BBOX(geometrie," + bb + ") AND importance IN ('1','2','3'))"), q("BDTOPO_V3:detail_orographique", "geometrie,toponyme,importance", "nature='Col'")]);
-  const pt = g => { let p = g.coordinates; while (Array.isArray(p[0])) p = p[0]; return p; };
+async function noms({ trace, villes }) {
+  const { kx } = P, fr = trace.filter(p => enFrance(p[1], p[0])), hors = P.etranger ? trace.filter(p => !enFrance(p[1], p[0])) : [], mn = (l, f) => l.reduce((a, b) => f(a, b));
+  // en France : IGN, par étapes de 150 km au plus
+  const etapes = []; let e = []; for (const p of fr) { e.push(p); const la = e.map(q => q[0]), lo = e.map(q => q[1]); if (e.length % 40 === 0 && ((mn(la, Math.max) - mn(la, Math.min)) * KM > 150 || (mn(lo, Math.max) - mn(lo, Math.min)) * kx > 150)) { etapes.push(e); e = []; } } if (e.length) etapes.push(e);
+  const pt = g => { let p = g.coordinates; while (Array.isArray(p[0])) p = p[0]; return p; }, V = [], C = [];
+  await Promise.all(etapes.map(async l => {
+    const la = l.map(p => p[0]), lo = l.map(p => p[1]), m = 0.03, bb = [mn(la, Math.min) - m, mn(lo, Math.min) - m, mn(la, Math.max) + m, mn(lo, Math.max) + m].join(",");
+    const q = (couche, champs, filtre) => lire(wfs(couche, null, champs, "&COUNT=400&CQL_FILTER=" + encodeURIComponent(`BBOX(geometrie,${bb}) AND ${filtre}`)), "json", 1).then(j => j.features).catch(() => []);
+    const [v, c] = await Promise.all([P.long > 1 ? [] : q("BDTOPO_V3:zone_d_habitation", "geometrie,toponyme,importance", "importance IN ('1','2','3','4') AND nature='Lieu-dit habité' OR (BBOX(geometrie," + bb + ") AND importance IN ('1','2','3'))"), q("BDTOPO_V3:detail_orographique", "geometrie,toponyme,importance", "nature='Col'")]);
+    const mettre = (fs, o) => { for (const f of fs) if (f.geometry && f.properties.toponyme) o.push([f.properties.toponyme.replace(/^(commune|ville) (de |d.)(?=\S)/i, ""), ...pt(f.geometry), +f.properties.importance || 9]); };
+    mettre(v, V); mettre(c, C);
+  }));
+  // ailleurs : liste de villes du site (GeoNames, voir tools/villes.mjs), cols d'OpenStreetMap
+  const loin = P.long > 1; if (hors.length > 1 || loin) {
+    const cases = new Set(); for (const [y, x] of loin ? trace : hors) for (const u of [-0.1, 0.1]) for (const v of [-0.1, 0.1]) cases.add(Math.floor((x + u) / 10) + "_" + Math.floor((y + v) / 10));
+    await Promise.all([...cases].map(async k => { try { for (const v of await lire(villes + k + ".json", "json", 1, 2)) V.push(v); } catch (e) { /* carré sans ville, ou hors d'Europe */ } }));
+  }
+  return trier(trace, V, C);
+}
+// cols hors de France : OpenStreetMap, dont les serveurs sont souvent lents ; ils arrivent donc à part
+async function cols({ trace }) {
+  const hors = trace.filter(p => !enFrance(p[1], p[0])), C = [];
+  if (hors.length > 1) {
+    const pas = Math.max(1, Math.ceil(hors.length / 90)), l = hors.filter((_, i) => i % pas === 0 || i === hors.length - 1).map(p => p[0].toFixed(3) + "," + p[1].toFixed(3)).join(",");
+    const q = `[out:json][timeout:20];node[mountain_pass=yes][name](around:1200,${l});out body 100;`;
+    for (const srv of ["https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter"]) try {
+      const c = new AbortController(), t = setTimeout(() => c.abort(), 22000); let r; try { r = await fetch(srv, { method: "POST", body: new URLSearchParams({ data: q }), signal: c.signal }); if (!r.ok) throw new Error("HTTP " + r.status); r = await r.json(); } finally { clearTimeout(t); }
+      for (const n of r.elements) if (n.tags && n.tags.name) C.push([n.tags.name, n.lon, n.lat, 9]);
+      break;
+    } catch (e) { /* serveur occupé : on essaie le suivant ; sinon, la vue reste sans noms de cols */ }
+  }
+  return trier(trace, [], C);
+}
+// lieux proches du tracé, un seul par nom, les plus importants d'abord
+function trier(trace, V, C) {
+  const { kx } = P, mn = (l, f) => l.reduce((a, b) => f(a, b)), la0 = mn(trace.map(p => p[0]), Math.min) - 0.1, la1 = mn(trace.map(p => p[0]), Math.max) + 0.1, lo0 = mn(trace.map(p => p[1]), Math.min) - 0.1, lo1 = mn(trace.map(p => p[1]), Math.max) + 0.1, ici = l => { const vus = new Set(); return l.filter(([n, x, y, i]) => x > lo0 && x < lo1 && y > la0 && y < la1 && !(P.long > 1 && i > 3) && !vus.has(n) && vus.add(n)); };
   const dist = (x, y) => { let d = 1e9, k = 0; trace.forEach((p, i) => { const e = Math.hypot((p[1] - x) * kx, (p[0] - y) * KM); if (e < d) { d = e; k = i; } }); return [d, k]; };
-  const liste = (fs, r, kind) => fs.filter(f => f.geometry && f.properties.toponyme).map(f => { const [x, y] = pt(f.geometry), [d, k] = dist(x, y); return { text: f.properties.toponyme.replace(/^(commune|ville) (de |d.)(?=\S)/i, "").replace(/^\S/, c => c.toUpperCase()), lon: kind === "col" ? trace[k][1] : x, lat: kind === "col" ? trace[k][0] : y, d, k, imp: +f.properties.importance || 9, kind }; }).filter(e => e.d < r);
-  return { villes: liste(v, 1.8, "ville").sort((a, b) => a.imp - b.imp || a.d - b.d).slice(0, 24), cols: liste(c, 0.15, "col") };
+  const liste = (l, r, kind) => l.map(([n, x, y, imp]) => { const [d, k] = dist(x, y); return { text: n.replace(/^\S/, c => c.toUpperCase()), lon: kind === "col" ? trace[k][1] : x, lat: kind === "col" ? trace[k][0] : y, d, k, imp, kind }; }).filter(e => e.d < (e.imp < 3 ? r * (kind === "col" ? 1 : P.long > 1 ? 4 : 2) : r));
+  return { villes: liste(ici(V), 1.8, "ville").sort((a, b) => a.imp - b.imp || a.d - b.d).slice(0, P.long > 1 ? 60 : 24), cols: liste(ici(C), 0.15, "col") };
 }
 
-const TACHES = { plan, noms, lointain, bati: ({ cle }) => bati(cle), fin: async ({ nom }) => emballer(await fin(nom)), couloir: ({ nom }, dire) => couloir(nom, (n, sur) => dire({ n, sur })) };
+const TACHES = { plan, noms, cols, lointain, bati: ({ cle }) => bati(cle), fin: async ({ nom }) => emballer(await fin(nom)), couloir: ({ nom }, dire) => couloir(nom, (n, sur) => dire({ n, sur })) };
 onmessage = async ({ data: { id, type, args } }) => {
   try { postMessage({ id, ok: await TACHES[type](args || {}, etape => postMessage({ id, etape })) }); }
   catch (e) { postMessage({ id, erreur: String(e && e.message || e) }); }

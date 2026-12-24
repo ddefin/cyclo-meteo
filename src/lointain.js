@@ -4,9 +4,9 @@ import { BufferAttribute, BufferGeometry, Mesh, MeshStandardNodeMaterial, SRGBCo
 import { Fn, If, attribute, varying, normalize, normalWorldGeometry, positionWorld, vec2, vec3, vec4, float, atan, texture, luminance, smoothstep, mix, max, length, dFdx, dFdy } from "three/tsl";
 import { semis } from "./lampes.js";
 
-const R = 200, T = 45, K = Math.atan(R / T);
-
-export function makeLointain({ fin, reflets, light, W, D, cx, cz, hy, photo, saison, couvert, uCouvert, uShare, uWet, uFrost, uNuit, neige }) {
+// parcours très long : tout s'étend dans la même proportion (long)
+export function makeLointain({ fin, reflets, light, W, D, cx, cz, hy, photo, saison, couvert, uCouvert, uShare, uWet, uFrost, uNuit, neige, long = 1 }) {
+  const R = 200 * long, T = 45 * long, K = Math.atan(R / T);
   // une image d'un pixel en attendant la vraie : le matériau du sol est déjà prêt à s'y fondre
   const vide = document.createElement("canvas"); vide.width = vide.height = 1; { const g = vide.getContext("2d"); g.fillStyle = "#5a5f45"; g.fillRect(0, 0, 1, 1); }
   const t0 = new Texture(vide); t0.colorSpace = SRGBColorSpace; t0.needsUpdate = true;

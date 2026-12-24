@@ -4,6 +4,7 @@
 // peupleraies, haies, vergers). Tout est chargé à la volée par cases d'environ 1,5 km depuis la
 // Géoplateforme (WMS et WFS, CORS ouvert), puis oublié quand le cycliste s'éloigne.
 import { ign } from "./ign.js";
+import { photo as photoMonde } from "./photos.js";
 import {
   BufferGeometry, BufferAttribute, Mesh, MeshStandardMaterial, MeshStandardNodeMaterial, MeshBasicNodeMaterial, InstancedMesh,
   IcosahedronGeometry, CylinderGeometry, PlaneGeometry, InstancedBufferAttribute, Matrix4, CanvasTexture, SRGBColorSpace, DoubleSide,
@@ -233,9 +234,8 @@ export function makeProche(E) {
         l.sort((a, b) => a[0] - b[0]);
         for (const [, x, y] of l.slice(0, 12 - enCours)) {
           const t = { x, y }; tuiles.set(x + "," + y, t); enCours++;
-          ign(`${GEO}/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=ORTHOIMAGERY.ORTHOPHOTOS&STYLE=normal&TILEMATRIXSET=PM&TILEMATRIX=${Z}&TILECOL=${x}&TILEROW=${y}&FORMAT=image/jpeg`, { rang: 1, mort: () => t.mort })
-            .then(r => { if (!r.ok) throw r.status; return r.blob(); }).then(createImageBitmap)
-            .then(img => { if (t.mort) img.close(); else { t.img = img; if (at) at.neuf = true; } }).catch(() => {}).finally(() => { enCours--; E.kick(); });
+          photoMonde(Z, x, y, async u => { const r = await (u.startsWith(GEO) ? ign(u, { rang: 1, mort: () => t.mort }) : fetch(u, { signal: AbortSignal.timeout ? AbortSignal.timeout(15000) : undefined })); if (!r.ok) throw r.status; return r.blob(); })
+            .then(img => { if (!img) return; if (t.mort) img.close(); else { t.img = img; if (at) at.neuf = true; } }).catch(() => {}).finally(() => { enCours--; E.kick(); });
         }
       }
       const now = performance.now();

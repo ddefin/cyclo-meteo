@@ -268,7 +268,7 @@ export async function start(host, opts) {
     // cours, parkings et rochers en plein soleil sont presque blancs sur la photo : un sol clair ne renvoie qu'un tiers de la lumière
     const lo = luminance(o); return o.mul(min(lo, float(0.26).add(lo.sub(0.26).mul(0.42))).div(max(lo, 1e-4)));
   });
-  const loin = makeLointain({ fin: !!(M.lointain && M.lointain.fin), reflets: (...a) => reflets(...a), light, W, D, cx, cz, hy, photo, saison, couvert, uCouvert: tacheU.k, uShare: sunU.uShare, uWet: roadU.uWet, uFrost: roadU.uFrost, uNuit: roadU.uNuit, neige });
+  const loin = makeLointain({ fin: !!(M.lointain && M.lointain.fin), reflets: (...a) => reflets(...a), light, W, D, cx, cz, hy, photo, saison, couvert, uCouvert: tacheU.k, uShare: sunU.uShare, uWet: roadU.uWet, uFrost: roadU.uFrost, uNuit: roadU.uNuit, neige, long: M.long });
   const uBord = uniform(1);                        // 1 : bords du relief perdus dans la brume ; 0 : paysage lointain en place
   // photo aérienne plus fine que celle des tuiles, chargée autour du cycliste : elle apporte ses détails (sillons, haies,
   // chemins), rapportés à sa propre moyenne sur ~12 m ; la couleur reste celle du sol à la saison de la sortie
@@ -416,7 +416,7 @@ export async function start(host, opts) {
   renderer.domElement.setAttribute("aria-hidden", "true");
 
   scene.add(world);
-  const camera = new PerspectiveCamera(40, 1, 0.1, 500); camera.layers.enable(1);
+  const camera = new PerspectiveCamera(40, 1, 0.1, 500 * (M.long || 1)); camera.layers.enable(1);
   // même point de vue sans la couche 1 (branches, feuilles, herbes) : pour l'occlusion ambiante, leurs plans seraient
   // pleins et assombriraient le sol. Une caméra à part, car Three.js range la liste des objets par caméra.
   const camPre = camera.clone(); camPre.layers.set(0);
@@ -511,7 +511,7 @@ export async function start(host, opts) {
     const b = min(float(W / 2).sub(abs(positionWorld.x)), float(D / 2).sub(abs(positionWorld.z)));
     const n = texture3D(bruit, vec3(positionWorld.x.mul(0.05), 0.5, positionWorld.z.mul(0.05)), 0).r;
     // le paysage lointain s'efface avant sa limite, à 200 km
-    const lim = smoothstep(105, 185, length(positionWorld.xz));
+    const lim = smoothstep(105 * (M.long || 1), 185 * (M.long || 1), length(positionWorld.xz));
     const k = max(max(f, vec3(lim)), vec3(smoothstep(0.3, 6, b.add(n.mul(4)).sub(2)).oneMinus().mul(uBord)));
     // brouillard : une nappe plus dense au fond des vallées (Marne, Grand Morin), d'où sortent les coteaux et les bois.
     // Épaisseur optique d'une couche dont la densité diminue avec l'altitude, le long du regard (calcul exact)
@@ -559,7 +559,7 @@ export async function start(host, opts) {
     }
     const loop = pts.length > 2 && pts[0].distanceTo(pts[pts.length - 1]) < 0.4;
     if (loop) pts.pop();
-    const curve = new CatmullRomCurve3(pts, loop, "centripetal");
+    const curve = new CatmullRomCurve3(pts, loop, "centripetal"); if (M.long > 1) curve.arcLengthDivisions = Math.min(8000, pts.length);
     const tube = new TubeGeometry(curve, tubSeg, radius, radSeg, loop);
     const tcol = new Float32Array(tube.attributes.position.count * 3).fill(1);
     tube.setAttribute("color", new BufferAttribute(tcol, 3));
@@ -579,7 +579,8 @@ export async function start(host, opts) {
   }
   // petit parcours vu de plus près : tracé, mâts et rideau de lumière plus fins
   const fin3 = direct ? MathUtils.clamp(Math.max((rb.lo1 - rb.lo0) * kx, (rb.la1 - rb.la0) * KM_LAT) / 38, 0.3, 1) : 1;
-  const mainR = buildRoute(route, (light ? 0.055 : 0.036) * fin3, direct ? 0.03 + 0.02 * fin3 : 0.05);
+  const ep3 = M.long > 1 ? M.long * 1.3 : 1;         // très long parcours vu de très haut : tout s'épaissit
+  const mainR = buildRoute(route, (light ? 0.055 : 0.036) * fin3 * ep3, direct ? 0.03 + 0.02 * fin3 * ep3 : 0.05);
   const curve = mainR.curve, tubeMesh = mainR.mesh;
   {
     const g = new TubeGeometry(curve, tubSeg, mainR.radius * 4.5, 8, mainR.loop), n = radSeg + 1, src = mainR.tube.attributes.color;
@@ -594,7 +595,7 @@ export async function start(host, opts) {
     // rideau de lumière dressé sur le tracé, aux couleurs du vent : on lit le parcours même quand la vue est basse
     const nS = tubSeg + 1, rp = new Float32Array(nS * 6), ru = new Float32Array(nS * 4), ri = [], rg = new BufferGeometry(), q = new Vector3();
     for (let s = 0; s < nS; s++) {
-      curve.getPointAt(s / tubSeg, q); rp.set([q.x, q.y, q.z, q.x, q.y + 0.38 * fin3, q.z], s * 6); ru.set([s / tubSeg, 0, s / tubSeg, 1], s * 4);
+      curve.getPointAt(s / tubSeg, q); rp.set([q.x, q.y, q.z, q.x, q.y + 0.38 * fin3 * ep3, q.z], s * 6); ru.set([s / tubSeg, 0, s / tubSeg, 1], s * 4);
       if (s) { const o = s * 2; ri.push(o - 2, o - 1, o, o, o - 1, o + 1); }
     }
     const rc = new BufferAttribute(new Float32Array(nS * 6), 3);
@@ -654,7 +655,7 @@ export async function start(host, opts) {
   }
   let declT = 0;
   function label(text, lon, lat, big, kind = "ville") {
-    const [bg, fg, hp0] = KIND[kind], hpin = hp0 * (direct ? 0.25 + 0.75 * fin3 : 1);
+    const [bg, fg, hp0] = KIND[kind], hpin = hp0 * (direct ? (0.25 + 0.75 * fin3) * ep3 : 1);
     const cv = document.createElement("canvas"), g = cv.getContext("2d"), fs = kind === "km" ? 34 : 44;
     g.font = `600 ${fs}px Inter, system-ui, sans-serif`;
     // pastille ; point fluo pour le départ, blanc pour les villes
@@ -672,7 +673,7 @@ export async function start(host, opts) {
     const s = (big ? 0.043 : kind === "km" ? 0.03 : 0.036) * (light ? 1.3 : 1); sp.scale.set(s * w / cv.height, s, 1);
     const x = toX(lon), zz = toZ(lat), y = hy(elevAt(lon, lat));
     sp.position.set(x, y + hpin + 0.12, zz); sp.renderOrder = 10;
-    const pin = new Mesh(new CylinderGeometry(0.007 * fin3, 0.007 * fin3, hpin, 6), new MeshBasicMaterial({ color: kind === "ville" ? 0xeef4f9 : new Color(bg.replace(/,[.\d]+\)$/, ")").replace("rgba", "rgb")), transparent: true, opacity: 0.8, fog: false }));
+    const pin = new Mesh(new CylinderGeometry(0.007 * fin3 * ep3, 0.007 * fin3 * ep3, hpin, 6), new MeshBasicMaterial({ color: kind === "ville" ? 0xeef4f9 : new Color(bg.replace(/,[.\d]+\)$/, ")").replace("rgba", "rgb")), transparent: true, opacity: 0.8, fog: false }));
     pin.position.set(x, y + hpin / 2 + 0.02, zz);
     scene.add(sp, pin);
     allLabels.push({ sp, pin, y, hpin, prio: big ? 0 : PRIO[kind] });
@@ -681,6 +682,7 @@ export async function start(host, opts) {
   // repères ajoutés par la page : côtes, cafés, bornes kilométriques, nom des groupes
   function addMarkers(list) {
     for (const m of list) markers.push(...label(m.text, m.lon, m.lat, false, m.kind));
+    if (fly) mats();
   }
   // nom de chaque groupe à l'endroit où son tracé s'écarte le plus des autres
   if (extra.length) {
@@ -851,7 +853,7 @@ export async function start(host, opts) {
   // neige : des points dessinés en sprites instanciés (WebGPU ne trace que des points d'un pixel)
   const snowArr = new InstancedBufferAttribute(new Float32Array(nDrops * 3), 3);
   const snowMat = new PointsNodeMaterial({ color: 0xffffff, sizeAttenuation: false, transparent: true, opacity: 0.9, fog: false, depthWrite: false });
-  snowMat.positionNode = instancedBufferAttribute(snowArr); snowMat.sizeNode = float((light ? 2.5 : 3) * Math.min(devicePixelRatio || 1, 2));
+  snowMat.positionNode = instancedBufferAttribute(snowArr); const uFlocon = uniform(3); snowMat.sizeNode = uFlocon;
   snowMat.opacityNode = smoothstep(0.5, 0.12, length(uv().sub(0.5))).mul(0.9);   // flocons ronds
   const snowPts = new Sprite(snowMat); snowPts.count = nDrops; snowPts.frustumCulled = false;
   snowPts.visible = false; scene.add(snowPts);
@@ -973,7 +975,7 @@ export async function start(host, opts) {
     if (!fly) jalons.forEach((q, i) => ecran[i].copy(q).project(camera));
     const a = 1 / Math.tan(rad(camera.fov / 2)), pas = 1 - Math.exp(-dt * 1.6);
     for (let i = 0; i < activeClouds; i++) {
-      const c = clouds[i], d = c.position.distanceTo(camera.position); let but = MathUtils.smoothstep(d, 5, 11);
+      const c = clouds[i], d = c.position.distanceTo(camera.position); let but = !fly && M.long > 1.4 ? 0 : MathUtils.smoothstep(d, 5, 11);
       if (!fly && but > 0) {
         _n.copy(c.position).project(camera); const ry = 2.1 * a / d, rx = 3.6 * a / d / camera.aspect;
         if (_n.z < 1) for (const q of ecran) if (Math.abs(q.x - _n.x) < rx && Math.abs(q.y - _n.y) < ry) { but = 0; break; }
@@ -1202,7 +1204,7 @@ export async function start(host, opts) {
       const edge = Math.min(1, (AW / 2 - Math.abs(a[0])) / 2, (AD / 2 - Math.abs(a[1])) / 2);
       const ax = AX + a[0], az2 = AZ + a[1];
       // en vue d'ensemble, à peu près la même taille à l'écran, de près comme de loin
-      const s = sc * fade * Math.max(0, edge) * (fly ? 0.2 : MathUtils.clamp(Math.hypot(ax - camera.position.x, az2 - camera.position.z) * 0.02, 0.08, 0.55)) + 1e-4;
+      const s = sc * fade * Math.max(0, edge) * (fly ? 0.2 : MathUtils.clamp(Math.hypot(ax - camera.position.x, az2 - camera.position.z) * 0.02, 0.08, 0.55 * ep3)) + 1e-4;
       dummy.position.set(ax, hy(elevXZ(MathUtils.clamp(ax, -W / 2, W / 2), MathUtils.clamp(az2, -D / 2, D / 2))) + 0.55 + 0.08 * Math.sin(i + t), az2);
       // la flèche pivote autour de l'axe du vent pour montrer sa face : lisible aussi quand la caméra est basse
       _f.subVectors(camera.position, dummy.position); _u.copy(_f).addScaledVector(wind, -_f.dot(wind)).normalize(); _r.crossVectors(_u, _f.copy(wind).negate());
@@ -1226,6 +1228,7 @@ export async function start(host, opts) {
     }
 
     if (rain.visible || snowPts.visible) {
+      uFlocon.value = (fly ? light ? 2.5 : 3 : 1.1) * Math.min(devicePixelRatio || 1, 2);      // vue d'ensemble : une poudre, pas des boules
       const fall = (snow ? 1.6 : 9) * anim * (fly ? 0.35 : 1), slant = (snow ? 0.3 : 0.08) + wx.speed / 120, len = snow ? 0.05 : fly ? 0.12 : 0.35;
       for (let i = 0; i < nDrops; i++) {
         const d = drops[i];
@@ -1339,16 +1342,18 @@ export async function start(host, opts) {
     sc.left = -half; sc.right = half; sc.top = half; sc.bottom = -half; sc.near = 18; sc.far = 22; sc.updateProjectionMatrix();
     sunL.shadow.needsUpdate = true;
   }
+  // hauteur des mâts : de près, à hauteur de clocher ; en survol d'un très long parcours, celle d'un parcours ordinaire
+  function mats() { for (const L of allLabels) { const k = near ? 0.09 : fly ? 1 / ep3 : 1, e = near ? 0.05 : k; L.pin.scale.set(e, k, e); L.pin.position.y = L.y + L.hpin * k / 2 + 0.02 * k; L.sp.position.y = L.y + (L.hpin + 0.12) * k; } }
   function setNear(v) {
     v = !!v && !!fly;
     if (v === near) return near;
     near = v; proche.setOn(v); terrain.setOn(v);
     // les étiquettes descendent à hauteur de clocher, sur un mât fin
-    for (const L of allLabels) { const k = v ? 0.09 : 1; L.pin.scale.set(v ? 0.05 : 1, k, v ? 0.05 : 1); L.pin.position.y = L.y + L.hpin * k / 2 + 0.02 * k; L.sp.position.y = L.y + (L.hpin + 0.12) * k; }
+    mats();
     surface.montrer(!v); villages.montrer(!v); arrows.visible = filU.mesh.visible = !v; ombreLoin = false;
     thinMesh.visible = !v;                       // en vue rapprochée, le tracé est un ruban posé sur la route (decor.js)
     rider.scale.setScalar(0.36); rider.visible = !v;          // en vue rapprochée, un vrai cycliste (proche.js) remplace la boule
-    camera.near = v ? 0.004 : 0.1; camera.far = v ? 60 : 500; camera.updateProjectionMatrix();
+    camera.near = v ? 0.004 : 0.1; camera.far = v ? 60 : 500 * (M.long || 1); camera.updateProjectionMatrix();
     if (loin.mesh()) loin.mesh().visible = !v;
     // sol nu et détaillé près du cycliste
     for (const x of sols) { if (v && !x.proche) { matieres.dessiner(); x.proche = solProche(x); } x.nu.material = v ? x.proche : matOmbre; x.nu.visible = !!v; }
@@ -1365,7 +1370,7 @@ export async function start(host, opts) {
   function flyover(opts) {
     fly = { u: 0, seconds: opts.seconds || 50, wxAt: opts.wxAt || (() => null), onStep: opts.onStep, onEnd: opts.onEnd,
       cam: camera.position.clone(), rythme: opts.rythme, look: target.clone(), dir: new Vector3(0, 0, -1), tick: 0, first: false };
-    villages.montrer(true); chargerVillages();
+    villages.montrer(true); chargerVillages(); mats();
     if (opts.u) { fly.u = opts.u; fly.first = true; }
     if (libre) { libre.quitter(); libre.pres = false; camera.near = 0.1; }
     arrivee = 1; fogBase = 9; camera.fov = 55; tubeMesh.visible = false; thinMesh.visible = true; rider.scale.setScalar(0.36); camera.updateProjectionMatrix(); applyFog(); kick();
@@ -1373,7 +1378,7 @@ export async function start(host, opts) {
   function stopFly(done) {
     if (!fly) return;
     if (near) setNear(false);
-    const f = fly; fly = null; idle = 0; proche.loin(null); resize();
+    const f = fly; fly = null; idle = 0; mats(); proche.loin(null); resize();
     tubeMesh.visible = true; thinMesh.visible = false; rider.scale.setScalar(1); villages.montrer(false);
     // les gouttes regagnent les nuages
     for (const d of drops) d[1] = -99;

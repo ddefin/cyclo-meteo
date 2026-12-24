@@ -1,8 +1,9 @@
-// Vue 3D de la page « Analyser ma sortie », en France : le parcours chargé dans le moteur 3D de l'accueil (relief3d.js).
-// Les données viennent de l'IGN en direct, mises en forme par parcours3d-calcul.js dans un travailleur. Téléchargée seulement
-// quand le cycliste ouvre la vue 3D ; hors de France ou pour un parcours de plusieurs centaines de kilomètres, la page
+// Vue 3D de la page « Analyser ma sortie » : le parcours chargé dans le moteur 3D de l'accueil (relief3d.js).
+// Les données viennent en direct de l'IGN, ou hors de France des photos nationales ouvertes et du satellite (photos.js), mises en forme par parcours3d-calcul.js dans un travailleur. Téléchargée seulement
+// quand le cycliste ouvre la vue 3D ; si elle échoue, la page
 // se rabat sur la vue légère (carte3d.js). Même interface que carte3d.js.
 import { Color } from "three/src/math/Color.js";
+import { credits, enFrance } from "./photos.js";
 const borne = (x, a, b) => Math.max(a, Math.min(b, x)), KM = 111.2;
 const ICO = { jouer: '<path d="M7 4.5v15l12-7.5z" fill="currentColor"/>', pause: '<path d="M7 5h3.6v14H7zM13.4 5H17v14h-3.6z" fill="currentColor"/>', plein: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2"/>', tout: '<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>' };
 const tr = s => window.I18N ? window.I18N.t(s) : s;
@@ -15,12 +16,12 @@ function travailleur(url) {
   return { faire: (type, args, dire) => new Promise((ok, non) => { q.set(++n, { ok, non, dire }); w.postMessage({ id: n, type, args }); }), finir() { w.terminate(); for (const x of q.values()) x.non(new Error("fermé")); q.clear(); } };
 }
 
-// le parcours peut-il être montré avec les données de l'IGN ? Réponse immédiate, sans rien télécharger
+// le parcours peut-il être montré avec cette vue ? Réponse immédiate, sans rien télécharger
 export function possible(d) {
   if (typeof OffscreenCanvas === "undefined" || typeof Worker === "undefined") return false;
   const la = d.trace.map(p => p.lat), lo = d.trace.map(p => p.lon), a = l => l.reduce((x, y) => Math.min(x, y)), b = l => l.reduce((x, y) => Math.max(x, y));
   const [a0, a1, o0, o1] = [a(la), b(la), a(lo), b(lo)], W = (o1 - o0) * KM * Math.cos((a0 + a1) / 360 * Math.PI) + 14, D = (a1 - a0) * KM + 14;
-  return a0 > 41.3 && a1 < 51.2 && o0 > -5.3 && o1 < 9.7 && Math.max(W, 24) * Math.max(D, 24) < 11000 && Math.max(W, D) < 190;
+  return a0 > -60 && a1 < 72 && Math.max(W, D) < 900;
 }
 
 // mesures [altitude, hauteur de neige en m] → altitudes où la neige commence et où elle couvre tout, ou null
@@ -52,26 +53,41 @@ export async function ouvrir(el, adresses, donnees, dire = () => { }) {
   const couleurs = () => { const l = D.couleurs(); teintes = l.map((c, i) => { const n = {}; let m = c; for (let k = Math.max(0, i - 3); k <= Math.min(l.length - 1, i + 3); k++) { n[l[k]] = (n[l[k]] || 0) + 1; if (n[l[k]] > (n[m] || 0)) m = l[k]; } return new Color(m); }); };
   const moteur = import(adresses.moteur);
   const alleger = (l, m) => { const o = []; for (const p of l) { const q = o[o.length - 1]; if (!q || Math.hypot((p.lat - q[0]) * KM, (p.lon - q[1]) * KM * Math.cos(p.lat / 57.3)) > m) o.push([p.lat, p.lon]); } const f = l[l.length - 1]; o.push([f.lat, f.lon]); return o; };
+  const FR = '<a href="https://geoservices.ign.fr/" target="_blank" rel="noopener">IGN</a> (BD ORTHO, RGE ALTI, BD TOPO, RPG)';
+  function sourcer(route, monde) {
+    const c = credits(route); if (monde && !c.some(([u]) => /s2maps/.test(u))) c.push(["https://s2maps.eu/", "Sentinel-2 cloudless 2016, EOX (Copernicus)"]);
+    const l = c.map(([u, n]) => `<a href="${u}" target="_blank" rel="noopener">${n}</a>`); if (!l.length) return;
+    const s = $(".v3-src"); s.innerHTML = s.innerHTML.replace(/^© .*?RPG\)/, "© " + [...(route.some(p => enFrance(p[1], p[0])) ? [FR] : []), ...l, '<a href="https://www.geonames.org/" target="_blank" rel="noopener">GeoNames</a>', '<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'].join(" · "));
+  }
+  // « Au ras du sol » a besoin des routes, des maisons et du relief fin de l'IGN
+  // vue d'ensemble : le temps à mi-parcours ; s'il y fait nuit, celui du passage le plus proche du milieu de la journée
+  const ensemble = () => {
+    const h = d => { const e = Math.abs((D.info(d).t - D.midi) % 1440); return Math.min(e, 1440 - e); }; let d = D.total / 2;
+    if (h(d) > 210) for (let i = 0; i <= 60; i++) if (h(i / 60 * D.total) < h(d) - 1) d = i / 60 * D.total;
+    vue.setWeather(D.meteo(d));
+  };
+  const presPossible = () => { const p = point(pos); return enFrance(p.lon, p.lat); };
   async function monter() {
     const trace = alleger(D.trace, 0.004), route = alleger(D.trace, 0.05);
     dire("Lecture du relief et de la photo aérienne…");
     const [{ M, apercu }, m] = await Promise.all([T.faire("plan", { trace: route, leger }), moteur]);
     if (fini) return;
     dire("Construction du paysage…");
-    couleurs();
+    couleurs(); sourcer(route, M.etranger);
     const lire = u => { const [type, ...r] = u.split("/"); return T.faire(type, { nom: r.join("/"), cle: r.join("/") }); };
     vue = await m.start(scene, {
-      route, trace, light: leger, manifest: M, base: "", apercu: Promise.resolve(apercu), telecharger: lire, startLabel: tr("Départ"), seg: Math.round(borne(D.total / 60, 500, leger ? 1600 : 4000)),
+      route, trace, light: leger, manifest: M, base: "", apercu: Promise.resolve(apercu), telecharger: lire, startLabel: tr("Départ"), seg: Math.round(borne(D.total / 60, 500, D.total > 3e5 ? (leger ? 3200 : 9000) : leger ? 1600 : 4000)),
       teinte: u => teintes[borne(Math.round(u * (teintes.length - 1)), 0, teintes.length - 1)], position: () => borne(pos / D.total, 0, 0.9999),
       colors: { head: "#ff5d3a", tail: "#3bdb8b", cross: "#ffc531" }
     });
     if (fini) return vue.destroy();
-    vue.setWeather(D.meteo(D.total / 2)); reperes();
+    ensemble(); reperes();
     neiger(vue);
     // ensuite, sans gêner l'affichage : hauteurs mesurées autour du tracé, puis noms des villages et des cols
     const v = vue;
     fond = (async () => {
-      T.faire("noms", { trace: alleger(D.trace, 0.12) }).then(n => { if (vue === v && !fini) placerNoms(n); }).catch(() => { });
+      T.faire("noms", { trace: alleger(D.trace, D.total > 3e5 ? 0.4 : 0.12), villes: new URL("js/villes/", document.baseURI).href }).then(n => { if (vue === v && !fini) placerNoms(n); }).catch(() => { });
+      if (M.etranger) T.faire("cols", { trace: alleger(D.trace, 0.12) }).then(n => { if (vue === v && !fini) placerNoms(n); }).catch(() => { });
       for (const t of M.tuiles) { try { const b = await T.faire("couloir", { nom: t.nom }); if (fini || vue !== v) return; if (b) await v.majTuile(t.nom, b); } catch (e) { if (!fini) console.debug("couloir", t.nom, e.message); } }
     })();
   }
@@ -87,17 +103,18 @@ export async function ouvrir(el, adresses, donnees, dire = () => { }) {
   }
   const point = d => { const l = D.trace; let a = 0, b = l.length - 1; while (b - a > 1) { const m = (a + b) >> 1; l[m].d <= d ? a = m : b = m; } return l[a]; };
   function reperes() {
-    const pas = D.total > 150e3 ? 25e3 : D.total > 60e3 ? 20e3 : 10e3, l = [];
+    const pas = D.total > 6e5 ? 100e3 : D.total > 3e5 ? 50e3 : D.total > 150e3 ? 25e3 : D.total > 60e3 ? 20e3 : 10e3, l = [];
     for (let d = pas; d < D.total - pas / 3; d += pas) { const p = point(d); l.push({ text: "km " + d / 1000, lat: p.lat, lon: p.lon, kind: "km" }); }
     if (!D.loop) { const p = D.trace[D.trace.length - 1]; l.push({ text: tr("Arrivée"), lat: p.lat, lon: p.lon, kind: "groupe" }); }
     vue.addMarkers(l);
   }
   // quelques noms bien répartis le long du parcours, les plus grandes villes d'abord
+  let poses = [];
   function placerNoms({ villes, cols }) {
-    const g = [], loin = (a, m) => g.every(b => Math.hypot((a.lat - b.lat) * KM, (a.lon - b.lon) * 73) > m), d0 = { lat: D.trace[0].lat, lon: D.trace[0].lon }; g.push(d0);
+    const g = poses, n0 = g.length || 1, loin = (a, m) => g.every(b => Math.hypot((a.lat - b.lat) * KM, (a.lon - b.lon) * 73) > m), d0 = { lat: D.trace[0].lat, lon: D.trace[0].lon }; if (!g.length) g.push(d0);
     for (const c of cols) if (loin(c, 0.4)) g.push(c);
-    for (const v of villes) if (g.length < (leger ? 9 : 16) && loin(v, D.total / 14000)) g.push(v);
-    vue.addMarkers(g.slice(1));
+    for (const v of villes) if (g.length < (leger ? 9 : D.total > 3e5 ? 24 : 16) && loin(v, Math.min(D.total / (D.total > 15e4 ? 22000 : 14000), 25))) g.push(v);
+    vue.addMarkers(g.slice(n0));
   }
 
   // ---------- profil ----------
@@ -138,6 +155,7 @@ export async function ouvrir(el, adresses, donnees, dire = () => { }) {
   // la traduction repasse derrière chaque texte écrit : on n'écrit que ce qui change
   const ecrit = {}, ecrire = (s, t) => { if (ecrit[s] !== t) $(s).textContent = ecrit[s] = t || ""; };
   function placer(d) {
+    if (fini) return;
     pos = borne(d, 0, D.total); info = D.info(pos);
     $(".v3-km").textContent = info.km; $(".v3-heure").textContent = info.heure; $(".v3-temps").textContent = info.temps;
     $(".v3-sens").textContent = info.sens; $(".v3-vent").textContent = info.vent; ecrire(".v3-raf", info.rafale); ecrire(".v3-ciel", info.ciel); ecrire(".v3-suite", suite(pos));
@@ -149,8 +167,9 @@ export async function ouvrir(el, adresses, donnees, dire = () => { }) {
   const RYTHMES = [[1, "×1"], [2.5, "×2,5"], [0.4, "×0,4"]], PAS = [1, 2, 0.4]; let r = 0;
   const enVol = () => !!vue && vue.flying(), arrete = () => !vue || vue.paused();
   function boutons() {
+    if (fini) return;
     const v = enVol() && !arrete(), pres = enVol() && vue.near(); $(".v3-go").innerHTML = svg(v ? "pause" : "jouer") + `<span>${v ? "Suspendre" : "Survoler"}</span>`; $(".v3-go").setAttribute("aria-pressed", v);
-    $(".v3-pres").hidden = !enVol(); $(".v3-pres").setAttribute("aria-pressed", pres); el.classList.toggle("vol", v); el.classList.toggle("suivi", enVol()); $(".v3-vit").textContent = RYTHMES[r][1];
+    $(".v3-pres").hidden = !enVol() || !presPossible(); $(".v3-pres").setAttribute("aria-pressed", pres); el.classList.toggle("vol", v); el.classList.toggle("suivi", enVol()); $(".v3-vit").textContent = RYTHMES[r][1];
   }
   function voler(o, d) {
     if (!vue) return;
@@ -158,8 +177,8 @@ export async function ouvrir(el, adresses, donnees, dire = () => { }) {
       if (!o && d === undefined) return;
       if (d !== undefined) placer(d); else if (pos > D.total * 0.995) placer(0);
       $(".v3-info").hidden = false;
-      vue.flyover({ seconds: D.total / 900, u: borne(pos / D.total, 0, 0.9998), rythme: RYTHMES[r][0], wxAt: u => D.meteo(u * D.total), onStep: u => placer(u * D.total),
-        onEnd: f => { boutons(); if (f) { placer(0); $(".v3-info").hidden = true; vue.setWeather(D.meteo(D.total / 2)); } } });
+      vue.flyover({ seconds: D.total < 4e5 ? D.total / 900 : 444 + (D.total - 4e5) / 3000, u: borne(pos / D.total, 0, 0.9998), rythme: RYTHMES[r][0], wxAt: u => D.meteo(u * D.total), onStep: u => { placer(u * D.total); if ($(".v3-pres").hidden === presPossible()) { if (vue.near() && !presPossible()) vue.setNear(false); boutons(); } },
+        onEnd: f => { boutons(); if (f) { placer(0); $(".v3-info").hidden = true; ensemble(); } } });
       vue.pauseFly(!o);
     } else { if (d !== undefined) { placer(d); vue.allerA(borne(pos / D.total, 0, 0.9998)); } vue.pauseFly(!o); }
     boutons();
@@ -170,7 +189,7 @@ export async function ouvrir(el, adresses, donnees, dire = () => { }) {
   el.addEventListener("click", e => {
     const a = e.target.closest("[data-a]"); if (!a || !vue) return;
     ({ vol: () => voler(!enVol() || arrete()), tout: toutVoir, plein: () => plein(!el.classList.contains("plein")), plus: () => { vue.zoomer(0.6); boutons(); }, moins: () => { vue.zoomer(1.7); boutons(); },
-      pres: () => { vue.setNear(!vue.near()); vue.setSpeed(PAS[r]); boutons(); },
+      pres: () => { vue.setNear(!vue.near() && presPossible()); vue.setSpeed(PAS[r]); boutons(); },
       vitesse: () => { r = (r + 1) % RYTHMES.length; vue.rythme(RYTHMES[r][0]); vue.setSpeed(PAS[r]); boutons(); } })[a.dataset.a]();
   }, S);
   jauge.addEventListener("input", () => voler(enVol() && !arrete(), jauge.value / 1000 * D.total), S);
@@ -185,9 +204,9 @@ export async function ouvrir(el, adresses, donnees, dire = () => { }) {
   return {
     moteur: () => vue, fond: () => fond, d: donnees,
     // seule la météo ou l'heure change : le décor reste ; autre tracé : la page ouvre une nouvelle vue
-    maj(d) { if (d.trace !== D.trace) return false; D = d; prevoir(); if (enVol()) vue.stopFly(false); couleurs(); vue.teindre(); vue.setWeather(D.meteo(D.total / 2)); if (d.jour !== jourNeige) { jourNeige = d.jour; neiger(vue); } placer(0); $(".v3-info").hidden = true; boutons(); return true; },
+    maj(d) { if (d.trace !== D.trace) return false; D = d; prevoir(); if (enVol()) vue.stopFly(false); couleurs(); vue.teindre(); ensemble(); if (d.jour !== jourNeige) { jourNeige = d.jour; neiger(vue); } placer(0); $(".v3-info").hidden = true; boutons(); return true; },
     couleurs() { couleurs(); vue.teindre(); profil(); },
     montrer(d) { if (d === null || (enVol() && !arrete())) return; if (enVol()) return; placer(d); $(".v3-info").hidden = false; vue.setWeather(D.meteo(d)); },
-    survoler: () => voler(true), arreter: () => { if (enVol()) { vue.pauseFly(true); boutons(); } vue.veille(true); }, aller: d => voler(false, d), pres: v => { vue.setNear(v); boutons(); }, redim() { vue.veille(false); profil(); }, fermer
+    survoler: () => voler(true), arreter: () => { if (enVol()) { vue.pauseFly(true); boutons(); } vue.veille(true); }, aller: d => voler(false, d), pres: v => { vue.setNear(v && presPossible()); boutons(); }, redim() { vue.veille(false); profil(); }, fermer
   };
 }
