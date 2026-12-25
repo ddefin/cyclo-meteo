@@ -55,16 +55,16 @@ window.Revetement=(function(){
   const memoire=new Map();
   const cle=r=>{const a=r.pts[0],b=r.pts.at(-1),m=r.pts[Math.floor(r.pts.length/2)];
     const e=[a,b].map(p=>p.lat.toFixed(4)+","+p.lon.toFixed(4)).sort().join("|");return e+"|"+Math.round(r.total/100)+"|"+(r.loop?"":m.lat.toFixed(3))};
-  // Simplifie un morceau de tracé (Douglas-Peucker, 10 m) : Overpass répond 5 à 10 fois plus vite
+  // Simplifie un morceau de tracé (Douglas-Peucker, 10 m par défaut) : Overpass répond 5 à 10 fois plus vite
   // avec quelques dizaines de sommets qu'avec un point tous les 100 m.
-  function simplifier(P){
+  function simplifier(P,tol=10){
     if(P.length<3)return P;
     const kx=111320*Math.cos(P[0].lat*Math.PI/180),ky=110540,X=P.map(p=>[p.lon*kx,p.lat*ky]);
     const keep=new Uint8Array(P.length);keep[0]=keep[P.length-1]=1;
     const st=[[0,P.length-1]];
     while(st.length){const [a,b]=st.pop();let md=0,mi=-1;const [x1,y1]=X[a],[x2,y2]=X[b],L=Math.hypot(x2-x1,y2-y1);
       for(let i=a+1;i<b;i++){const d=L?Math.abs((x2-x1)*(y1-X[i][1])-(x1-X[i][0])*(y2-y1))/L:Math.hypot(X[i][0]-x1,X[i][1]-y1);if(d>md){md=d;mi=i}}
-      if(md>10){keep[mi]=1;st.push([a,mi],[mi,b])}}
+      if(md>tol){keep[mi]=1;st.push([a,mi],[mi,b])}}
     return P.filter((p,i)=>keep[i]);
   }
   // Une requête Overpass sur un serveur, abandonnée au bout de « ms ».
@@ -211,5 +211,5 @@ window.Revetement=(function(){
     if(!rates.length)ecrireLS(r,S);
     return S;
   }
-  return {charger,classer,associer,bilan,troncons,humidite,boue,pluiePassee,CATS,ORDRE,ETATS};
+  return {charger,classer,associer,bilan,troncons,humidite,boue,pluiePassee,simplifier,requete,CATS,ORDRE,ETATS};
 })();
