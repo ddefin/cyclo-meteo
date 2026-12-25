@@ -43,6 +43,12 @@ export function makeCalage(base, L) {
       }
       let k = 0; const F = K[K.length - 1]; for (let v = 1; v < F.length; v++) if (F[v][2] < F[k][2]) k = v;
       const N = K.length, X = new Float32Array(N), Z = new Float32Array(N); for (let i = N - 1; i >= 0; i--) { const q = K[i][k]; X[i] = q[0]; Z[i] = q[1]; k = q[3]; }
+      // d'une chaussée à sa voisine dans une ligne droite : on se déporte sur une soixantaine de mètres, sans virer à angle droit
+      const ec = (i, j) => Math.hypot(X[i] - X[j], Z[i] - Z[j]) * M, cap = i => { const k = (i0 + i) * 2, x = P[k + 4] - P[k], z = P[k + 5] - P[k + 1], l = Math.hypot(x, z) || 1; return [x / l, z / l]; };
+      for (let j = 6; j < N - 9; j++) if (ec(j, j + 1) > 2.5 && ec(j - 3, j) < 1 && ec(j + 1, j + 4) < 1) {
+        const a = j - 6, e = j + 7, u = cap(a), v = cap(e); if (!(u[0] * v[0] + u[1] * v[1] > 0.95)) continue;
+        const xa = X[a], za = Z[a], xe = X[e], ze = Z[e]; for (let i = a + 1; i < e; i++) { const t = (i - a) / (e - a), w = t * t * (3 - 2 * t); X[i] = xa + (xe - xa) * w; Z[i] = za + (ze - za) * w; } j = e;
+      }
       // adouci sur la position finale : la route de la carte est une ligne brisée
       for (let it = 0; it < 2; it++) { const px = i => P[(i0 + i) * 2] + X[i], pz = i => P[(i0 + i) * 2 + 1] + Z[i], A = [], B = []; for (let i = 0; i < N; i++) { A.push(px(i)); B.push(pz(i)); } for (let i = 1; i < N - 1; i++) { X[i] = (A[i - 1] + 2 * A[i] + A[i + 1]) / 4 - P[(i0 + i) * 2]; Z[i] = (B[i - 1] + 2 * B[i] + B[i + 1]) / 4 - P[(i0 + i) * 2 + 1]; } }
       for (let i = 0; i < N; i++) if (dans(i0 + i, 0)) { ox[i0 + i] = X[i]; oz[i0 + i] = Z[i]; change = true; }
