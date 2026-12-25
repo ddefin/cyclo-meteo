@@ -117,8 +117,8 @@ async function fetchPoints(pts,date,days){
   const ed=new Date(date+"T12:00");ed.setDate(ed.getDate()+days-1);
   u.searchParams.set("start_date",isoDay(pv));u.searchParams.set("end_date",isoDay(ed));
   const quarts=dd===0?fetchQuarts(pts,date,days):null;
-  const res=await fetch(u);if(!res.ok)throw new Error("Le service météo ne répond pas ("+res.status+"). Réessayez dans un instant.");
-  let js=await res.json();if(!Array.isArray(js))js=[js];
+  const rep=await Previsions.lire(u);
+  let js=rep.json;if(!Array.isArray(js))js=[js];
   const fill=a=>{let last=null;for(let i=0;i<a.length;i++){if(a[i]==null)a[i]=last;else last=a[i]}let nx=null;for(let i=a.length-1;i>=0;i--){if(a[i]==null)a[i]=nx;else nx=a[i]}return a};
   const Q=await quarts;
   const P=js.map((j,n)=>{
@@ -134,13 +134,13 @@ async function fetchPoints(pts,date,days){
     return {h,q,road,sunrise:j.daily.sunrise[di],sunset:j.daily.sunset[di]};
   });
   if(!P.length||P[0].h.temperature_2m.every(v=>v==null))throw new Error("Pas encore de prévision disponible pour ce jour.");
-  return {P,model};
+  return {P,model,recu:rep.recu,vieux:rep.vieux};
 }
 // Prévision aux points d'échantillonnage d'un parcours : W = [{idx, d, h, road, sunrise, sunset}].
 async function fetchWeather(r,date,days){
   const idx=samplePoints(r);
-  const {P,model}=await fetchPoints(idx.map(i=>r.pts[i]),date,days);
-  return {W:P.map((p,k)=>({idx:idx[k],d:r.pts[idx[k]].d,...p})),model};
+  const {P,model,recu,vieux}=await fetchPoints(idx.map(i=>r.pts[i]),date,days);
+  return {W:P.map((p,k)=>({idx:idx[k],d:r.pts[idx[k]].d,...p})),model,recu,vieux};
 }
 const toMin=s=>{const t=s.slice(11,16).split(":");return +t[0]*60+ +t[1]};
 // pluie (mm/h) à la minute t : quart d'heure AROME s'il existe, sinon prévision horaire
