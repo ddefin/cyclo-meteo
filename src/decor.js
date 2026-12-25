@@ -167,8 +167,8 @@ export function makeDecor(E, VS) {
   function reposer(c, cases) {
     const x0 = E.toX(c.lo0), x1 = E.toX(c.lo1), z0 = E.toZ(c.la1), z1 = E.toZ(c.la0), dans = (x, z) => x >= x0 && x <= x1 && z >= z0 && z <= z1;
     for (const v of cases) {
-      if (v === c || !v.decor || Math.abs(v.ci - c.ci) > 1 || Math.abs(v.cj - c.cj) > 1) continue;
-      for (const m of v.decor.children) {
+      if (v === c || !v.decor && !v.prov || Math.abs(v.ci - c.ci) > 1 || Math.abs(v.cj - c.cj) > 1) continue;
+      for (const m of [...(v.decor ? v.decor.children : []), ...(v.prov ? v.prov.children : [])]) {
         const H = m.userData.haut, t = m.geometry && m.geometry.attributes.touffe, a = H ? m.geometry.attributes.position : t; if (!a) continue;
         const e = a.itemSize, A = a.array; let n = 0;
         for (let i = 0, k = 0; i < A.length; i += e, k++) if (dans(A[i], A[i + 2]) && !(H && H[k] !== H[k])) { const x = m.userData.axe, y = x && surMur(x[k * 4], x[k * 4 + 1], x[k * 4 + 2], x[k * 4 + 3]); A[i + 1] = (y ?? sol(A[i], A[i + 2])) + (H ? H[k] : 0); n++; }
@@ -345,13 +345,13 @@ export function makeDecor(E, VS) {
   async function charger(c, wfs, rues) {
     c.decor = new Group(); c.decor.visible = E.actif(); E.scene.add(c.decor);
     await Promise.all([
-      rues.then(f => { if (c.dead) return; for (const m of routes(c, f)) c.decor.add(m); retirer(c); E.kick(); }),
+      rues.then(f => { if (c.dead) return; for (const m of routes(c, f)) c.decor.add(m); c.pose = true; retirer(c); E.kick(); }),
       zone(c) === "fr" ? null : wfs.osm("construction_ponctuelle", c).then(ponct => { if (c.dead) return; for (const m of reperes(c, { ponct, res: [], pyl: [], lig: [] })) c.decor.add(m); E.kick(); }),
       (tous ||= liste(wfs.ign)).then(t => { if (c.dead) return; for (const m of reperes(c, t)) c.decor.add(m); E.kick(); })
     ]).catch(x => { if (!c.dead) console.warn("Routes ou repères absents", c.ci, c.cj, x); });
   }
   // route tirée du tracé seul, le temps que la vraie carte des routes arrive
-  function provisoire(c, f) { if (c.prov || !f.length) return; c.prov = new Group(); c.prov.visible = E.actif(); E.scene.add(c.prov); for (const m of routes(c, f)) c.prov.add(m); E.kick(); }
+  function provisoire(c, f) { if (!f.length) return; retirer(c); c.prov = new Group(); c.prov.visible = E.actif(); E.scene.add(c.prov); for (const m of routes(c, f)) c.prov.add(m); E.kick(); }
   const jeter = g => { E.scene.remove(g); g.traverse(o => { if (o.geometry) o.geometry.dispose(); }); };
   function retirer(c) { if (c.prov) { jeter(c.prov); c.prov = null; } }
   function oublier(c) { retirer(c); if (!c.decor) return; jeter(c.decor); c.decor = null; }

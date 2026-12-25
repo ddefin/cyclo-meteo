@@ -414,9 +414,11 @@ export function makeProche(E) {
     // le relief de toutes les cases d'abord : c'est lui qui se voit le plus, et tout le reste se pose dessus
     for (const c of list) {
       c.rues = wfs("troncon_de_route", { __proto__: c, lo0: c.lo0 - 0.0008, lo1: c.lo1 + 0.0008, la0: c.la0 - 0.0005, la1: c.la1 + 0.0005 }, "geometrie,nature,importance,largeur_de_chaussee,position_par_rapport_au_sol,sens_de_circulation,urbain").catch(() => []).then(f => completer(c, f));
-      c.rues.then(f => { c.axes = f; });
-      // carte des routes lente à venir : en attendant, une chaussée sous le tracé
-      setTimeout(() => { if (!c.axes && !c.dead) decor.provisoire(c, completer(c, [])); }, 4000);
+      // relief ou carte des routes lents à venir : une chaussée sous le tracé au bout d'une seconde, puis, si l'attente dure,
+      // toutes les routes déjà connues, posées sur le sol du moment
+      let long = false; const attendre = () => { if (!c.dead && !c.pose) decor.provisoire(c, long && c.axes || completer(c, [])); };
+      c.rues.then(f => { c.axes = f; if (long) attendre(); });
+      setTimeout(attendre, 900); setTimeout(() => { long = true; if (c.axes) attendre(); }, 3000);
       c.relief = E.terrain.charger(c, c.rues).then(() => { if (c.dead) return; c.solPret = true; reposes++; decor.reposer(c, cells.values()); popAt = null; decor.charger(c, wfs, c.rues); });   // la route d'abord, sans attendre les maisons ni les arbres
     }
     queue.unshift(...list); pump();
