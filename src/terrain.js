@@ -7,6 +7,7 @@ import { ign } from "./ign.js";
 import { BufferGeometry, BufferAttribute, Mesh, Sphere, Vector3, DataTexture, RedFormat, NearestFilter } from "three/webgpu";
 import { texture, vec2, positionWorld } from "three/tsl";
 import { altitudes } from "./mnt.js";
+import { altitudesMonde, zone } from "./osm.js";
 
 const CLO = 0.02, CLA = 0.0135;          // mêmes cases que proche.js
 const PENTE = 0.06;                                // près d'un pont, la route ne s'écarte pas de son tablier plus vite que ça
@@ -159,7 +160,7 @@ export function makeTerrain(E) {
     for (const r of L) if (!r.pont) {
       const P = r.pts, n = P.length - 1;
       for (const q of [P[0], P[n]]) { const v = bouts.get(q.k), f = N0.get(q.k); if (f && f[0] === f[1]) q.h = f[0]; else if (v) q.h = v[0] / v[1]; }
-      for (let it = 0; it < 4; it++) { const H = P.map(q => q.h); for (let i = 1; i < n; i++) if (H[i - 1] === H[i - 1] && H[i + 1] === H[i + 1]) P[i].h = (H[i - 1] + 2 * H[i] + H[i + 1]) / 4; }
+      for (let it = 0; it < (c.doux ? 24 : 4); it++) { const H = P.map(q => q.h); for (let i = 1; i < n; i++) if (H[i - 1] === H[i - 1] && H[i + 1] === H[i + 1]) P[i].h = (H[i - 1] + 2 * H[i] + H[i + 1]) / 4; }
     }
     return L;
   }
@@ -310,8 +311,11 @@ export function makeTerrain(E) {
       catch (x) { if (essai > 3 || c.dead) throw x; await new Promise(ok => setTimeout(ok, [900, 4e3, 1e4, 2e4][essai])); return releve(essai + 1); }   // le serveur de l'IGN se tait parfois une minute
     };
     try {
-      const [Z, feats] = await Promise.all([releve(), rues.catch(() => [])]); if (c.dead) return;
+      // hors de France, le relevé mondial, moins fin : les routes y sont davantage lissées en long
+      const zn = zone(c), b = { la0: c.la0 - my, la1: c.la1 + my, lo0: c.lo0 - mx, lo1: c.lo1 + mx }; e.doux = zn === "hors";
+      const [Z, W, feats] = await Promise.all([zn === "hors" ? new Float32Array(NX * NX).fill(-99999) : releve(), zn === "fr" ? null : altitudesMonde(b, NX, NX).catch(() => null), rues.catch(() => [])]); if (c.dead) return;
       const pas = DX / N, pz = DZ / N;
+      if (W) for (let k = 0; k < Z.length; k++) if (!valide(Z[k])) Z[k] = W[k];
       for (let k = 0; k < Z.length; k++) if (!valide(Z[k])) Z[k] = E.brut(e.x0 + (k % NX - MG) * pas, e.z0 + (Math.floor(k / NX) - MG) * pz);
       const souffle = souffleur(); e.z = Z;
       const L = tracerRoutes(e, feats); await souffle();

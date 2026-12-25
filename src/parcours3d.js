@@ -57,16 +57,14 @@ export async function ouvrir(el, adresses, donnees, dire = () => { }) {
   function sourcer(route, monde) {
     const c = credits(route); if (monde && !c.some(([u]) => /s2maps/.test(u))) c.push(["https://s2maps.eu/", "Sentinel-2 cloudless 2016, EOX (Copernicus)"]);
     const l = c.map(([u, n]) => `<a href="${u}" target="_blank" rel="noopener">${n}</a>`); if (!l.length) return;
-    const s = $(".v3-src"); s.innerHTML = s.innerHTML.replace(/^© .*?RPG\)/, "© " + [...(route.some(p => enFrance(p[1], p[0])) ? [FR] : []), ...l, '<a href="https://www.geonames.org/" target="_blank" rel="noopener">GeoNames</a>', '<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'].join(" · "));
+    const s = $(".v3-src"); s.innerHTML = s.innerHTML.replace(/^© .*?RPG\)/, "© " + [...(route.some(p => enFrance(p[1], p[0])) ? [FR] : []), ...l, '<a href="https://www.geonames.org/" target="_blank" rel="noopener">GeoNames</a>', '<a href="https://openfreemap.org/" target="_blank" rel="noopener">OpenFreeMap</a>', '<a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a>', '<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'].join(" · "));
   }
-  // « Au ras du sol » a besoin des routes, des maisons et du relief fin de l'IGN
   // vue d'ensemble : le temps à mi-parcours ; s'il y fait nuit, celui du passage le plus proche du milieu de la journée
   const ensemble = () => {
     const h = d => { const e = Math.abs((D.info(d).t - D.midi) % 1440); return Math.min(e, 1440 - e); }; let d = D.total / 2;
     if (h(d) > 210) for (let i = 0; i <= 60; i++) if (h(i / 60 * D.total) < h(d) - 1) d = i / 60 * D.total;
     vue.setWeather(D.meteo(d));
   };
-  const presPossible = () => { const p = point(pos); return enFrance(p.lon, p.lat); };
   async function monter() {
     const trace = alleger(D.trace, 0.004), route = alleger(D.trace, 0.05);
     dire("Lecture du relief et de la photo aérienne…");
@@ -169,7 +167,7 @@ export async function ouvrir(el, adresses, donnees, dire = () => { }) {
   function boutons() {
     if (fini) return;
     const v = enVol() && !arrete(), pres = enVol() && vue.near(); $(".v3-go").innerHTML = svg(v ? "pause" : "jouer") + `<span>${v ? "Suspendre" : "Survoler"}</span>`; $(".v3-go").setAttribute("aria-pressed", v);
-    $(".v3-pres").hidden = !enVol() || !presPossible(); $(".v3-pres").setAttribute("aria-pressed", pres); el.classList.toggle("vol", v); el.classList.toggle("suivi", enVol()); $(".v3-vit").textContent = RYTHMES[r][1];
+    $(".v3-pres").hidden = !enVol(); $(".v3-pres").setAttribute("aria-pressed", pres); el.classList.toggle("vol", v); el.classList.toggle("suivi", enVol()); $(".v3-vit").textContent = RYTHMES[r][1];
   }
   function voler(o, d) {
     if (!vue) return;
@@ -177,7 +175,7 @@ export async function ouvrir(el, adresses, donnees, dire = () => { }) {
       if (!o && d === undefined) return;
       if (d !== undefined) placer(d); else if (pos > D.total * 0.995) placer(0);
       $(".v3-info").hidden = false;
-      vue.flyover({ seconds: D.total < 4e5 ? D.total / 900 : 444 + (D.total - 4e5) / 3000, u: borne(pos / D.total, 0, 0.9998), rythme: RYTHMES[r][0], wxAt: u => D.meteo(u * D.total), onStep: u => { placer(u * D.total); if ($(".v3-pres").hidden === presPossible()) { if (vue.near() && !presPossible()) vue.setNear(false); boutons(); } },
+      vue.flyover({ seconds: D.total < 4e5 ? D.total / 900 : 444 + (D.total - 4e5) / 3000, u: borne(pos / D.total, 0, 0.9998), rythme: RYTHMES[r][0], wxAt: u => D.meteo(u * D.total), onStep: u => placer(u * D.total),
         onEnd: f => { boutons(); if (f) { placer(0); $(".v3-info").hidden = true; ensemble(); } } });
       vue.pauseFly(!o);
     } else { if (d !== undefined) { placer(d); vue.allerA(borne(pos / D.total, 0, 0.9998)); } vue.pauseFly(!o); }
@@ -189,7 +187,7 @@ export async function ouvrir(el, adresses, donnees, dire = () => { }) {
   el.addEventListener("click", e => {
     const a = e.target.closest("[data-a]"); if (!a || !vue) return;
     ({ vol: () => voler(!enVol() || arrete()), tout: toutVoir, plein: () => plein(!el.classList.contains("plein")), plus: () => { vue.zoomer(0.6); boutons(); }, moins: () => { vue.zoomer(1.7); boutons(); },
-      pres: () => { vue.setNear(!vue.near() && presPossible()); vue.setSpeed(PAS[r]); boutons(); },
+      pres: () => { vue.setNear(!vue.near()); vue.setSpeed(PAS[r]); boutons(); },
       vitesse: () => { r = (r + 1) % RYTHMES.length; vue.rythme(RYTHMES[r][0]); vue.setSpeed(PAS[r]); boutons(); } })[a.dataset.a]();
   }, S);
   jauge.addEventListener("input", () => voler(enVol() && !arrete(), jauge.value / 1000 * D.total), S);
@@ -207,6 +205,6 @@ export async function ouvrir(el, adresses, donnees, dire = () => { }) {
     maj(d) { if (d.trace !== D.trace) return false; D = d; prevoir(); if (enVol()) vue.stopFly(false); couleurs(); vue.teindre(); ensemble(); if (d.jour !== jourNeige) { jourNeige = d.jour; neiger(vue); } placer(0); $(".v3-info").hidden = true; boutons(); return true; },
     couleurs() { couleurs(); vue.teindre(); profil(); },
     montrer(d) { if (d === null || (enVol() && !arrete())) return; if (enVol()) return; placer(d); $(".v3-info").hidden = false; vue.setWeather(D.meteo(d)); },
-    survoler: () => voler(true), arreter: () => { if (enVol()) { vue.pauseFly(true); boutons(); } vue.veille(true); }, aller: d => voler(false, d), pres: v => { vue.setNear(v && presPossible()); boutons(); }, redim() { vue.veille(false); profil(); }, fermer
+    survoler: () => voler(true), arreter: () => { if (enVol()) { vue.pauseFly(true); boutons(); } vue.veille(true); }, aller: d => voler(false, d), pres: v => { vue.setNear(v); boutons(); }, redim() { vue.veille(false); profil(); }, fermer
   };
 }
