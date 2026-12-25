@@ -348,12 +348,12 @@ def conifere(e, graine, etages, br):
         f = k / (etages - 1); y = .10 + .86 * f ** .92; r = .5 * (1 - f) ** .82 + .035; n = max(4, round(br * (1 - .45 * f)))
         for q in range(n):
             a = (q + rnd.uniform(-.25, .25)) / n * 2 * math.pi + k * 2.4; L = r * rnd.uniform(.8, 1.06); inc = -.28 + .75 * f + rnd.uniform(-.1, .1); d = V((math.cos(a), inc * .55, math.sin(a))).normalized()
-            for roul in (0, 1) if f < .85 else (0,): carte(S, V((0, y + rnd.uniform(-.012, .012), 0)), d, (V((0, 1, 0)) + V((-math.sin(a), 0, math.cos(a))) * (rnd.uniform(-.3, .3) + (1.5 if roul else 0))).normalized(), L * (1 if not roul else .86), max(.09, L * .62) * (1 if not roul else .8), CASE(2), cx - V((0, .3, 0)), ombre, .6, .16 * (1 - f))
+            for roul in (0, 1) if f < .85 else (0,): carte(S, V((0, y + rnd.uniform(-.012, .012), 0)), d, (V((0, 1, 0)) + V((-math.sin(a), 0, math.cos(a))) * (rnd.uniform(-.3, .3) + (1.5 if roul else 0))).normalized(), L * (1 if not roul else .86), max(.07, L * .5) * (1 if not roul else .8), CASE(2), cx - V((0, .3, 0)), ombre, .6, .16 * (1 - f))
     for k in range(3): a = k * math.pi / 3; carte(S, V((0, .87, 0)), V((0, 1, 0)), V((math.cos(a), 0, math.sin(a))), .13, .08, CASE(2), cx, lambda p: 1, .7)
     ecrire(f"sapin{e}", S.P, S.N, S.F, U=S.U, A=S.A)
 print("Arbres")
 for e, (g, b, l) in enumerate([(3, .20, .40), (8, .28, .36), (21, .15, .46)]): feuillu(e, g, b, l)
-for e, (g, k, b) in enumerate([(5, 15, 8), (9, 18, 7)]): conifere(e, g, k, b)
+for e, (g, k, b) in enumerate([(5, 21, 8), (9, 24, 7)]): conifere(e, g, k, b)
 
 # ---------- atlas, rendu par Cycles ----------
 def lame(b, p, d, nz, L, l, m, creux=.12):
@@ -387,7 +387,7 @@ def atlas():
     def aiguilles(p, d, t, niv):
         for k in range(26 if niv else 20): a = rnd.uniform(.45, 1.0) * (1 if k % 2 else -1); u = V((d.x * math.cos(a) - d.y * math.sin(a), d.x * math.sin(a) + d.y * math.cos(a), rnd.uniform(-.6, .7))); lame(s, p - d * rnd.uniform(0, .075), u, V((0, 0, 1)), rnd.uniform(.045, .07), .010, rnd.choice((5, 6)), .02)
     rameau(s, V((2, -.49, 0)), V((0, 1, 0)), .93, 1, rnd, aiguilles, .009, plat=.12, an=.85, pas=6, m=7)
-    sc = bpy.context.scene; coul = {1: (.33, .28, .24), 2: (.62, .80, .42), 3: (.50, .70, .32), 4: (.72, .86, .50), 5: (.50, .66, .48), 6: (.66, .80, .60), 7: (.30, .24, .18)}
+    sc = bpy.context.scene; coul = {1: (.33, .28, .24), 2: (.62, .80, .42), 3: (.50, .70, .32), 4: (.72, .86, .50), 5: (.50, .60, .40), 6: (.66, .74, .50), 7: (.30, .24, .18)}
     for q, x0 in ((b, 0), (c, 1), (s, 2)):
         # chaque rameau remplit sa case sans en sortir
         X = [v.co.x - x0 for v in q.verts]; Y = [v.co.y + .495 for v in q.verts]; kx = .485 / max(map(abs, X)); ky = .985 / max(Y)

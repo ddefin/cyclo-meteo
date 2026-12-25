@@ -746,7 +746,7 @@ export function makeProche(E) {
         _o.position.set(x, y, z); _o.rotation.set(0, rot, 0); _o.scale.set(0.035 / 100, Hs * 0.35, 0.035 / 100); _o.updateMatrix(); trunks.setMatrixAt(ici(trunks, nT++), _o.matrix);
         _o.scale.set(cw, Hs, cw); _o.updateMatrix(); cones.setMatrixAt(ici(cones, nC), _o.matrix);
         cones.setColorAt(nC++, tc.copy(dark).offsetHSL((hB - 0.5) * 0.03, 0, (hA - 0.5) * 0.08));
-        if (pres2) bosquet.ajouter(x, y, z, Hs, cw * 1.1, rot, hB < 0.5 ? 3 : 4, tc.multiplyScalar(2.6)); return;
+        if (pres2) bosquet.ajouter(x, y, z, Hs, cw * 1.1, rot, hB < 0.5 ? 3 : 4, tc.lerp(_w.setScalar((tc.r + tc.g + tc.b) / 3), 0.25).multiplyScalar(1.7)); return;
       }
       const narrow = cls === 4;
       const wR = cr ? cr / 1000 * (0.9 + hB * 0.2) : Hm * (narrow ? 0.17 : cls === 5 || cls === 7 ? 0.4 : 0.32) * (0.85 + hB * 0.3);

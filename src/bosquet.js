@@ -37,6 +37,8 @@ export function makeBosquet(E) {
     const feuille = carte({ roughness: 0.75 }, 0.16, 1.2), nue = carte({ roughness: 1, alphaTest: E.msaa ? 0 : 0.3 }, E.msaa ? 0.05 : 0.1, 2.5), aiguille = carte({ roughness: 0.9 }, 0.16, 5);
     // feuilles traversées par le soleil : elles rayonnent à contre-jour
     feuille.emissiveNode = diffuseColor.rgb.mul(E.uSoleil).mul(pow(max(contre, 0), 3).mul(0.8).add(0.1)).mul(vec3(0.3, 0.33, 0.1)).div(Math.PI);
+    // ramilles à contre-jour : on n'en voit que le côté à l'ombre
+    nue.colorNode = vec4(nue.colorNode.rgb.mul(mix(1, 0.4, smoothstep(-0.2, 0.8, contre))), 1);
     // ramilles : lumière diffuse d'un houppier transparent, sans face noire ; les ombres reçues sont adoucies
     nue.normalNode = normalize(normalize(normalViewGeometry).mul(0.5).add(transformDirection(normalize(vec3(0, 0.7, 0).add(E.sunDir)), cameraViewMatrix)));
     if (CS) nue.receivedShadowNode = o => o.mul(0.6).add(0.4);
