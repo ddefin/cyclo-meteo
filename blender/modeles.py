@@ -1,5 +1,6 @@
-# Modèles de la vue rapprochée, faits dans Blender : cycliste et vélo, arbres feuillus (nus ou en feuilles), conifères.
-#   blender -b -P blender/modeles.py            → js/relief/modeles.bin (gzip, ~200 Ko)
+# Modèles de la vue rapprochée, faits dans Blender : cycliste et vélo, arbres feuillus en feuilles, conifères.
+# L'hiver, les arbres nus restent ceux de src/proche.js : leurs branches dessinées à jour y sont plus fines que des cartes.
+#   blender -b -P blender/modeles.py            → js/relief/modeles.bin (gzip, 300 Ko environ)
 # Repère des modèles : celui de Three.js (y vers le haut, z vers l'avant, en mètres pour le cycliste ; un arbre tient
 # dans une boîte de hauteur 1 et de largeur 1, mis à l'échelle de chaque arbre mesuré par l'IGN).
 import bpy, bmesh, gzip, io, json, math, os, random, struct, sys, tempfile
@@ -316,8 +317,8 @@ def carte(S, p, d, haut, L, l, uv, cx, ombre, doux, plie=0):
             w = q + c * s; o = (w - cx); n = (o.normalized() * doux + (nf if nf.dot(o) > 0 else -nf) * (1 - doux) + V((0, .25, 0))).normalized(); i.append(S.som(w, n, (u, v0 + (v1 - v0) * t), ombre(w)))
         if av: S.F += [(av[0], av[1], i[1]), (av[0], i[1], i[0])]
         av = i
-# atlas : trois cases de 512 px côte à côte (feuilles, ramilles nues, rameau de sapin) ; u = 0 exactement : bois
-CASE = lambda k: (k / 3 + .004, (k + 1) / 3 - .004, .995, .005)
+# atlas : deux cases de 512 px côte à côte (feuilles, rameau de sapin) ; u = 0 exactement : bois
+CASE = lambda k: (k / 2 + .004, (k + 1) / 2 - .004, .995, .005)
 def normaliser(N):
     h = max(n.y for n in N); l = max(math.hypot(n.x, n.z) for n in N) * 2; return [V((n.x / l, n.y / h, n.z / l)) for n in N], l / h
 def feuillu(e, graine, haut_tronc, large):
@@ -328,10 +329,6 @@ def feuillu(e, graine, haut_tronc, large):
     ombre = lambda p: max(.3, min(1, .22 + .62 * prof(p) ** 1.5 + .22 * (p.y - cx.y)))
     bouts = [i for i in range(len(N)) if not fils[i]]; rnd = random.Random(graine + 50)
     S = Sac(); bois(S, N, R, fils, .0021, lambda p: 1); ecrire(f"bois{e}", S.P, S.N, S.F, A=[1] * len(S.P))
-    S = Sac()                                       # hiver : ramilles au bout de chaque branche
-    for i in bouts[::3]:
-        d = (N[i] - N[par[par[i]]]).normalized(); d = (d + V((0, .15, 0))).normalized(); carte(S, N[par[i]], d, V((rnd.uniform(-1, 1), rnd.uniform(-1, 1), rnd.uniform(-1, 1))).normalized(), rnd.uniform(.13, .19), rnd.uniform(.13, .19), CASE(1), cx, lambda p: 1, 1)
-    ecrire(f"nu{e}", S.P, S.N, S.F, U=S.U, A=S.A)
     def feuillage(nom, choix, t0, t1):
         S = Sac()
         for i in choix:
@@ -348,8 +345,8 @@ def conifere(e, graine, etages, br):
         f = k / (etages - 1); y = .10 + .86 * f ** .92; r = .5 * (1 - f) ** .82 + .035; n = max(4, round(br * (1 - .45 * f)))
         for q in range(n):
             a = (q + rnd.uniform(-.25, .25)) / n * 2 * math.pi + k * 2.4; L = r * rnd.uniform(.8, 1.06); inc = -.28 + .75 * f + rnd.uniform(-.1, .1); d = V((math.cos(a), inc * .55, math.sin(a))).normalized()
-            for roul in (0, 1) if f < .85 else (0,): carte(S, V((0, y + rnd.uniform(-.012, .012), 0)), d, (V((0, 1, 0)) + V((-math.sin(a), 0, math.cos(a))) * (rnd.uniform(-.3, .3) + (1.5 if roul else 0))).normalized(), L * (1 if not roul else .86), max(.07, L * .5) * (1 if not roul else .8), CASE(2), cx - V((0, .3, 0)), ombre, .6, .16 * (1 - f))
-    for k in range(3): a = k * math.pi / 3; carte(S, V((0, .87, 0)), V((0, 1, 0)), V((math.cos(a), 0, math.sin(a))), .13, .08, CASE(2), cx, lambda p: 1, .7)
+            for roul in (0, 1) if f < .85 else (0,): carte(S, V((0, y + rnd.uniform(-.012, .012), 0)), d, (V((0, 1, 0)) + V((-math.sin(a), 0, math.cos(a))) * (rnd.uniform(-.3, .3) + (1.5 if roul else 0))).normalized(), L * (1 if not roul else .86), max(.07, L * .5) * (1 if not roul else .8), CASE(1), cx - V((0, .3, 0)), ombre, .6, .16 * (1 - f))
+    for k in range(3): a = k * math.pi / 3; carte(S, V((0, .87, 0)), V((0, 1, 0)), V((math.cos(a), 0, math.sin(a))), .13, .08, CASE(1), cx, lambda p: 1, .7)
     ecrire(f"sapin{e}", S.P, S.N, S.F, U=S.U, A=S.A)
 print("Arbres")
 for e, (g, b, l) in enumerate([(3, .20, .40), (8, .28, .36), (21, .15, .46)]): feuillu(e, g, b, l)
@@ -380,27 +377,24 @@ def atlas():
         for s in (-1, 1):
             for _ in range(2): a = rnd.uniform(.5, 1.3) * s; u = V((d.x * math.cos(a) - d.y * math.sin(a), d.x * math.sin(a) + d.y * math.cos(a), rnd.uniform(-.5, .5))); L = rnd.uniform(.05, .08); lame(b, p + V((0, 0, rnd.uniform(-.05, .05))), u, V((rnd.uniform(-.5, .5), rnd.uniform(-.5, .5), 1)).normalized(), L, L * .6, rnd.choice(MF))
     for a in (-.8, -.05, .7): rameau(b, V((0, -.47, 0)), V((math.sin(a), math.cos(a), 0)), .62 if abs(a) > .1 else .8, 2, rnd, feuilles, .008, pas=3)
-    def rien(*_): pass
-    c = bmesh.new()
-    for a in (-.55, .05, .6): rameau(c, V((1, -.495, 0)), V((math.sin(a), math.cos(a), 0)), .72 if a > .4 or a < -.4 else .9, 3, rnd, rien, .013, an=.62, pas=3, mini=.0048)
     s = bmesh.new()
     def aiguilles(p, d, t, niv):
         for k in range(26 if niv else 20): a = rnd.uniform(.45, 1.0) * (1 if k % 2 else -1); u = V((d.x * math.cos(a) - d.y * math.sin(a), d.x * math.sin(a) + d.y * math.cos(a), rnd.uniform(-.6, .7))); lame(s, p - d * rnd.uniform(0, .075), u, V((0, 0, 1)), rnd.uniform(.045, .07), .010, rnd.choice((5, 6)), .02)
-    rameau(s, V((2, -.49, 0)), V((0, 1, 0)), .93, 1, rnd, aiguilles, .009, plat=.12, an=.85, pas=6, m=7)
+    rameau(s, V((1, -.49, 0)), V((0, 1, 0)), .93, 1, rnd, aiguilles, .009, plat=.12, an=.85, pas=6, m=7)
     sc = bpy.context.scene; coul = {1: (.33, .28, .24), 2: (.62, .80, .42), 3: (.50, .70, .32), 4: (.72, .86, .50), 5: (.50, .60, .40), 6: (.66, .74, .50), 7: (.30, .24, .18)}
-    for q, x0 in ((b, 0), (c, 1), (s, 2)):
+    for q, x0 in ((b, 0), (s, 1)):
         # chaque rameau remplit sa case sans en sortir
         X = [v.co.x - x0 for v in q.verts]; Y = [v.co.y + .495 for v in q.verts]; kx = .485 / max(map(abs, X)); ky = .985 / max(Y)
         for v in q.verts: v.co.x = x0 + (v.co.x - x0) * kx; v.co.y = -.495 + max(0, v.co.y + .495) * ky
         me = bpy.data.meshes.new("a"); q.to_mesh(me); q.free(); o = bpy.data.objects.new("a", me); sc.collection.objects.link(o)
         for i in range(8):
-            t = bpy.data.materials.new("m"); t.use_nodes = True; N = t.node_tree.nodes["Principled BSDF"]; N.inputs["Base Color"].default_value = (*(coul.get(i, (1, 1, 1)) if x0 != 1 else (.8, .76, .70)), 1); N.inputs["Roughness"].default_value = .8; N.inputs["Specular IOR Level"].default_value = .1; me.materials.append(t)
-    cam = bpy.data.cameras.new("c"); cam.type = "ORTHO"; cam.ortho_scale = 3; co = bpy.data.objects.new("c", cam); co.location = (1, 0, 5); sc.collection.objects.link(co); sc.camera = co
+            t = bpy.data.materials.new("m"); t.use_nodes = True; N = t.node_tree.nodes["Principled BSDF"]; N.inputs["Base Color"].default_value = (*coul.get(i, (1, 1, 1)), 1); N.inputs["Roughness"].default_value = .8; N.inputs["Specular IOR Level"].default_value = .1; me.materials.append(t)
+    cam = bpy.data.cameras.new("c"); cam.type = "ORTHO"; cam.ortho_scale = 2; co = bpy.data.objects.new("c", cam); co.location = (.5, 0, 5); sc.collection.objects.link(co); sc.camera = co
     # lumière douce venue de partout, un peu plus forte du dessus : le soleil est ajouté par le site
     w = bpy.data.worlds.new("w"); sc.world = w; w.use_nodes = True; w.node_tree.nodes["Background"].inputs[0].default_value = (1, 1, 1, 1); w.node_tree.nodes["Background"].inputs[1].default_value = .8
     so = bpy.data.lights.new("s", "SUN"); so.energy = .9; so.angle = 1; oo = bpy.data.objects.new("s", so); oo.rotation_euler = (-.5, .4, 0); sc.collection.objects.link(oo)
     sc.render.engine = "CYCLES"; sc.cycles.device = "CPU"; sc.cycles.samples = 48; sc.cycles.use_denoising = False; sc.render.film_transparent = True; sc.view_settings.view_transform = "Standard"
-    sc.render.resolution_x, sc.render.resolution_y = 1536, 512; sc.render.image_settings.color_mode = "RGBA"; f = os.path.join(tempfile.gettempdir(), "atlas.png"); sc.render.filepath = f; bpy.ops.render.render(write_still=True)
+    sc.render.resolution_x, sc.render.resolution_y = 1024, 512; sc.render.image_settings.color_mode = "RGBA"; f = os.path.join(tempfile.gettempdir(), "atlas.png"); sc.render.filepath = f; bpy.ops.render.render(write_still=True)
     from PIL import Image
     im = np.asarray(Image.open(f).convert("RGBA")).astype("f4"); a = im[..., 3:] / 255; c = im[..., :3] * a; p = a.copy()
     # la couleur déborde sous les bords transparents : pas de liseré noir autour des feuilles

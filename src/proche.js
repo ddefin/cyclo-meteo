@@ -662,7 +662,7 @@ export function makeProche(E) {
     const d = force.mul(osc).mul(h2).mul(0.0014);
     return vec3(p.x.add(vDir.x.mul(d)), p.y.sub(d.mul(0.12)), p.z.add(vDir.y.mul(d)));
   };
-  // les arbres les plus proches sont modelés dans Blender (src/bosquet.js) et remplacent ceux d'ici
+  // les arbres les plus proches sont modelés dans Blender (src/bosquet.js) et remplacent ceux d'ici, sauf les feuillus nus de l'hiver
   const bosquet = makeBosquet({ ...E, balance, recul }), { place: ecarter, voile: relais } = bosquet.simple;
   const trunks = mk(trunkGeo, treeMat({ color: 0x4d4136, roughness: 1 }), MAXT, true);
   leafGeo.scale(0.8, 0.8, 0.8);                          // cœur plein, un peu plus petit, sous les touffes
@@ -713,7 +713,7 @@ export function makeProche(E) {
     const b = balance(float(0.85)), f = sin(vT.mul(6.5).add(dot(positionLocal, vec3(900, 700, 1100)))).mul(vMoy.div(40).mul(0.00016).add(0.00003));
     cards.material.positionNode = b.add(vec3(f, f.mul(0.6), f.negate()));
   }
-  for (const m of [trunks, leaves, cards, cones, bare]) { m.material.positionNode = ecarter(m.material.positionNode); m.material.opacityNode = m.material.opacityNode.mul(relais); }
+  for (const m of [trunks, leaves, cards, cones]) { m.material.positionNode = ecarter(m.material.positionNode); m.material.opacityNode = m.material.opacityNode.mul(relais); }
   for (const m of [leaves, cards, cones, bare]) m.setColorAt(0, _c.set(0x557744));
   let reposes = 0; const tapis = makeTapis({ ...E, reposes: () => reposes }, { VS, cells, CLO, CLA, MS, arbre: bareGeo, branches: bTex, ESP });
   const all = [trunks, leaves, cards, cones, bare];
@@ -728,7 +728,7 @@ export function makeProche(E) {
   function populate(x0, z0, xp = x0, zp = z0) {
     popAt = { x: x0, z: z0 }; pousser();
     const month = new Date(E.time()).getMonth(), winter = month >= 10 || month <= 2, autumn = month === 9;
-    bosquet.debut(winter); habiller(winter);
+    bosquet.debut(); habiller(winter);
     let nT = 0, nL = 0, nF = 0, nC = 0, nB = 0;
     const r2 = R * R;
     // un arbre : classe (zone de végétation IGN, 9 = isolé), hauteur H et rayon de couronne cr (m, ou 0 : d'après H)
@@ -755,7 +755,6 @@ export function makeProche(E) {
       if (winter) {
         _o.position.set(x, y, z); _o.rotation.set(0, rot, 0); _o.scale.set(Math.min(wR * 2.3, Hs * 1.3), Hs, Math.min(wR * 2.3, Hs * 1.3)); _o.updateMatrix(); bare.setMatrixAt(ici(bare, nB), _o.matrix); bare.geometry.attributes.espece.array[nB] = Math.floor(hB * ESP);
         bare.setColorAt(nB++, tc.copy(barec).offsetHSL((hB - 0.5) * 0.03, 0, (hA - 0.5) * 0.14));
-        if (pres2) bosquet.ajouter(x, y, z, Hs, Math.min(wR * 2.3, Hs * 1.1), rot, narrow ? 1 : Math.floor(hB * 2.999), tc.lerp(_w.setScalar((tc.r + tc.g + tc.b) / 3), 0.6).multiplyScalar(0.34));
       } else {
         _o.position.set(x, y, z); _o.rotation.set(0, rot, 0); _o.scale.set(0.0005, Hs - crownH, 0.0005); _o.updateMatrix(); trunks.setMatrixAt(ici(trunks, nT++), _o.matrix);
         // de près : un petit cœur sombre sous des touffes de feuilles ; plus loin, le cœur seul, à la taille de la couronne
