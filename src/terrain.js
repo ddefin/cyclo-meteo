@@ -358,7 +358,6 @@ export function makeTerrain(E) {
         G.set(l, (x, z) => { const i = Math.round((toLon(x) - g.lo0) / (g.lo1 - g.lo0) * nx - 0.5), j = Math.round((g.la1 - toLat(z)) / (g.la1 - g.la0) * ny - 0.5), k = Math.min(ny - 1, Math.max(0, j)) * nx + Math.min(nx - 1, Math.max(0, i)); return valide(A[k]) ? A[k] : B && valide(B[k]) ? B[k] : null; });
       })); if (c.dead) return;
       const L = tracerRoutes(e, feats, (l, x, z) => G.get(l)?.(x, z)); await souffle();
-      e.L = L;
       await inscrire(e, L, souffle);
       e.ponts = L.filter(r => r.pont); e.profils = new Map(e.ponts.map(r => [r.l, r]));
       e.ponts.push(...serrer(e, L)); await souffle();
@@ -391,5 +390,5 @@ export function makeTerrain(E) {
     for (const b of [false, true]) { const m = new Mesh(g, E.matiere(E.dalles()[0], b)); m.frustumCulled = false; m.receiveShadow = m.castShadow = E.shadows; scene.add(m); }
   }
   function setOn(v) { if (v) chauffer(); on = v; for (const c of cases.values()) if (c.pret) chaque(c, m => { m.visible = v; }); bordures(); }
-  return { cases, at, tablier, serres: () => [...cases.values()].flatMap(c => c.ponts.filter(p => p.mur)), charger, oublier, maj, setOn, masque, profil: (c, l) => c.sol && c.sol.profils ? c.sol.profils.get(l) : null };
+  return { at, tablier, serres: () => [...cases.values()].flatMap(c => c.ponts.filter(p => p.mur)), charger, oublier, maj, setOn, masque, profil: (c, l) => c.sol && c.sol.profils ? c.sol.profils.get(l) : null };
 }
