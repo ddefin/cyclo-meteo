@@ -1188,10 +1188,12 @@ payant	fee	de pago
 robinet probable, à vérifier	probably has a tap, check first	probable grifo, compruébalo
 eau potable à vérifier	check that the water is drinkable	comprueba que el agua sea potable
 Ouvert	Open	Abierto
+Ouvert à votre passage	Open when you pass	Abierto a tu paso
+Fermé à votre passage	Closed when you pass	Cerrado a tu paso
 Fermé	Closed	Cerrado
 Jour férié	Public holiday	Festivo
 horaires à vérifier	check opening hours	consulta el horario
-horaires inconnus	opening hours unknown	horario desconocido
+horaires inconnus : appelez ou vérifiez avant	opening hours unknown: call or check first	horario desconocido: llama o compruébalo antes
 ferme à # h	closes at #:00	cierra a las #:00
 ferme à # h #	closes at #:#	cierra a las #:#
 ouvre à # h	opens at #:00	abre a las #:00
@@ -1204,10 +1206,42 @@ Aucun point d'eau potable signalé sur le parcours : comptez sur les cafés et l
 Plus long tronçon sans point d'eau potable : du km # au km #.	Longest stretch without a drinking water point: from km # to km #.	Tramo más largo sin punto de agua potable: del km # al km #.
 Ni boulangerie ni café ouvert à votre passage : emportez de quoi manger.	No bakery or café open when you pass: carry food with you.	Ni panadería ni bar abierto a tu paso: lleva comida.
 Plus long tronçon sans boulangerie ni café : du km # au km #, en écartant ceux qui seront fermés.	Longest stretch without a bakery or café: from km # to km #, leaving out those that will be closed.	Tramo más largo sin panadería ni bar: del km # al km #, sin contar los que estarán cerrados.
-Voici les arrêts les plus pratiques, espacés le long du parcours.	Here are the handiest stops, spaced out along the route.	Estas son las paradas más prácticas, repartidas a lo largo del recorrido.
 # km n'ont pas pu être lus (serveurs OpenStreetMap saturés) : réessayez plus tard pour compléter.	# km could not be read (OpenStreetMap servers busy): try again later to complete them.	No se han podido leer # km (servidores de OpenStreetMap saturados): inténtalo más tarde para completarlo.
 Eau, boulangeries, cafés et toilettes à moins de # m du tracé, réparateurs à moins de # km, gares à moins de # km, à vol d'oiseau, tels que renseignés dans	Water, bakeries, cafés and toilets within # m of the route, bike repair within # km, railway stations within # km, as the crow flies, as recorded in	Agua, panaderías, bares y aseos a menos de # m del recorrido, reparación a menos de # km, estaciones a menos de # km, en línea recta, tal como figuran en
-par ses contributeurs. Un commerce peut avoir fermé ou changé d'horaires, et l'eau des fontaines est souvent coupée l'hiver : gardez une réserve. Quand OpenStreetMap n'a pas l'adresse, c'est la plus proche connue de l'IGN qui s'affiche, en France. Sans horaires, appelez ou vérifiez sur Google Maps. Pour cette recherche, le tracé simplifié est envoyé aux serveurs d'OpenStreetMap, sans votre nom ni la date, et la position des arrêts à l'IGN.	by its contributors. A shop may have closed or changed its hours, and fountains are often turned off in winter: keep some water in reserve. When OpenStreetMap does not have the address, the nearest one known to IGN is shown, in France. Without opening hours, call or check on Google Maps. For this search, the simplified route is sent to OpenStreetMap servers, without your name or the date, and the position of the stops to IGN.	por sus colaboradores. Un comercio puede haber cerrado o cambiado de horario, y el agua de las fuentes suele cortarse en invierno: guarda una reserva. Cuando OpenStreetMap no tiene la dirección, se muestra la más cercana conocida por el IGN, en Francia. Sin horario, llama o compruébalo en Google Maps. Para esta búsqueda, el trazado simplificado se envía a los servidores de OpenStreetMap, sin tu nombre ni la fecha, y la posición de las paradas al IGN.
+par ses contributeurs. Quand OpenStreetMap n'a pas l'adresse, c'est la plus proche connue de l'IGN qui s'affiche, en France. Sans horaires, appelez ou vérifiez sur Google Maps. Pour cette recherche, le tracé simplifié est envoyé aux serveurs d'OpenStreetMap, sans votre nom ni la date, et la position des arrêts à l'IGN. Votre propre position reste dans votre appareil.	by its contributors. When OpenStreetMap does not have the address, the nearest one known to IGN is shown, in France. Without opening hours, call or check on Google Maps. For this search, the simplified route is sent to OpenStreetMap servers, without your name or the date, and the position of the stops to IGN. Your own location stays on your device.	por sus colaboradores. Cuando OpenStreetMap no tiene la dirección, se muestra la más cercana conocida por el IGN, en Francia. Sin horario, llama o compruébalo en Google Maps. Para esta búsqueda, el trazado simplificado se envía a los servidores de OpenStreetMap, sin tu nombre ni la fecha, y la posición de las paradas al IGN. Tu propia ubicación se queda en tu dispositivo.
+Vos pauses conseillées	Suggested breaks	Pausas recomendadas
+Voir toutes les pauses	Show all breaks	Ver todas las pausas
+Voir toutes les pauses (#)	Show all breaks (#)	Ver todas las pausas (#)
+Que cherchez-vous ?	What are you looking for?	¿Qué buscas?
+Tout	Everything	Todo
+Les prochains depuis ma position	What's next from where I am	Las próximas desde mi ubicación
+Actualiser ma position	Update my location	Actualizar mi ubicación
+Revenir à tout le parcours	Back to the whole route	Volver a todo el recorrido
+Revenir à la liste	Back to the list	Volver a la lista
+Y aller	Directions	Cómo llegar
+Les arrêts sont prêts.	The stops are ready.	Las paradas están listas.
+Un commerce peut avoir fermé, et une fontaine être coupée l'hiver : gardez toujours une réserve.	A shop may have closed, and a fountain may be turned off in winter: always keep some food and water in reserve.	Un comercio puede haber cerrado y una fuente estar cortada en invierno: guarda siempre una reserva.
+D'où viennent ces informations ?	Where does this information come from?	¿De dónde sale esta información?
+Eau potable et toilettes à moins de # km	Drinking water and toilets within # km	Agua potable y aseos a menos de # km
+Eau potable à moins de # km	Drinking water within # km	Agua potable a menos de # km
+Toilettes à moins de # km	Toilets within # km	Aseos a menos de # km
+Aucun commerce ouvert connu entre le km # et le km # : emportez de quoi manger.	No shop known to be open between km # and km #: carry food with you.	Ningún comercio abierto conocido entre el km # y el km #: lleva comida.
+tout près	right here	muy cerca
+dans # km	in # km	a # km
+vers # h #	around #:#	hacia las #:#
+vers # h # (J+#)	around #:# (D+#)	hacia las #:# (D+#)
+# arrêts, dans l'ordre du parcours.	# stops, in route order.	# paradas, en el orden del recorrido.
+# arrêts sur #, dans l'ordre du parcours.	# stops out of #, in route order.	# paradas de #, en el orden del recorrido.
+# arrêts devant vous, du plus proche au plus loin.	# stops ahead of you, nearest first.	# paradas por delante, de la más cercana a la más lejana.
+# arrêts sur # devant vous, du plus proche au plus loin.	# stops out of # ahead of you, nearest first.	# paradas de # por delante, de la más cercana a la más lejana.
+Un arrêt devant vous.	One stop ahead of you.	Una parada por delante.
+Un arrêt de ce type.	One stop of this type.	Una parada de este tipo.
+Aucun arrêt de ce type devant vous.	No stop of this type ahead of you.	Ninguna parada de este tipo por delante.
+Vous êtes au km #. Les heures de passage partent de maintenant.	You are at km #. Passing times start from now.	Estás en el km #. Las horas de paso cuentan desde ahora.
+Vous êtes à # km du tracé, près du km #. Les heures de passage partent de maintenant.	You are # km off the route, near km #. Passing times start from now.	Estás a # km del recorrido, cerca del km #. Las horas de paso cuentan desde ahora.
+Vous êtes à # km du tracé : voici les arrêts de tout le parcours.	You are # km from the route: here are the stops for the whole route.	Estás a # km del recorrido: estas son las paradas de todo el recorrido.
+Position refusée : autorisez-la dans les réglages de votre navigateur.	Location refused: allow it in your browser settings.	Ubicación denegada: permítela en los ajustes del navegador.
+Position introuvable : réessayez à ciel ouvert.	Location not found: try again in the open.	Ubicación no encontrada: inténtalo a cielo abierto.
 # cimetières sur ce tronçon ont sans doute un robinet.	# cemeteries on this stretch probably have a tap.	# cementerios de este tramo probablemente tienen un grifo.
 Un cimetière sur ce tronçon a sans doute un robinet.	One cemetery on this stretch probably has a tap.	Un cementerio de este tramo probablemente tiene un grifo.
 Adresse approchée :	Approximate address:	Dirección aproximada:

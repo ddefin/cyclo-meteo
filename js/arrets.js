@@ -8,6 +8,8 @@
    tout ce qui n'est pas compris donne null (« horaires inconnus »), jamais une supposition.
    Arrets.semaine(horaires, date) donne les horaires de la semaine, jours identiques regroupés.
    Arrets.adresses(route, L) complète les adresses absentes d'OpenStreetMap avec la Base adresse nationale (IGN, en France).
+   Arrets.pauses(A, total) propose où s'arrêter manger, environ tous les 40 km.
+   Arrets.situer(route, position, passage) retrouve un cycliste sur le parcours : {d, ecart} (m).
    Arrets.choisir(A) garde les arrêts les plus pratiques, espacés le long du parcours. */
 window.Arrets=(function(){
   "use strict";
@@ -137,27 +139,53 @@ window.Arrets=(function(){
   const metres=(a,b)=>Math.hypot((a.lat-b.lat)*110540,(a.lon-b.lon)*111320*Math.cos(a.lat*Math.PI/180));
 
   // ---------- position sur le parcours ----------
+  // passages du parcours P à moins de R mètres du lieu o : [{d, ecart, cote, fin}]
+  function passages(P,o,R){
+    const kx=111320*Math.cos(o.lat*Math.PI/180),ky=110540,X=i=>[(P[i].lon-o.lon)*kx,(P[i].lat-o.lat)*ky],out=[];
+    for(let i=1;i<P.length;){
+      const a=X(i-1),b=X(i),dx=b[0]-a[0],dy=b[1]-a[1],L2=dx*dx+dy*dy,t=L2?Math.max(0,Math.min(1,-(a[0]*dx+a[1]*dy)/L2)):0;
+      const D=Math.hypot(a[0]+t*dx,a[1]+t*dy);
+      if(D<=R){const d=P[i-1].d+t*(P[i].d-P[i-1].d),p=out.at(-1);
+        const n={d,ecart:Math.round(D),cote:dx*-a[1]-dy*-a[0]>0?"gauche":"droite",fin:d};
+        // même passage tant qu'on ne s'est pas éloigné de plus de 2 km sur le parcours
+        if(p&&d-p.fin<2000){if(D<p.ecart)Object.assign(p,n);else p.fin=d}else out.push(n)}
+      i+=Math.max(1,Math.floor((D-R)/100)); // le parcours avance de 100 m au plus par point
+    }
+    return out;
+  }
   function placer(r,L){
-    const P=r.pts,out=[];
+    const out=[];
     for(const o of L){
-      const R=CATS[o.cat].rayon+(o.doute===2?100:30),kx=111320*Math.cos(o.lat*Math.PI/180),ky=110540;
-      const X=i=>[(P[i].lon-o.lon)*kx,(P[i].lat-o.lat)*ky];
-      const passages=[];
-      for(let i=1;i<P.length;){
-        const a=X(i-1),b=X(i),dx=b[0]-a[0],dy=b[1]-a[1],L2=dx*dx+dy*dy,t=L2?Math.max(0,Math.min(1,-(a[0]*dx+a[1]*dy)/L2)):0;
-        const D=Math.hypot(a[0]+t*dx,a[1]+t*dy);
-        if(D<=R){const d=P[i-1].d+t*(P[i].d-P[i-1].d),p=passages.at(-1);
-          const n={d,ecart:Math.round(D),cote:dx*-a[1]-dy*-a[0]>0?"gauche":"droite",fin:d};
-          // même passage tant qu'on ne s'est pas éloigné de plus de 2 km sur le parcours
-          if(p&&d-p.fin<2000){if(D<p.ecart)Object.assign(p,n);else p.fin=d}else passages.push(n)}
-        i+=Math.max(1,Math.floor((D-R)/100)); // le parcours avance de 100 m au plus par point
-      }
-      if(!passages.length)continue;
+      const V=passages(r.pts,o,CATS[o.cat].rayon+(o.doute===2?100:30));
+      if(!V.length)continue;
       // une gare ne compte qu'une fois, là où la route en passe le plus près
-      const g=o.cat==="gare"?[passages.reduce((a,b)=>b.ecart<a.ecart?b:a)]:passages;
+      const g=o.cat==="gare"?[V.reduce((a,b)=>b.ecart<a.ecart?b:a)]:V;
       for(const p of g)out.push({...o,d:p.d,ecart:p.ecart,cote:p.cote,cle:o.id+"@"+Math.round(p.d/1000)});
     }
     return out.sort((a,b)=>a.d-b.d);
+  }
+  // Où se trouve le cycliste sur le parcours. Quand la route repasse au même endroit (départ et arrivée d'une boucle,
+  // aller-retour), « passage(d) » donne l'écart entre l'heure prévue à d et l'heure qu'il est : le plus petit l'emporte.
+  function situer(r,pos,passage){
+    let V=passages(r.pts,pos,300);
+    if(!V.length){const m=r.pts.reduce((m,p)=>Math.min(m,metres(p,pos)),Infinity);V=passages(r.pts,pos,m+1);if(!V.length)return null;V=[V.reduce((a,b)=>b.ecart<a.ecart?b:a)]}
+    const p=passage?V.reduce((a,b)=>passage(b.d)<passage(a.d)?b:a):V[0];
+    return {d:p.d,ecart:p.ecart};
+  }
+  // Une pause environ tous les 40 km : la boulangerie ou le café le plus commode autour de chaque point visé,
+  // jamais un commerce fermé au passage. a vaut null si rien n'est connu entre d0 et d1.
+  function pauses(A,total){
+    if(total<30000)return [];
+    const n=Math.max(1,Math.round(total/40000)-1),pas=total/(n+1),out=[];
+    const pres=(a,c)=>A.some(x=>x.cat===c&&!x.doute&&metres(x,a)<=1000);
+    for(let k=1;k<=n;k++){
+      const v=k*pas,d0=v-pas*.4,d1=v+pas*.4;let best=null,min=Infinity;
+      for(const a of A){if(a.cat!=="pain"&&a.cat!=="cafe"||a.etat===false||a.d<d0||a.d>d1)continue;
+        const eau=pres(a,"eau"),wc=pres(a,"wc"),s=Math.abs(a.d-v)/pas*1000+a.ecart*2+(a.etat===true?0:400)-(eau?150:0)-(wc?80:0);
+        if(s<min){min=s;best={a,eau,wc,d0,d1}}}
+      out.push(best||{a:null,d0,d1});
+    }
+    return out;
   }
   // Les plus pratiques d'abord (près de la route, ouverts au passage), puis on écarte ceux qui sont trop proches d'un arrêt déjà gardé.
   function choisir(A){
@@ -251,5 +279,5 @@ window.Arrets=(function(){
       A.map(a=>{const d=desc(a);return `<wpt lat="${a.lat}" lon="${a.lon}"><name>${x(d.nom)}</name><desc>${x(d.texte)}</desc><sym>${SYM[a.cat]}</sym></wpt>`}).join("\n")+
       `\n<trk><name>${x(nom)}</name><trkseg>\n`+T.map(p=>`<trkpt lat="${+p.lat.toFixed(6)}" lon="${+p.lon.toFixed(6)}">${r.hasEle&&isFinite(p.ele)?`<ele>${+p.ele.toFixed(1)}</ele>`:""}</trkpt>`).join("\n")+`\n</trkseg></trk>\n</gpx>\n`;
   }
-  return {CATS,ORDRE,MAX_KM,classer,lieu,question,charger,adresses,placer,choisir,vide,ouvert,semaine,ferie,doublons,gpx};
+  return {CATS,ORDRE,MAX_KM,classer,lieu,question,charger,adresses,placer,situer,pauses,choisir,vide,ouvert,semaine,ferie,doublons,gpx};
 })();
