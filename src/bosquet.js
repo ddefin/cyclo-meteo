@@ -5,7 +5,7 @@ import { attribute, uniform, texture, texture3D, uv, vec3, vec4, float, mix, max
 
 const PAS = 11, MARGE = 0.03;                      // valeurs par arbre dans la liste ; avance (km) préparée à chaque tri
 export function makeBosquet(E) {
-  const { light, scene } = E, CS = E.shadows, MAX = light ? 70 : 240, RAY = light ? 0.085 : 0.125;
+  const { light, scene } = E, CS = E.shadows, MAX = light ? 70 : 170, RAY = light ? 0.085 : 0.125;
   const uC = uniform(new Vector2()), uR = uniform(0), t2 = E.vent;
   const dist = length(attribute("centre", "vec3").xz.sub(uC)), grain = interleavedGradientNoise(screenCoordinate.xy.add(3)).mul(0.96).add(0.02);
   const fondu = smoothstep(uR.mul(0.84), uR, dist);
@@ -34,14 +34,14 @@ export function makeBosquet(E) {
     };
     const contre = dot(positionWorld.sub(cameraPosition).normalize(), E.sunDir);
     // ramilles : là où l'image est lissée (MSAA), leur transparence donne directement la part de chaque pixel couverte ; sinon un seuil
-    const feuille = carte({ roughness: 0.75 }, 0.16, 1.2), nue = carte({ roughness: 1, alphaTest: E.msaa ? 0 : 0.3 }, E.msaa ? 0.05 : 0.1, 2.5), aiguille = carte({ roughness: 0.9 }, 0.16, 5);
+    const feuille = carte({ roughness: 0.75 }, 0.16, 1.2), nue = carte({ roughness: 1, alphaTest: E.msaa ? 0 : 0.3 }, E.msaa ? 0 : 0.1, 2.5), aiguille = carte({ roughness: 0.9 }, 0.16, 5);
     // feuilles traversées par le soleil : elles rayonnent à contre-jour
     feuille.emissiveNode = diffuseColor.rgb.mul(E.uSoleil).mul(pow(max(contre, 0), 3).mul(0.8).add(0.1)).mul(vec3(0.3, 0.33, 0.1)).div(Math.PI);
     // ramilles à contre-jour : on n'en voit que le côté à l'ombre
     nue.colorNode = vec4(nue.colorNode.rgb.mul(mix(1, 0.4, smoothstep(-0.2, 0.8, contre))), 1);
     // ramilles : lumière diffuse d'un houppier transparent, sans face noire ; les ombres reçues sont adoucies
     nue.normalNode = normalize(normalize(normalViewGeometry).mul(0.5).add(transformDirection(normalize(vec3(0, 0.7, 0).add(E.sunDir)), cameraViewMatrix)));
-    if (CS) nue.receivedShadowNode = o => o.mul(0.6).add(0.4);
+    if (CS) nue.receivedShadowNode = o => o.mul(0.82).add(0.18);
     const poser = (nom, mat, branches) => {
       const g = M.maille(nom, {}); g.setAttribute("centre", new InstancedBufferAttribute(new Float32Array(MAX * 3), 3));
       const m = new InstancedMesh(g, mat, MAX); m.count = 0; m.visible = false; m.frustumCulled = false; m.castShadow = m.receiveShadow = CS; m.setColorAt(0, new Color(1, 1, 1));
