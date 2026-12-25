@@ -47,7 +47,7 @@ export function makePluie({ light, scene, bruit, W, D, toX, toZ, altitude, haut,
   // --- rideaux de pluie : lancer de rayons sous les nuages, arrêté par le relief ---
   const BASE = 6.9, uVent = uniform(new Vector2()), uChute = uniform(0), uForce = uniform(1), uPres = uniform(new Vector2(6, 20)), uTeinte = uniform(new Color()), uClair = uniform(1.5);
   const rideaux = (() => {
-    const m = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, depthTest: false, side: BackSide, fog: false }), NS = light ? 12 : 26;
+    const m = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, depthTest: false, side: BackSide, fog: false }), NS = light ? 10 : 16;
     m.colorNode = Fn(() => {
       const ro = cameraPosition, rd = normalize(positionWorld.sub(cameraPosition)).toVar(), inv = vec3(1).div(rd.add(vec3(1e-6)));
       const a = vec3(-W / 2, -0.2, -D / 2).sub(ro).mul(inv), b = vec3(W / 2, BASE, D / 2).sub(ro).mul(inv), n = min(a, b), f = max(a, b);
@@ -180,11 +180,11 @@ export function makePluie({ light, scene, bruit, W, D, toX, toZ, altitude, haut,
     _v.set(wind.x * vent, -chute, wind.z * vent); uVit.value.copy(_v).multiplyScalar(0.001);
     _c.copy(fly.dir).multiplyScalar(near ? -3.5 : -7).add(_v).multiplyScalar(0.001 * dt);
     const tour = COTE * 10; for (const k of ["x", "y", "z"]) uDep.value[k] = ((uDep.value[k] + _c[k]) % tour + tour) % tour;
-    const f = Math.min(1, 0.08 + 0.31 * Math.sqrt(R));
+    const f = Math.min(1, 0.05 + 0.32 * Math.sqrt(R));
     gouttes.geometry.instanceCount = Math.round(NG * f);
-    // traînée d'une pose de 1/45 s, largeur en km, opacité
-    uGoutte.value.set(1 / 45, 0.0000026 * diam, (near ? 0.62 : 0.5) * Math.min(1, 0.6 + R * 0.12), 0);
-    uNappe.value = Math.min(0.5, 0.02 + 0.062 * Math.pow(R, 0.55)); uPente.value.set(wind.x, wind.z).multiplyScalar(vent / chute);
+    // traînée d'une pose de 1/60 s, largeur en km, opacité
+    uGoutte.value.set(1 / 60, 0.0000026 * diam, Math.min(0.62, 0.24 + 0.125 * Math.sqrt(R)), 0);
+    uNappe.value = Math.min(0.35, 0.045 * Math.pow(R, 0.72)); uPente.value.set(wind.x, wind.z).multiplyScalar(vent / chute);
     for (const n of nappes) { n.c.position.copy(camera.position); n.uD.value = (n.uD.value + chute * 0.001 * dt / (n.pas * 1.6)) % 100; }
   }
   return { champ, maj, mouille, ombre, part: () => part, points: () => points, actif: () => uChamp.value > 0, interne: { averses, uClair, uPres, uOp, rideaux, gouttes, nappes, uForce, uTeinte, uCoul, uGoutte, uNappe } };
