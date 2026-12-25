@@ -345,12 +345,16 @@ export function makeDecor(E, VS) {
   async function charger(c, wfs, rues) {
     c.decor = new Group(); c.decor.visible = E.actif(); E.scene.add(c.decor);
     await Promise.all([
-      rues.then(f => { if (c.dead) return; for (const m of routes(c, f)) c.decor.add(m); E.kick(); }),
+      rues.then(f => { if (c.dead) return; for (const m of routes(c, f)) c.decor.add(m); retirer(c); E.kick(); }),
       zone(c) === "fr" ? null : wfs.osm("construction_ponctuelle", c).then(ponct => { if (c.dead) return; for (const m of reperes(c, { ponct, res: [], pyl: [], lig: [] })) c.decor.add(m); E.kick(); }),
       (tous ||= liste(wfs.ign)).then(t => { if (c.dead) return; for (const m of reperes(c, t)) c.decor.add(m); E.kick(); })
     ]).catch(x => { if (!c.dead) console.warn("Routes ou repères absents", c.ci, c.cj, x); });
   }
-  function oublier(c) { if (!c.decor) return; E.scene.remove(c.decor); c.decor.traverse(o => { if (o.geometry) o.geometry.dispose(); }); c.decor = null; }
+  // route tirée du tracé seul, le temps que la vraie carte des routes arrive
+  function provisoire(c, f) { if (c.prov || !f.length) return; c.prov = new Group(); c.prov.visible = E.actif(); E.scene.add(c.prov); for (const m of routes(c, f)) c.prov.add(m); E.kick(); }
+  const jeter = g => { E.scene.remove(g); g.traverse(o => { if (o.geometry) o.geometry.dispose(); }); };
+  function retirer(c) { if (c.prov) { jeter(c.prov); c.prov = null; } }
+  function oublier(c) { retirer(c); if (!c.decor) return; jeter(c.decor); c.decor = null; }
 
   // --- ruban du tracé ---
   const uT = uniform(0);
@@ -404,5 +408,5 @@ export function makeDecor(E, VS) {
     const m = new Mesh(g, rubMat); m.frustumCulled = false; m.renderOrder = 2; E.scene.add(m);
     ruban = { m, g, pts }; colorer();
   }
-  return { charger, oublier, colorer, reposer, setOn(v) { if (v) tracer(); if (ruban) ruban.m.visible = v; }, temps(t) { uT.value = t; } };
+  return { charger, provisoire, oublier, colorer, reposer, setOn(v) { if (v) tracer(); if (ruban) ruban.m.visible = v; }, temps(t) { uT.value = t; } };
 }

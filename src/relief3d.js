@@ -365,7 +365,7 @@ export async function start(host, opts) {
     const n1 = texture3D(bruit, vec3(wp.x.mul(21), 0.4, wp.z.mul(21)), 0).r, n2 = texture3D(bruit, vec3(wp.z.mul(97), 0.7, wp.x.mul(97)), 0).r;
     const litiere = mix(mix(vec3(0.075, 0.05, 0.028), vec3(0.12, 0.078, 0.04), n2), vec3(0.04, 0.045, 0.018), smoothstep(0.35, 0.6, n1).mul(0.7));
     // feuilles mortes, une à une près de la caméra
-    const n3 = texture3D(bruit, vec3(wp.x.mul(610), 0.2, wp.z.mul(610)), 0).r, feuilles = mix(litiere, mix(vec3(0.19, 0.105, 0.045), vec3(0.03, 0.022, 0.014), step(n3, 0.42)), smoothstep(0.04, 0.12, abs(n3.sub(0.42))).mul(0.62).mul(smoothstep(0.3, 0.08, dvu)));
+    const n3 = texture3D(bruit, vec3(wp.x.mul(163).add(wp.z.mul(71)), 0.2, wp.z.mul(163).sub(wp.x.mul(71))), 0).r.mul(0.55).add(texture3D(bruit, vec3(wp.x.mul(257).sub(wp.z.mul(311)), 0.6, wp.z.mul(257).add(wp.x.mul(311))), 0).r.mul(0.45)), feuilles = mix(litiere, mix(vec3(0.19, 0.105, 0.045), vec3(0.03, 0.022, 0.014), step(n3, 0.42)), smoothstep(0.04, 0.12, abs(n3.sub(0.42))).mul(0.62).mul(smoothstep(0.3, 0.08, dvu)));
     const sousBois = kBois.mul(smoothstep(1.4, 0.7, dvu));
     col = appliquer(col, rapport(texture(hiTex), huv, 3 * HS, 3), e.mul(de.oneMinus()), kBois);
     col = appliquer(col, rapport(texture(detTex), duv, detCv.width, light ? 5 : 6), de, kBois);

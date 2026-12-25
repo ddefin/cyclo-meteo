@@ -307,7 +307,7 @@ export function makeProche(E) {
     const a = 0.0008, dans = q => q[0] > c.lo0 - a && q[0] < c.lo1 + a && q[1] > c.la0 - a && q[1] < c.la1 + a, plus = []; let vu = null;
     for (let i = 0; i < fil.length - 1; i += 10) {
       const l = fil.slice(i, i + 11); if (l.length < 2 || !dans(l[0]) && !dans(l[l.length - 1])) continue;
-      vu ||= trace(c, feats.filter(f => !/^-/.test(f.properties.position_par_rapport_au_sol || "") && !/Escalier|Bac|Fictif/.test(f.properties.nature)), 22);
+      vu ||= trace(c, feats.filter(f => !/^-/.test(f.properties.position_par_rapport_au_sol || "") && !/Escalier|Bac|Fictif/.test(f.properties.nature)), 16);
       if (l.filter(q => !vu(...q)).length > l.length * 0.6) plus.push({ geometry: { type: "LineString", coordinates: l }, properties: { nature: "Route à 1 chaussée", importance: "5", largeur_de_chaussee: 4.6, position_par_rapport_au_sol: "0", sens_de_circulation: "Double sens" } });
     }
     return plus.length ? feats.concat(plus) : feats;
@@ -414,7 +414,9 @@ export function makeProche(E) {
     // le relief de toutes les cases d'abord : c'est lui qui se voit le plus, et tout le reste se pose dessus
     for (const c of list) {
       c.rues = wfs("troncon_de_route", { __proto__: c, lo0: c.lo0 - 0.0008, lo1: c.lo1 + 0.0008, la0: c.la0 - 0.0005, la1: c.la1 + 0.0005 }, "geometrie,nature,importance,largeur_de_chaussee,position_par_rapport_au_sol,sens_de_circulation,urbain").catch(() => []).then(f => completer(c, f));
-      c.rues.then(f => { c.axes = f; }, () => { c.axes = []; });
+      c.rues.then(f => { c.axes = f; });
+      // carte des routes lente à venir : en attendant, une chaussée sous le tracé
+      setTimeout(() => { if (!c.axes && !c.dead) decor.provisoire(c, completer(c, [])); }, 4000);
       c.relief = E.terrain.charger(c, c.rues).then(() => { if (c.dead) return; c.solPret = true; reposes++; decor.reposer(c, cells.values()); popAt = null; decor.charger(c, wfs, c.rues); });   // la route d'abord, sans attendre les maisons ni les arbres
     }
     queue.unshift(...list); pump();
@@ -892,7 +894,7 @@ export function makeProche(E) {
     E.hiU.uHiK.value = on ? 1 : 0;
     for (const m of all) m.visible = on;
     for (const r of PELOTON) { r.g.visible = on; r.lastP = null; }
-    for (const c of cells.values()) { if (c.mesh) c.mesh.visible = on; if (c.decor) c.decor.visible = on; }
+    for (const c of cells.values()) { if (c.mesh) c.mesh.visible = on; if (c.decor) c.decor.visible = on; if (c.prov) c.prov.visible = on; }
     decor.setOn(on); tapis.setOn(on);
     if (!on) { centre = null; popAt = null; queue.length = 0; }
     E.kick();

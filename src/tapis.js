@@ -35,7 +35,7 @@ export function makeTapis(E, { VS, cells, CLO, CLA, MS, arbre, branches, ESP }) 
       p.push(x * 0.04, 0, z * 0.04, x * m - z * e, q, z * m + x * e, x * m + z * e, q, z * m - x * e, x * m - z * e, q, z * m + x * e, x * f, q * 0.75, z * f, x * m + z * e, q, z * m - x * e);
     }
     g.setAttribute("position", new BufferAttribute(new Float32Array(p), 3)); g.setAttribute("normal", new BufferAttribute(new Float32Array(p.length).map((_, i) => i % 3 === 1 ? 1 : 0), 3));
-    const hiver = mix(mix(vec3(0.17, 0.09, 0.036), vec3(0.23, 0.165, 0.075), h2), mix(vec3(0.05, 0.075, 0.024), vec3(0.034, 0.06, 0.022), h2), step(0.6, h3)), ete = mix(vec3(0.05, 0.1, 0.022), vec3(0.1, 0.15, 0.035), h2);
+    const hiver = mix(mix(vec3(0.14, 0.074, 0.03), vec3(0.17, 0.125, 0.06), h2), mix(vec3(0.05, 0.075, 0.024), vec3(0.034, 0.06, 0.022), h2), step(0.6, h3)), ete = mix(vec3(0.05, 0.1, 0.022), vec3(0.1, 0.15, 0.035), h2);
     pousser(gm, loin.mul(taille).mul(mix(0.45, 1.25, h2.mul(h2))).mul(smoothstep(0.9, 0.4, E.neige())), 1, t.mul(3.4).add(h1.mul(9)).sin().mul(y).mul(v.div(40).min(1)).mul(0.12));
     gm.colorNode = vec4(mix(varying(mix(ete, hiver, E.uHiver)), vec3(0.75, 0.8, 0.85), enneige.mul(0.7)).mul(varying(y).mul(1.1).add(0.45)), 1);
   }
@@ -43,9 +43,9 @@ export function makeTapis(E, { VS, cells, CLO, CLA, MS, arbre, branches, ESP }) 
   const ga = new InstancedBufferGeometry(), am = new MeshStandardNodeMaterial({ roughness: 1, metalness: 0, side: DoubleSide, alphaTest: 0.3 });
   {
     for (const k of ["position", "normal", "uv"]) ga.setAttribute(k, arbre.attributes[k]); if (arbre.index) ga.setIndex(arbre.index);
-    const e = texture(branches, vec2(uv().x.add(varying(h3.mul(ESP).floor())).div(ESP), uv().y.mul(0.72).add(0.28)));             // sans le tronc
+    const e = texture(branches, vec2(uv().x.add(varying(h3.mul(ESP).floor())).div(ESP), uv().y.mul(0.85).add(0.15)));             // sans le tronc
     pousser(am, loin.mul(taille).mul(mix(1.1, 2.6, h2.mul(h2))), mix(1.1, 1.7, h2), t.mul(3).add(h1.mul(9)).sin().mul(y).mul(v.div(40).min(1)).mul(0.05));
-    am.colorNode = vec4(mix(e.rgb.mul(varying(mix(mix(vec3(0.35, 0.6, 0.2), vec3(0.3, 0.45, 0.15), h1), mix(vec3(1.1, 0.85, 0.62), vec3(0.75, 0.68, 0.5), h1), E.uHiver))), vec3(0.75, 0.8, 0.85), enneige.mul(0.3)), 1);
+    am.colorNode = vec4(mix(e.rgb.mul(varying(mix(mix(vec3(0.07, 0.12, 0.035), vec3(0.055, 0.09, 0.03), h1), mix(vec3(0.21, 0.15, 0.1), vec3(0.12, 0.105, 0.075), h1), E.uHiver))), vec3(0.75, 0.8, 0.85), enneige.mul(0.3)), 1);
     am.opacityNode = e.a; am.alphaToCoverage = E.msaa;
   }
   const herbes = planche(g, gm, NB), buissons = planche(ga, am, NA);
