@@ -126,6 +126,11 @@ export function makeTerrain(E) {
         if (d > 15 && d < 70 && Math.abs(q.g - q.t) < 2.5) ec.push(q.g - q.t);
       }
       const b = ec.length ? mediane(ec) : 0, A = P[0], B = P[P.length - 1];
+      // un pont qui dépasse du relevé de la case : la case voisine si elle est là, sinon le relief grossier recalé sur le relevé
+      if (P.some(q => q.g !== q.g)) {
+        const s = P.filter(q => q.g === q.g), rec = s.length ? mediane(s.map(q => q.g - E.brut(q.x, q.z))) : 0;
+        for (const q of P) if (q.g !== q.g) q.g = at(q.x, q.z) ?? E.brut(q.x, q.z) + rec;
+      }
       for (const q of P) { q.h = q.t + b; if (!(Math.abs(q.h) < 5000)) q.h = NaN; }
       if (P.some(q => Number.isNaN(q.h))) { const a = Number.isNaN(A.h) ? A.g : A.h, e = Number.isNaN(B.h) ? B.g : B.h; for (const q of P) q.h = a + (e - a) * q.s / (B.s || 1); }
       for (const q of P) if (q.g + 0.2 > q.h) q.h = q.g + 0.2;
