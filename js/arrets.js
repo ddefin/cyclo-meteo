@@ -6,6 +6,8 @@
    ecart (m entre la route et le lieu, à vol d'oiseau) et cote ("gauche" ou "droite").
    Arrets.ouvert(horaires, date, minutes, ferie) lit la partie courante de la syntaxe opening_hours ;
    tout ce qui n'est pas compris donne null (« horaires inconnus »), jamais une supposition.
+   Arrets.semaine(horaires, date) donne les horaires de la semaine, jours identiques regroupés.
+   Arrets.adresses(route, L) complète les adresses absentes d'OpenStreetMap avec la Base adresse nationale (IGN, en France).
    Arrets.choisir(A) garde les arrêts les plus pratiques, espacés le long du parcours. */
 window.Arrets=(function(){
   "use strict";
@@ -48,6 +50,12 @@ window.Arrets=(function(){
     if(!c||lat==null||lon==null)return null;
     const o={id:e.type[0]+e.id,cat:c.cat,type:c.type,nom:(t.name||(c.cat==="cafe"||c.cat==="velo"||c.cat==="pain"?t.brand:"")||"").trim(),lat:+lat.toFixed(5),lon:+lon.toFixed(5)};
     if(t.opening_hours)o.oh=t.opening_hours;
+    // adresse, téléphone et site, quand ils sont renseignés
+    const g=k=>(t["addr:"+k]||t["contact:"+k]||"").trim(),rue=g("street")||g("place");
+    if(rue)o.rue=(g("housenumber")?g("housenumber")+" ":"")+rue;
+    if(g("city"))o.ville=(g("postcode")+" "+g("city")).trim();
+    const tel=(t.phone||t["contact:phone"]||t["contact:mobile"]||"").split(";")[0].trim();if(/^\+?[\d\s().-]{6,22}$/.test(tel))o.tel=tel;
+    const web=(t.website||t["contact:website"]||"").split(";")[0].trim();if(/^https?:\/\/[^\s"<>]+$/i.test(web)&&web.length<300)o.web=web;
     if(c.doute)o.doute=c.doute;if(c.payant)o.payant=1;
     return o;
   }
@@ -62,9 +70,9 @@ window.Arrets=(function(){
     // le milieu distingue deux boucles de même départ et de même longueur ; il ne change pas avec le sens
     const m=r.pts[Math.floor(r.pts.length/2)];return e+"|"+Math.round(r.total/100)+"|"+m.lat.toFixed(2)+","+m.lon.toFixed(2)};
   const PREF="arrets:";
-  function lire(k){try{const v=JSON.parse(localStorage.getItem(PREF+k)||"null");return v&&v.v===1&&Date.now()-v.t<14*864e5?v.L:null}catch(e){return null}}
+  function lire(k){try{const v=JSON.parse(localStorage.getItem(PREF+k)||"null");return v&&v.v===2&&Date.now()-v.t<14*864e5?v.L:null}catch(e){return null}}
   function ecrire(k,L){try{
-    localStorage.setItem(PREF+k,JSON.stringify({v:1,t:Date.now(),L}));
+    localStorage.setItem(PREF+k,JSON.stringify({v:2,t:Date.now(),L}));
     const ks=[];for(let i=0;i<localStorage.length;i++){const c=localStorage.key(i);if(c&&c.startsWith(PREF))ks.push(c)}
     if(ks.length>8)ks.map(c=>{let t=0;try{t=JSON.parse(localStorage.getItem(c)).t||0}catch(e){}return [t,c]}).sort((a,b)=>a[0]-b[0]).slice(0,ks.length-8).forEach(x=>localStorage.removeItem(x[1]));
   }catch(e){}}
@@ -84,6 +92,38 @@ window.Arrets=(function(){
     m={L:doublons([...vus.values()]),rates:rates.sort((a,b)=>a[0]-b[0])};
     if(!rates.length){memoire.set(k,m);ecrire(k,m.L)}
     return m;
+  }
+  // Adresses manquantes : la plus proche dans la Base adresse nationale (géocodage inverse de l'IGN, en un envoi).
+  // Le lieu reçoit rue et ville, et « approche » si l'adresse n'est pas celle d'OpenStreetMap. Renvoie vrai si une adresse a changé.
+  async function adresses(r,L){
+    const M=L.filter(o=>!o.vu&&(!o.rue||!o.ville)&&inFrance(o));let change=false;
+    for(let i=0;i<M.length;i+=1000){
+      if(i)await new Promise(ok=>setTimeout(ok,1200)); // une demande par seconde au plus
+      const lot=M.slice(i,i+1000),f=new FormData(),c=new AbortController(),to=setTimeout(()=>c.abort(),20000);
+      f.append("data",new Blob(["n,lat,lon\n"+lot.map((o,k)=>k+","+o.lat+","+o.lon).join("\n")],{type:"text/csv"}),"arrets.csv");
+      for(const k of ["result_distance","result_name","result_street","result_type","result_postcode","result_city"])f.append("result_columns",k);
+      try{
+        const res=await fetch("https://data.geopf.fr/geocodage/reverse/csv",{method:"POST",body:f,signal:c.signal});if(!res.ok)throw new Error("IGN "+res.status);
+        const [tete,...lignes]=csv(await res.text()),col=k=>tete.indexOf(k);
+        for(const l of lignes){const o=lot[+l[col("n")]];if(!o||l.length<tete.length)continue;o.vu=1;
+          const v=k=>(l[col(k)]||"").trim(),d=parseFloat(v("result_distance"));
+          if(!(d<=1000)||!v("result_city"))continue;
+          if(!o.ville)o.ville=(v("result_postcode")+" "+v("result_city")).trim();
+          // le numéro n'a de sens que tout près ; plus loin, la rue, puis la commune seule
+          if(!o.rue&&d<=200){o.rue=d<=40||v("result_type")!=="housenumber"?v("result_name"):v("result_street");o.approche=1}
+          change=true}
+      }catch(e){break}finally{clearTimeout(to)}
+    }
+    if(change){const k=cle(r),m=memoire.get(k);if(m&&m.L===L&&!m.rates.length)ecrire(k,L)}
+    return change;
+  }
+  function csv(s){
+    const R=[];let l=[],c="",q=false;
+    for(let i=0;i<s.length;i++){const x=s[i];
+      if(q){if(x==='"'){if(s[i+1]==='"'){c+='"';i++}else q=false}else c+=x}
+      else if(x==='"')q=true;else if(x===","){l.push(c);c=""}
+      else if(x==="\n"||x==="\r"){if(c||l.length){l.push(c);R.push(l)}l=[];c=""}else c+=x}
+    if(c||l.length){l.push(c);R.push(l)}return R;
   }
   // un même lieu est parfois dessiné deux fois (point et bâtiment, gare SNCF et RER)
   const norme=s=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/^gare (de |du |des |d')?/,"").replace(/[^a-z0-9]+/g," ").trim();
@@ -184,6 +224,15 @@ window.Arrets=(function(){
     if(dans)return {etat:true,fin:dans[1],toujours:dans[1]-dans[0]===1440};
     const s=P.find(p=>p[0]>x);return {etat:false,reprise:s?s[0]:null};
   }
+  // Horaires de la semaine de « date » : {jours:[{a, b, plages}], ferie: plages ou null} ; a et b de 0 (lundi) à 6 (dimanche),
+  // null si la syntaxe n'est pas comprise.
+  function semaine(oh,date){
+    const R=oh&&regles(oh.trim());if(!R)return null;
+    const jours=[],lundi=date.getDate()-(date.getDay()+6)%7;
+    for(let k=0;k<7;k++){const P=plagesDu(R,new Date(date.getFullYear(),date.getMonth(),lundi+k),false),l=jours.at(-1);
+      if(l&&JSON.stringify(l.plages)===JSON.stringify(P))l.b=k;else jours.push({a:k,b:k,plages:P})}
+    return {jours,ferie:R.some(x=>x.ph)?plagesDu(R,date,true):null};
+  }
   // Jours fériés français
   function ferie(d){
     const a=d.getFullYear(),k=(d.getMonth()+1)*100+d.getDate();
@@ -202,5 +251,5 @@ window.Arrets=(function(){
       A.map(a=>{const d=desc(a);return `<wpt lat="${a.lat}" lon="${a.lon}"><name>${x(d.nom)}</name><desc>${x(d.texte)}</desc><sym>${SYM[a.cat]}</sym></wpt>`}).join("\n")+
       `\n<trk><name>${x(nom)}</name><trkseg>\n`+T.map(p=>`<trkpt lat="${+p.lat.toFixed(6)}" lon="${+p.lon.toFixed(6)}">${r.hasEle&&isFinite(p.ele)?`<ele>${+p.ele.toFixed(1)}</ele>`:""}</trkpt>`).join("\n")+`\n</trkseg></trk>\n</gpx>\n`;
   }
-  return {CATS,ORDRE,MAX_KM,classer,lieu,question,charger,placer,choisir,vide,ouvert,ferie,doublons,gpx};
+  return {CATS,ORDRE,MAX_KM,classer,lieu,question,charger,adresses,placer,choisir,vide,ouvert,semaine,ferie,doublons,gpx};
 })();
