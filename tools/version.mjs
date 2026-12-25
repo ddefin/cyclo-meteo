@@ -44,9 +44,9 @@ writeFileSync("js/i18n.js",i18n);
 // Feuille et scripts communs, intégrés dans chaque page : l'hébergement laisse parfois un fichier sans réponse,
 // et la page restait noire. On modifie css/ et js/, jamais les blocs <inclus> des pages.
 const PAGES={
-  "index.html":["js/i18n.js","css/site.css","js/site.js","js/vigilance.js","js/scenarios.js","js/chaussee.js"],
-  "analyse.html":["js/i18n.js","css/site.css","js/site.js","js/vigilance.js","js/scenarios.js","js/chaussee.js","js/parcours.js","js/revetement.js","js/alertes.js"],
-  "comparer.html":["js/i18n.js","css/site.css","js/site.js","js/chaussee.js","js/parcours.js"],
+  "index.html":["js/i18n.js","css/site.css","js/site.js","js/vigilance.js","js/scenarios.js","js/chaussee.js","js/previsions.js"],
+  "analyse.html":["js/i18n.js","css/site.css","js/site.js","js/vigilance.js","js/scenarios.js","js/chaussee.js","js/previsions.js","js/parcours.js","js/revetement.js","js/alertes.js"],
+  "comparer.html":["js/i18n.js","css/site.css","js/site.js","js/chaussee.js","js/previsions.js","js/parcours.js"],
   "hors-ligne.html":["js/i18n.js","css/site.css"]
 };
 for (const [page, files] of Object.entries(PAGES)) {

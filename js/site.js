@@ -101,8 +101,10 @@
   document.addEventListener("click",e=>{const a=e.target.closest("[data-install]");if(a){e.preventDefault();open()}});
   if(location.hash==="#installer")open();
 
-  // Proposée d'elle-même une fois par mois au plus, sur téléphone, après quelques secondes.
+  // Proposée d'elle-même à quelqu'un qui revient (deuxième jour de visite au moins), sur téléphone,
+  // une fois par mois au plus et sans couper une saisie : à la première visite, on vient lire la météo.
   let vu=0;try{vu=+localStorage.getItem(KEY)||0}catch(e){}
   const tel=matchMedia("(max-width: 900px) and (pointer: coarse)").matches;
-  if(tel&&Date.now()-vu>30*864e5)setTimeout(()=>{if(ios||deferred)open()},6000);
+  let jours=1;try{const j=new Date().toDateString(),v=JSON.parse(localStorage.getItem("visites")||"{}");jours=v.j===j?v.n:(v.n||0)+1;localStorage.setItem("visites",JSON.stringify({j,n:jours}))}catch(e){}
+  if(tel&&jours>=2&&Date.now()-vu>30*864e5)setTimeout(()=>{if((ios||deferred)&&!document.hidden&&!/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.nodeName))open()},25000);
 })();

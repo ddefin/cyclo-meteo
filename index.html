@@ -37,7 +37,7 @@
 (function(){
   "use strict";
   // <dict-v>
-  const DICT_V = {"en":"c3de68746c","es":"f7faece7a4"};
+  const DICT_V = {"en":"3d57fa400a","es":"873b4f1596"};
   // </dict-v>
   const LANGS = ["fr","en","es"];
   const NAMES = {fr:"Français",en:"English",es:"Español"};
@@ -446,6 +446,8 @@ a{color:var(--accent);text-underline-offset:3px}
 @media (max-width:600px){.radar-map{min-height:340px}}
 .radar-map>.map{position:absolute;inset:0}
 .radar-map .msg{position:absolute;inset:0;display:grid;place-items:center;color:var(--muted);font:500 .85rem/1.4 var(--f-mono);text-align:center;padding:20px}
+/* les boutons de Leaflet (z-index 1000) restent dans leur carte, sous l'en-tête et les fenêtres */
+.leaflet-container,.radar-map{isolation:isolate}
 .radar-bar{position:absolute;left:10px;right:10px;bottom:10px;z-index:500;display:flex;align-items:center;gap:10px;background:color-mix(in srgb,#0b0d0c 82%,transparent);color:#eef1ea;border-radius:12px;padding:8px 12px;backdrop-filter:blur(6px)}
 .radar-bar button{flex:none;width:36px;height:36px;border-radius:50%;border:0;background:var(--fluo);color:var(--fluo-ink);display:grid;place-items:center;cursor:pointer}
 .radar-bar button svg{width:16px;height:16px}
@@ -531,6 +533,23 @@ a{color:var(--accent);text-underline-offset:3px}
 .hero-ctas .lnk{color:var(--muted);font-size:.92rem;text-decoration:none}
 .hero-ctas .lnk:hover{color:var(--fg)}
 
+/* téléphone : le compteur d'abord, la présentation ensuite */
+@media (max-width:600px){
+  .hero-grid{grid-template-columns:minmax(0,1fr);gap:0;padding-block:20px 28px}
+  .hero-grid>.hero-txt{display:contents}
+  .hero-txt>*{order:3}
+  .hero-txt>.eyebrow,.hero-txt>h1,.hero-txt>.where{order:1}
+  .hero .compteur{order:2;margin-top:10px}
+  .hero h1{font-size:clamp(2.7rem,14vw,3.9rem);line-height:.86;margin-top:10px}
+  .where{margin-top:18px}
+  .where-box{padding-left:12px;gap:4px}
+  .where input{font-size:1rem;padding-inline:2px}
+  .hero .dial{max-width:104px}
+  .hero .screen{gap:10px}
+  .where-msg{margin-top:6px}
+  .where-msg:empty{display:none}
+}
+
 /* compteur de vélo */
 .compteur{position:relative;border-radius:30px;padding:14px;background:linear-gradient(160deg,#2a2f2b,#121513 60%);box-shadow:0 0 0 1px rgba(255,255,255,.06),0 40px 80px -30px rgba(0,0,0,.9),inset 0 1px 0 rgba(255,255,255,.08);max-width:460px;width:100%;justify-self:end}
 @media (max-width:960px){.compteur{justify-self:stretch;max-width:none}}
@@ -546,6 +565,9 @@ a{color:var(--accent);text-underline-offset:3px}
 .c-verdict b{font:900 clamp(2rem,5vw,2.6rem)/.95 var(--f-display);text-transform:uppercase}
 .c-verdict span{font-size:.86rem;font-weight:500;opacity:.85}
 .c-verdict.warn{background:var(--cross)} .c-verdict.bad{background:var(--head);color:#fff}
+.c-vieux{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:.84rem;line-height:1.4;color:var(--fg)}
+.c-vieux[hidden]{display:none}
+.c-vieux button{flex:none;min-height:44px;padding:0 16px;border-radius:99px;border:1.5px solid var(--line-strong);background:none;color:var(--fg);font:600 .84rem/1 var(--f-body);cursor:pointer}
 .c-grid{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:#1f2420;border-radius:12px;overflow:hidden}
 .c-f{background:#0f1211;padding:12px 14px;display:grid;gap:2px;min-width:0}
 .c-f .k{font:500 .66rem/1 var(--f-mono);letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
@@ -836,7 +858,7 @@ details p{color:var(--muted);margin-top:10px;max-width:46rem}
 <section class="hero dark" id="top" aria-labelledby="titre">
   <canvas id="windCanvas" aria-hidden="true"></canvas>
   <div class="wrap hero-grid">
-    <div>
+    <div class="hero-txt">
       <div class="eyebrow">Météo vélo · route · gravel · VTT</div>
       <h1 id="titre">Roulez <span class="hl">avec<svg viewBox="0 0 200 20" preserveAspectRatio="none" aria-hidden="true"><path d="M2 14 C 50 4, 120 4, 198 12" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/></svg></span><br>le vent.</h1>
       <p class="lead">La météo pensée depuis la selle&nbsp;: <b>le meilleur créneau pour rouler</b>, la pluie heure par heure, le <b>vent sur chaque tronçon</b> de votre parcours. Le vent que vous voyez souffler ici est le vrai, en ce moment.</p>
@@ -861,6 +883,7 @@ details p{color:var(--muted);margin-top:10px;max-width:46rem}
       <div class="screen">
         <div class="c-top"><b id="cPlace">Serris</b><span class="live" id="cTime">en direct</span></div>
         <div class="c-verdict" id="cVerdict" aria-live="polite"><b id="cVerdictT">…</b><span id="cVerdictS">Lecture de la prévision</span></div>
+        <div class="c-vieux" id="cVieux" role="status" hidden><span id="cVieuxT"></span><button type="button" id="cEncore">Réessayer</button></div>
         <a class="c-vigi" id="cVigi" href="#alertes" hidden></a>
         <div class="c-grid">
           <div class="c-f wind">
@@ -1434,6 +1457,49 @@ window.Chaussee=(function(){
   return {etat,ETATS};
 })();
 </script><!-- </inclus> -->
+<!-- <inclus js/previsions.js> --><script>
+/* Lecture d'Open-Meteo, commune aux pages : un délai, un nouvel essai si le service est saturé ou muet,
+   et l'heure à laquelle la prévision a vraiment été reçue. Sans réseau, le service worker (sw.js) rend la
+   dernière réponse enregistrée avec l'en-tête X-Hors-Ligne : la page doit alors le dire, jamais la montrer comme fraîche. */
+window.Previsions=(function(){
+  "use strict";
+  const pause=ms=>new Promise(ok=>setTimeout(ok,ms));
+  // {json, recu: Date de réception, vieux: vrai si c'est une copie enregistrée}
+  async function lire(url,{delai=12000,essais=3}={}){
+    let msg="";
+    for(let k=0;k<essais;k++){
+      if(k)await pause(1200*k);
+      const c=new AbortController(),to=setTimeout(()=>c.abort(),delai);
+      try{
+        const r=await fetch(url,{signal:c.signal});
+        if(r.ok){
+          const json=await r.json(),h=r.headers.get("X-Hors-Ligne"),d=h?new Date(h):new Date();
+          return {json,recu:isNaN(d)?null:d,vieux:!!h};
+        }
+        msg="Le service météo ne répond pas ("+r.status+"). Réessayez dans un instant.";
+        if(r.status!==429&&r.status<500)break; // demande refusée : la répéter ne sert à rien
+      }catch(e){
+        msg="La prévision n'a pas pu être chargée. Vérifiez votre connexion, puis réessayez.";
+        if(navigator.onLine===false)break;
+      }finally{clearTimeout(to)}
+    }
+    throw new Error(msg);
+  }
+  // « 9 h 12 », précédé du jour si la prévision n'est pas d'aujourd'hui
+  function quand(d){
+    if(!d)return "";
+    const loc=window.I18N?I18N.loc:"fr-FR",h=d.getHours()+" h "+String(d.getMinutes()).padStart(2,"0");
+    return d.toDateString()===new Date().toDateString()?h:d.toLocaleDateString(loc,{day:"numeric",month:"short"})+", "+h;
+  }
+  // Rappelle f() quand la page revient à l'écran (appli rouverte, retour d'onglet, réseau revenu), puis chaque minute.
+  function auRetour(f){
+    const g=()=>{if(!document.hidden)f()};
+    document.addEventListener("visibilitychange",g);addEventListener("pageshow",e=>{if(e.persisted)g()});addEventListener("online",g);
+    setInterval(g,60e3);
+  }
+  return {lire,quand,auRetour};
+})();
+</script><!-- </inclus> -->
 
 <script>
 /* ---------- Météo express : compteur, vent animé, créneau, heures, 7 jours ---------- */
@@ -1488,6 +1554,8 @@ window.Chaussee=(function(){
   }
   const cls=p=>p<1.2?"ok":p<4?"warn":"bad";
 
+  // BRUT : dernière prévision reçue pour ce lieu, remise à l'heure à chaque affichage (voir poser())
+  let BRUT=null,luLe=0,enCours=null,minute=0;
   let H=[],D=[],place=SERRIS,dur=3,nowWx=null,ENS=null,DH=null,dayConf=[],ensSeq=0;
 
   /* --- lieu --- */
@@ -1495,42 +1563,98 @@ window.Chaussee=(function(){
   function setPlace(p,save){
     place=p;if(save){try{localStorage.setItem("lieu",JSON.stringify(p))}catch(e){}}
     $("cPlace").textContent=p.name;$("xPlace").textContent=p.name+" · 36 prochaines heures";$("q").value="";
-    load();vigi();nowcast();radar.move(p);
+    BRUT=null;H=[];load();vigi();nowcast();radar.move(p);
   }
 
   /* --- prévision --- */
-  async function load(){
-    const fr=inFrance(place);
-    $("cVerdictT").textContent="…";$("cVerdictS").textContent="Lecture de la prévision";
-    const base="https://api.open-meteo.com/v1/forecast?latitude="+place.lat.toFixed(4)+"&longitude="+place.lon.toFixed(4)+"&timezone=auto";
+  // doux : mise à jour en arrière-plan, l'affichage en cours reste en place
+  async function load(doux){
+    const p=place,fr=inFrance(p),moi=enCours={};
+    if(!doux){$("cVerdict").className="c-verdict";$("cVerdictT").textContent="…";$("cVerdictS").textContent="Lecture de la prévision";$("cVieux").hidden=true}
+    const base="https://api.open-meteo.com/v1/forecast?latitude="+p.lat.toFixed(4)+"&longitude="+p.lon.toFixed(4)+"&timezone=auto";
     const hv="temperature_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,is_day";
     const u1=base+"&current="+hv+"&hourly="+hv+",relative_humidity_2m,dew_point_2m&past_days=1&forecast_days=3"+(fr?"&models=meteofrance_seamless":"");
     const u2=base+"&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant,sunrise,sunset&hourly=precipitation&forecast_days=7";
+    // les 7 jours arrivent de leur côté : ils ne retiennent pas la météo du moment
+    const sept=Previsions.lire(u2).then(r=>r.json,()=>null);
     try{
-      const [a,b]=await Promise.all([fetch(u1).then(r=>{if(!r.ok)throw r.status;return r.json()}),fetch(u2).then(r=>r.ok?r.json():null).catch(()=>null)]);
-      const c=a.current,h=a.hourly;
-      const i0=Math.max(0,h.time.findIndex(t=>t.slice(0,13)===c.time.slice(0,13)));
-      H=[];for(let i=i0;i<Math.min(h.time.length,i0+36);i++){
-        if(h.temperature_2m[i]==null)break;
-        H.push({t:h.time[i],temp:h.temperature_2m[i],app:h.apparent_temperature[i],rain:(h.precipitation[i+1]??h.precipitation[i])||0,code:h.weather_code[i],ws:h.wind_speed_10m[i],wd:h.wind_direction_10m[i],gust:h.wind_gusts_10m[i]??h.wind_speed_10m[i],day:h.is_day[i],road:window.Chaussee?Chaussee.etat(h,i):null})}
-      H.forEach(x=>{x.vg=vgAt(x.t);x.p=pen(x)});
-      nowWx={...c,rain3:H.slice(0,3).reduce((s,x)=>s+x.rain,0),road:H.length?H[0].road:null};
-      D=b&&b.daily?b.daily:null;DH=b&&b.hourly?new Map(b.hourly.time.map((t,i)=>[t,b.hourly.precipitation[i]])):null;
-      $("xSrc").textContent="Prévision "+(fr?"Météo-France (AROME, ARPEGE)":"du meilleur modèle disponible")+" via Open-Meteo, consultée à "+new Date().toLocaleTimeString((window.I18N?I18N.loc:"fr-FR"),{hour:"2-digit",minute:"2-digit"})+". Les notes et la tenue sont des estimations.";
-      $("cSrc").textContent=fr?"Météo-France AROME":"Open-Meteo";
-      ENS=window.Scenarios?Scenarios.ouvrir([place],{forecast_days:"7"}):null;dayConf=[];
-      drawNow();drawHours();drawBest();drawDays();confDays();
-      wind.set(c.wind_direction_10m,c.wind_speed_10m);
+      const r=await Previsions.lire(u1);
+      if(moi!==enCours)return;
+      BRUT={a:r.json,recu:r.recu,vieux:r.vieux,fr,b:doux&&BRUT?BRUT.b:undefined};luLe=Date.now();
+      if(!poser(doux)){BRUT=null;throw new Error("prévision périmée")}
+      ENS=window.Scenarios?Scenarios.ouvrir([p],{forecast_days:"7"}):null;dayConf=[];confBest();
+      const b=await sept;
+      if(moi!==enCours)return;
+      BRUT.b=b||BRUT.b||null;poser7();confDays();
     }catch(e){
-      console.error(e);
-      $("cVerdictT").textContent="Hors ligne";$("cVerdictS").textContent="La météo n'a pas pu être chargée. Réessayez dans un instant.";
-      $("hours").innerHTML='<p class="x-err">La prévision n\'a pas pu être chargée. Vérifiez votre connexion puis rechargez la page.</p>';
-      $("bestTime").textContent="—";$("bestText").textContent="Prévision indisponible.";
+      if(moi!==enCours)return;
+      console.error(e);luLe=Date.now();
+      // la prévision déjà reçue sert encore, en disant de quand elle date
+      if(BRUT){BRUT.vieux=true;if(poser(true))return;BRUT=null}
+      // rien à montrer pour ce lieu : surtout pas les chiffres du lieu précédent
+      H=[];nowWx=null;for(const i of ["cWind","cGust","cTemp","cRain"])$(i).textContent="–";$("cDir").textContent="km/h";$("cFeel").textContent="ressenti –";$("cRainTxt").textContent="";$("xKit").innerHTML="<li>…</li>";
+      $("cVerdict").className="c-verdict warn";$("cVerdictT").textContent="Pas de météo";$("cVerdictS").textContent="La prévision n'a pas pu être chargée.";
+      $("cVieuxT").textContent="Vérifiez votre connexion. Le site réessaie tout seul chaque minute.";$("cVieux").hidden=false;$("cTime").textContent="sans réponse";
+      $("hours").innerHTML='<p class="x-err">La prévision n\'a pas pu être chargée. Vérifiez votre connexion, puis réessayez.</p>';
+      $("bestTime").textContent="—";$("bestText").textContent="Prévision indisponible.";$("bestConf").hidden=true;
+      sept.then(b=>{if(moi===enCours&&b){D=b.daily||null;drawDays()}else if(moi===enCours){D=null;drawDays()}});
     }
   }
+  // Cale BRUT sur l'heure qu'il est : une page rouverte ou hors ligne ne montre jamais une heure passée comme « maintenant ».
+  // Renvoie faux si la prévision ne couvre plus les prochaines heures.
+  function poser(doux){
+    const {a,recu,vieux,fr}=BRUT,h=a.hourly,ici=new Date(Date.now()+a.utc_offset_seconds*1000).toISOString();
+    minute=+ici.slice(14,16);
+    const i0=h.time.findIndex(t=>t.slice(0,13)===ici.slice(0,13));
+    if(i0<0)return false;
+    const L=[];for(let i=i0;i<Math.min(h.time.length,i0+36);i++){
+      if(h.temperature_2m[i]==null)break;
+      L.push({t:h.time[i],temp:h.temperature_2m[i],app:h.apparent_temperature[i],rain:(h.precipitation[i+1]??h.precipitation[i])||0,code:h.weather_code[i],ws:h.wind_speed_10m[i],wd:h.wind_direction_10m[i],gust:h.wind_gusts_10m[i]??h.wind_speed_10m[i],day:h.is_day[i],road:window.Chaussee?Chaussee.etat(h,i):null})}
+    if(L.length<3)return false;
+    H=L;H.forEach(x=>{x.vg=vgAt(x.t);x.p=pen(x)});
+    // la valeur « actuelle » ne vaut que pour son quart d'heure ; au-delà, on lit la prévision de l'heure en cours
+    const age=(Date.parse(ici.slice(0,16)+"Z")-Date.parse(a.current.time.slice(0,16)+"Z"))/60e3,x=H[0];
+    const c=age<=35?a.current:{time:ici.slice(0,16),temperature_2m:x.temp,apparent_temperature:x.app,precipitation:0,weather_code:x.code,wind_speed_10m:x.ws,wind_direction_10m:x.wd,wind_gusts_10m:x.gust,is_day:x.day};
+    nowWx={...c,prevu:age>35,rain3:H.slice(0,3).reduce((s,x)=>s+x.rain,0),road:x.road};
+    const v=$("cVieux"),q=Previsions.quand(recu);
+    v.hidden=!vieux;if(vieux)$("cVieuxT").textContent=q?"Le service météo ne répond pas. Prévision reçue à "+q+".":"Le service météo ne répond pas. Prévision enregistrée plus tôt.";
+    $("xSrc").textContent="Prévision "+(fr?"Météo-France (AROME, ARPEGE)":"du meilleur modèle disponible")+" via Open-Meteo, consultée à "+(q||"une heure inconnue")+". Les notes et la tenue sont des estimations.";
+    $("cSrc").textContent=fr?"Météo-France AROME":"Open-Meteo";
+    if(BRUT.b!==undefined)poser7();else{D=[];$("days").innerHTML='<p class="note">Chargement…</p>'}
+    drawNow();drawHours();drawBest(doux);
+    wind.set(c.wind_direction_10m,c.wind_speed_10m);
+    return true;
+  }
+  function poser7(){
+    const b=BRUT.b;D=null;DH=null;
+    if(b&&b.daily){
+      // les jours passés d'une ancienne réponse ne sont pas montrés
+      const i=Math.max(0,b.daily.time.findIndex(t=>t>=H[0].t.slice(0,10)));
+      D=Object.fromEntries(Object.entries(b.daily).map(([k,v])=>[k,v.slice(i)]));
+      DH=b.hourly?new Map(b.hourly.time.map((t,k)=>[t,b.hourly.precipitation[k]])):null;
+    }
+    drawNow();drawDays();
+  }
+  $("cEncore").addEventListener("click",()=>{load(!!BRUT);nowcast()});
+  const jourOuvert=new Date().toDateString();
+  let cache=0;document.addEventListener("visibilitychange",()=>{if(document.hidden)cache=Date.now()});
+  Previsions.auRetour(()=>{
+    // nouvelle journée : sortie du club, vigilance et jours sont à relire en entier
+    if(cache&&jourOuvert!==new Date().toDateString()&&navigator.onLine){cache=0;location.reload();return}
+    cache=0;
+    const age=Date.now()-luLe,souci=!BRUT||BRUT.vieux;
+    if(luLe&&age>(souci?60e3:10*60e3)){luLe=Date.now();load(!!BRUT);nowcast();vigi(true)}
+  });
 
+  // heure du coucher s'il arrive dans l'heure et demie, sinon rien
+  function coucher(t){
+    const i=D&&D.time?D.time.indexOf(t.slice(0,10)):-1,s=i<0?null:D.sunset&&D.sunset[i];if(!s)return "";
+    const m=(Date.parse(s.slice(0,16)+"Z")-Date.parse(t.slice(0,16)+"Z"))/60e3;
+    return m>0&&m<=90?+s.slice(11,13)+" h "+s.slice(14,16):"";
+  }
   function drawNow(){
-    const c=nowWx,cv=$("cVerdict");
+    if(!nowWx)return;
+    const c=nowWx,cv=$("cVerdict");let nuit="";
     let t="Ça roule",s="Conditions favorables pour sortir maintenant.",k="";
     if(c.weather_code>=95){t="Orage";s="Restez à l'abri, ça gronde.";k="bad"}
     else if(c.precipitation>=0.5||c.rain3>=1.5){t="Ça mouille";s="Pluie en cours ou attendue dans les 3 heures.";k="bad"}
@@ -1540,6 +1664,7 @@ window.Chaussee=(function(){
     else if(c.apparent_temperature<=-2){t="Ça pique";s="Ressenti négatif : risque de verglas à l'ombre.";k="warn"}
     else if(c.precipitation>=0.1||c.rain3>=0.3){t="Bruine";s="Quelques gouttes : veste déperlante conseillée.";k="warn"}
     else if(c.wind_speed_10m>=25){t="Vent soutenu";s="Partez face au vent, rentrez vent de dos.";k="warn"}
+    else if(c.is_day&&(nuit=coucher(c.time))){t="Bientôt nuit";s="Sec, mais le soleil se couche à "+nuit+"\u00a0: prenez vos éclairages.";k="warn"}
     else if(!c.is_day){t="Nuit";s="Sec, mais il fait nuit : éclairage obligatoire.";k="warn"}
     cv.className="c-verdict "+k;$("cVerdictT").textContent=t;$("cVerdictS").textContent=s;
     $("cWind").textContent=Math.round(c.wind_speed_10m);$("cDir").textContent="km/h · "+dirTxt(c.wind_direction_10m);
@@ -1547,15 +1672,16 @@ window.Chaussee=(function(){
     $("cGust").textContent=Math.round(c.wind_gusts_10m??c.wind_speed_10m);
     $("cTemp").textContent=Math.round(c.temperature_2m)+"°";$("cFeel").textContent="ressenti "+Math.round(c.apparent_temperature)+" °C";
     $("cRain").textContent=nf(c.rain3,1);$("cRainTxt").innerHTML=(c.rain3<0.1?"sec":c.rain3<1?"bruine":"pluie")+(c.road?'<span class="c-road">'+c.road.t.toLowerCase()+"</span>":"");
-    $("cTime").textContent="relevé "+c.time.slice(11,16).replace(":"," h ");
+    $("cTime").textContent=(c.prevu?"prévu ":"relevé ")+c.time.slice(11,16).replace(":"," h ");
   }
 
   const hLab=t=>+t.slice(11,13)+" h";
   const dayName=(iso,ref)=>{const d=new Date(iso.slice(0,10)+"T12:00"),r=new Date(ref.slice(0,10)+"T12:00"),n=Math.round((d-r)/864e5);return n===0?"Aujourd'hui":n===1?"Demain":d.toLocaleDateString((window.I18N?I18N.loc:"fr-FR"),{weekday:"long"})};
   let best=null;
   function findBest(){
-    const n=Math.min(dur,H.length);let bi=0,bs=Infinity;
-    for(let i=0;i+n<=H.length;i++){let s=0;for(let k=i;k<i+n;k++)s+=H[k].p;if(s<bs-1e-9){bs=s;bi=i}}
+    // l'heure en cours ne compte plus une fois bien entamée : on ne propose pas un départ déjà passé
+    const d=minute>=15&&H.length>dur?1:0,n=Math.min(dur,H.length);let bi=d,bs=Infinity;
+    for(let i=d;i+n<=H.length;i++){let s=0;for(let k=i;k<i+n;k++)s+=H[k].p;if(s<bs-1e-9){bs=s;bi=i}}
     return {i:bi,n,score:bs/n};
   }
   function drawHours(){
@@ -1572,13 +1698,13 @@ window.Chaussee=(function(){
         <span class="wind" style="color:${x.ws>=25?"var(--head)":x.ws>=15?"var(--cross)":"var(--fg)"}">${arrow(x.wd)}<b>${nf(x.ws)}</b></span>
         <span class="gust">raf. ${nf(x.gust)}</span><i class="q ${cls(x.p)}"></i>${x.vg>=2?`<i class="hv l${x.vg}" title="Vigilance ${Vigi.NIV[x.vg]}"></i>`:""}${x.road&&x.road.l>=3?`<span class="ice l${x.road.l===3?3:4}" title="${x.road.t}">${x.road.l===3?"GIVRE":"VERGLAS"}</span>`:""}</div>`}).join("");
   }
-  function drawBest(){
+  function drawBest(doux){
     if(!H.length)return;
     const b=best,w=H.slice(b.i,b.i+b.n),c=cls(b.score);
     const el=$("best");el.className="panel best "+c+(el.classList.contains("in")?" in":"")+" reveal";
     const end=H[b.i+b.n-1].t,endH=(+end.slice(11,13)+1)%24;
     const day=dayName(w[0].t,H[0].t);
-    $("bestTime").textContent=(day==="Aujourd'hui"||day==="Demain"?day:day.charAt(0).toUpperCase()+day.slice(1))+" · "+hLab(w[0].t)+" → "+endH+" h";
+    $("bestTime").textContent=(day==="Aujourd'hui"||day==="Demain"?day:day.charAt(0).toUpperCase()+day.slice(1))+" · "+(hLab(w[0].t)+" → "+endH+" h").replace(/ /g,"\u00a0");
     const rain=w.reduce((s,x)=>s+x.rain,0);let vx=0,vy=0;w.forEach(x=>{vx+=Math.sin(x.wd*Math.PI/180)*x.ws;vy+=Math.cos(x.wd*Math.PI/180)*x.ws});
     const wd=(Math.atan2(vx,vy)*180/Math.PI+360)%360,ws=w.reduce((s,x)=>s+x.ws,0)/w.length,g=Math.max(...w.map(x=>x.gust)),app=Math.min(...w.map(x=>x.app));
     const parts=[];
@@ -1590,15 +1716,16 @@ window.Chaussee=(function(){
     if(rl.l>=3)parts.push("<b>"+rl.t+"</b> pendant le créneau : "+rl.s.charAt(0).toLowerCase()+rl.s.slice(1));
     else if(rl.l>=1&&rain<0.1)parts.push(rl.t+" au départ : "+rl.s.charAt(0).toLowerCase()+rl.s.slice(1));
     $("bestText").innerHTML=parts.join(" ");
-    confBest(w,rain);
+    confBest();
     kit(app,rain,w.some(x=>!x.day),g,ws,rl.l);
     const first=$("hours").children[b.i];
-    if(first&&!reduce){const box=$("hours");box.scrollTo({left:Math.max(0,first.offsetLeft-60),behavior:"smooth"})}
+    if(first&&!reduce&&!doux){const box=$("hours");box.scrollTo({left:Math.max(0,first.offsetLeft-60),behavior:"smooth"})}
   }
   /* --- indice de confiance : combien des 51 scénarios européens restent au sec --- */
-  async function confBest(w,rain){
+  async function confBest(){
     const box=$("bestConf"),id=++ensSeq,ens=ENS;box.hidden=true;
-    if(!ens)return;
+    if(!ens||!H.length)return;
+    const w=H.slice(best.i,best.i+best.n),rain=w.reduce((s,x)=>s+x.rain,0);
     const j=w[0].t.slice(0,10),h0=+w[0].t.slice(11,13);
     const [c]=await ens([w.map((x,k)=>({t:Scenarios.cle(j,h0+k+1)}))]);
     if(id!==ensSeq||ens!==ENS||!c)return;
@@ -1608,7 +1735,7 @@ window.Chaussee=(function(){
     box.hidden=false;
   }
   async function confDays(){
-    const ens=ENS;if(!ens||!D||!nowWx)return;
+    const ens=ENS;if(!ens||!D||!D.time||!nowWx)return;
     const auj=nowWx.time.slice(0,10),h=+nowWx.time.slice(11,13);
     // de 8 h à 18 h ; aujourd'hui, seulement ce qui reste (au moins 2 heures)
     const L=D.time.map(t=>{const d=t===auj?Math.max(8,h):8,l=[];if(18-d>=2)for(let k=d;k<18;k++)l.push({t:Scenarios.cle(t,k+1)});return l}),r=await ens(L);
@@ -1635,7 +1762,7 @@ window.Chaussee=(function(){
   }
   function drawDays(){
     const box=$("days");
-    if(!D){box.innerHTML='<p class="note">Prévision à 7 jours indisponible.</p>';return}
+    if(!D||!D.time){box.innerHTML='<p class="note">Prévision à 7 jours indisponible.</p>';return}
     box.innerHTML=D.time.map((t,i)=>{
       const r=D.precipitation_sum[i]??0,g=D.wind_gusts_10m_max[i]??0,ws=D.wind_speed_10m_max[i]??0,tx=D.temperature_2m_max[i],tn=D.temperature_2m_min[i];
       if(tx==null)return"";
@@ -1654,13 +1781,14 @@ window.Chaussee=(function(){
   let VG=null,vgD=null,vgSeq=0;
   const vgAt=t=>VG&&vgD?Vigi.niveauVelo(Vigi.etat(VG,vgD,Date.parse(t))):0;
   function vgDay(iso){if(!VG||!vgD)return null;const a=new Date(iso.slice(0,10)+"T00:00").getTime();return Vigi.pire(VG,vgD,Math.max(a,Date.now()),a+864e5-1)}
-  async function vigi(){
-    const p=place,id=++vgSeq,box=$("xVigi"),cv=$("cVigi");
-    VG=null;vgD=null;
-    const d=await Vigi.zone(p.lat,p.lon);
+  async function vigi(doux){
+    const p=place,id=++vgSeq,box=$("xVigi"),cv=$("cVigi"),avant=doux?VG:null,zone=doux?vgD:null;
+    if(!doux){VG=null;vgD=null}
+    const d=await Vigi.zone(p.lat,p.lon)||zone;
     if(id!==vgSeq)return;
     if(d&&!d.pays){cv.hidden=true;$("vgTitre").textContent="Vigilance météo";$("vgSrc").hidden=true;box.innerHTML='<p>La vigilance officielle est disponible en France, dans 35 pays européens (MeteoAlarm), aux États-Unis et au Canada. Ce lieu n\'en fait pas partie.</p>';return}
-    const data=d?await Vigi.charger(d.pays,d):null;
+    // une mise à jour qui échoue garde les derniers bulletins lus : ils portent leurs heures de validité
+    const data=d?await Vigi.charger(d.pays,d)||avant:null;
     if(id!==vgSeq)return;
     const sv=Vigi.service(d?d.pays:"fr",data);
     $("vgTitre").innerHTML=d&&d.pays!=="fr"?'Vigilance <span translate="no">· '+Vigi.esc(sv.nom)+'</span>':"Vigilance Météo-France";
@@ -1677,20 +1805,23 @@ window.Chaussee=(function(){
     cv.setAttribute("aria-label","Voir le détail de la vigilance");
     const jour=(lab,e)=>`<div class="vg-day"><b>${lab}</b>${Vigi.pastille(e)}${Vigi.liste(e,true)}</div>`;
     box.innerHTML=`<p class="note" style="margin-bottom:6px" translate="no">${dn}</p>`+jour("Aujourd'hui",auj)+jour("Demain",dem);
-    if(H.length){H.forEach(x=>{x.vg=vgAt(x.t);x.p=pen(x)});drawHours();drawBest();drawDays()}
+    if(H.length){H.forEach(x=>{x.vg=vgAt(x.t);x.p=pen(x)});drawHours();drawBest(doux);if(D&&D.time)drawDays()}
   }
 
   /* --- pluie par quart d'heure : 6 heures avec AROME (France et voisinage), 2 heures ailleurs --- */
   let ncSeq=0;
   async function quarts(p){
-    const lire=async x=>{
-      const j=await fetch("https://api.open-meteo.com/v1/forecast?latitude="+p.lat.toFixed(4)+"&longitude="+p.lon.toFixed(4)+"&timezone=auto&minutely_15=precipitation"+x).then(r=>{if(!r.ok)throw r.status;return r.json()});
+    const lire=async (x,essais)=>{
+      const {json:j}=await Previsions.lire("https://api.open-meteo.com/v1/forecast?latitude="+p.lat.toFixed(4)+"&longitude="+p.lon.toFixed(4)+"&timezone=auto&minutely_15=precipitation"+x,{delai:10000,essais});
       // la valeur notée à 14 h 15 est tombée entre 14 h et 14 h 15 : t donne les bornes, v[i] tombe entre t[i] et t[i+1]
-      const t=j.minutely_15.time,w=j.minutely_15.precipitation.slice(1),n=w.findIndex(x=>x==null);
+      // une réponse enregistrée peut dater : on retire les quarts d'heure déjà passés
+      const ici=new Date(Date.now()+j.utc_offset_seconds*1000).toISOString().slice(0,16),T=j.minutely_15.time,k=Math.max(0,T.findIndex(s=>s>ici)-1);
+      if(T[T.length-1]<=ici)throw "périmé";
+      const t=T.slice(k),w=j.minutely_15.precipitation.slice(k+1),n=w.findIndex(x=>x==null);
       const v=n<0?w:w.slice(0,n);return {t:t.slice(0,v.length+1),v};
     };
-    if(inFrance(p)){try{const q=await lire("&forecast_minutely_15=25&models=meteofrance_arome_france_hd_15min");if(q.v.length>=8)return q}catch(e){}}
-    return lire("&forecast_minutely_15=9"+(inFrance(p)?"&models=meteofrance_seamless":""));
+    if(inFrance(p)){try{const q=await lire("&forecast_minutely_15=25&models=meteofrance_arome_france_hd_15min",2);if(q.v.length>=8)return q}catch(e){}}
+    return lire("&forecast_minutely_15=9"+(inFrance(p)?"&models=meteofrance_seamless":""),2);
   }
   async function nowcast(){
     const p=place,id=++ncSeq;
@@ -1949,7 +2080,7 @@ function brg(p,q){const a=rad(p[0]),b=rad(q[0]),dl=rad(q[1]-p[1]);return(Math.at
       const d=new Date(depart).toLocaleDateString("sv-SE",{timeZone:"Europe/Paris"}),dv=new Date(depart-864e5).toLocaleDateString("sv-SE",{timeZone:"Europe/Paris"});
       u.searchParams.set("start_date",dv);u.searchParams.set("end_date",d);
       if(ahead<=3.5)u.searchParams.set("models","meteofrance_seamless");
-      const r=await fetch(u);if(!r.ok)throw 0;const h=(await r.json()).hourly;
+      const h=(await Previsions.lire(u)).json.hourly;
       const hh=24+(+new Intl.DateTimeFormat("en-GB",{hour:"numeric",hourCycle:"h23",timeZone:"Europe/Paris"}).format(new Date(depart)));
       const k=Object.fromEntries(Object.keys(h).map(n=>[n,h[n][hh]]));
       // la pluie notée à 10 h est tombée entre 9 h et 10 h : au départ de 9 h, on lit donc celle de 10 h
@@ -1959,7 +2090,7 @@ function brg(p,q){const a=rad(p[0]),b=rad(q[0]),dl=rad(q[1]-p[1]);return(Math.at
     }
     u.searchParams.set("current",vars);u.searchParams.set("models","meteofrance_seamless");
     u.searchParams.set("hourly",hvars);u.searchParams.set("past_days","1");u.searchParams.set("forecast_days","1");
-    const r=await fetch(u);if(!r.ok)throw 0;const J=await r.json(),c=J.current;
+    const J=(await Previsions.lire(u)).json,c=J.current;
     if(c.wind_direction_10m==null)throw 0;
     let route=null;
     try{const hi=J.hourly.time.findIndex(t=>t.slice(0,13)===c.time.slice(0,13));if(hi>=12&&window.Chaussee)route=Chaussee.etat(J.hourly,hi)}catch(e){}
@@ -2004,7 +2135,7 @@ function brg(p,q){const a=rad(p[0]),b=rad(q[0]),dl=rad(q[1]-p[1]);return(Math.at
     if(ahead<=3.5)u.searchParams.set("models","meteofrance_seamless");
     // dans les 6 heures : la pluie par quart d'heure, plus précise
     const q=ahead<.25?quartsParcours(samp):null;
-    const r=await fetch(u);if(!r.ok)throw 0;let j=await r.json();if(!Array.isArray(j))j=[j];
+    let j=(await Previsions.lire(u)).json;if(!Array.isArray(j))j=[j];
     const Q=await q;samp.forEach((p,k)=>{p.h=j[k].hourly;p.q=Q&&Q[k]});
     return {tot,samp};
   }
@@ -2445,10 +2576,12 @@ function brg(p,q){const a=rad(p[0]),b=rad(q[0]),dl=rad(q[1]-p[1]);return(Math.at
   document.addEventListener("click",e=>{const a=e.target.closest("[data-install]");if(a){e.preventDefault();open()}});
   if(location.hash==="#installer")open();
 
-  // Proposée d'elle-même une fois par mois au plus, sur téléphone, après quelques secondes.
+  // Proposée d'elle-même à quelqu'un qui revient (deuxième jour de visite au moins), sur téléphone,
+  // une fois par mois au plus et sans couper une saisie : à la première visite, on vient lire la météo.
   let vu=0;try{vu=+localStorage.getItem(KEY)||0}catch(e){}
   const tel=matchMedia("(max-width: 900px) and (pointer: coarse)").matches;
-  if(tel&&Date.now()-vu>30*864e5)setTimeout(()=>{if(ios||deferred)open()},6000);
+  let jours=1;try{const j=new Date().toDateString(),v=JSON.parse(localStorage.getItem("visites")||"{}");jours=v.j===j?v.n:(v.n||0)+1;localStorage.setItem("visites",JSON.stringify({j,n:jours}))}catch(e){}
+  if(tel&&jours>=2&&Date.now()-vu>30*864e5)setTimeout(()=>{if((ios||deferred)&&!document.hidden&&!/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.nodeName))open()},25000);
 })();
 </script><!-- </inclus> -->
 </body>

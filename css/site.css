@@ -181,6 +181,8 @@ a{color:var(--accent);text-underline-offset:3px}
 @media (max-width:600px){.radar-map{min-height:340px}}
 .radar-map>.map{position:absolute;inset:0}
 .radar-map .msg{position:absolute;inset:0;display:grid;place-items:center;color:var(--muted);font:500 .85rem/1.4 var(--f-mono);text-align:center;padding:20px}
+/* les boutons de Leaflet (z-index 1000) restent dans leur carte, sous l'en-tête et les fenêtres */
+.leaflet-container,.radar-map{isolation:isolate}
 .radar-bar{position:absolute;left:10px;right:10px;bottom:10px;z-index:500;display:flex;align-items:center;gap:10px;background:color-mix(in srgb,#0b0d0c 82%,transparent);color:#eef1ea;border-radius:12px;padding:8px 12px;backdrop-filter:blur(6px)}
 .radar-bar button{flex:none;width:36px;height:36px;border-radius:50%;border:0;background:var(--fluo);color:var(--fluo-ink);display:grid;place-items:center;cursor:pointer}
 .radar-bar button svg{width:16px;height:16px}

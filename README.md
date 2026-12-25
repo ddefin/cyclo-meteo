@@ -66,6 +66,14 @@ Après une analyse, « Me prévenir » surveille la sortie jusqu'au départ. Sur
 - **Analyse et comparateur, le jour même** : `fetchQuarts` (`js/parcours.js`) remplace la pluie horaire par les quarts d'heure AROME disponibles. En cas d'échec ou après 6 s, la prévision horaire reste.
 - **Confiance** : `js/scenarios.js` (accueil et analyse) lit les 51 scénarios d'ECMWF sur `ensemble-api.open-meteo.com` (`ecmwf_ifs_europe_ensemble`, 9 km ; `ecmwf_ifs025_ensemble` hors d'Europe ou au-delà de 6 jours) et compte ceux qui donnent moins de 0,3 mm. Confiance élevée si au moins 85 % des scénarios sont d'accord, moyenne dès 65 %, faible sinon ou quand la prévision principale dit le contraire. Ce sont des fréquences brutes, pas des probabilités calées sur des observations. Sans réponse, l'indice est masqué.
 
+## Prévision toujours datée
+
+- `js/previsions.js` (commun aux trois pages) lit Open-Meteo : 12 s au plus par essai, trois essais si le service est saturé (429) ou en panne, et l'heure de réception de la réponse.
+- `sw.js` : si Open-Meteo refuse, tombe ou tarde plus de 8 s, la dernière réponse enregistrée est rendue avec son heure de réception (`X-Hors-Ligne`). Les pages l'affichent toujours (« Prévision reçue à 9 h 12 »), avec un bouton pour réessayer.
+- Accueil : `poser()` cale la prévision reçue sur l'heure qu'il est, donc « maintenant » n'est jamais une heure passée. Elle est relue quand on revient sur la page après 10 min, puis toutes les 10 min ; chaque minute après un échec. Appli rouverte un autre jour : la page se recharge.
+- Analyse : au-delà d'une heure, le verdict propose d'actualiser. Les jours proposés suivent la date.
+- Tests : `node --test tools/previsions/test.mjs`.
+
 ## Outils de sortie : route glissante, vent, sens de la boucle, ravitaillement
 
 - `js/chaussee.js` (commun aux deux pages) estime l'état de la route heure par heure : sèche, humide (pluie des 12 h précédentes qui sèche mal par temps frais), mouillée, givre (air ≤ 1 °C et saturé) ou verglas (route humide et ≤ 1 °C, ≤ 2 °C la nuit). Les pages demandent donc aussi la veille à Open-Meteo (`past_days=1` sur l'accueil, `start_date` la veille sur l'analyse) avec l'humidité et le point de rosée. C'est une estimation, pas une mesure.

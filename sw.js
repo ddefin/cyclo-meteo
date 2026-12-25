@@ -7,14 +7,14 @@
    La liste PRECACHE et VERSION sont réécrites par « node tools/version.mjs » : ne pas les modifier à la main. */
 
 // <precache>
-const VERSION = "7a044bff83";
+const VERSION = "e862939769";
 const PRECACHE = [
   "/",
   "/analyse.html",
   "/comparer.html",
   "/hors-ligne.html",
-  "/js/i18n/en.js?v=c3de68746c",
-  "/js/i18n/es.js?v=f7faece7a4",
+  "/js/i18n/en.js?v=3d57fa400a",
+  "/js/i18n/es.js?v=873b4f1596",
   "/icone-velo.svg",
   "/icone-velo-180.png",
   "/icones/icone-192.png",
@@ -81,11 +81,19 @@ async function cacheFirst(req, name, max) {
 
 // Réseau d'abord, puis la dernière réponse enregistrée, marquée comme hors ligne.
 // Avec un délai (ms), la dernière réponse enregistrée sert aussi quand le serveur tarde trop.
+// Elle porte son heure de réception (X-Recu) : l'en-tête Date d'un autre site n'est pas lisible.
+async function garder(c, req, res) {
+  const h = new Headers(res.headers);
+  h.set("X-Recu", new Date().toISOString());
+  return c.put(req, new Response(await res.blob(), { status: res.status, headers: h }));
+}
 async function networkFirst(req, name, max, delai) {
   const c = await caches.open(name);
   try {
     const net = fetch(req).then(res => {
-      if (res.ok) { c.put(req, res.clone()); if (max) trim(name, max); }
+      if (res.ok) { garder(c, req, res.clone()).then(() => max && trim(name, max)).catch(() => {}); return res; }
+      // service saturé ou en panne : mieux vaut la dernière réponse, si on en a une
+      if (res.status === 429 || res.status >= 500) return c.match(req).then(hit => { if (hit) throw new Error("HTTP " + res.status); return res; });
       return res;
     });
     if (!delai || !(await c.match(req))) return await net;
@@ -95,7 +103,7 @@ async function networkFirst(req, name, max, delai) {
     const hit = await c.match(req);
     if (!hit) throw err;
     const h = new Headers(hit.headers);
-    h.set("X-Hors-Ligne", hit.headers.get("date") || "1");
+    h.set("X-Hors-Ligne", hit.headers.get("X-Recu") || hit.headers.get("date") || "1");
     return new Response(await hit.blob(), { status: hit.status, headers: h });
   }
 }
@@ -117,7 +125,9 @@ self.addEventListener("fetch", e => {
   }
 
   const h = url.hostname;
-  if (h === "api.open-meteo.com" || h === "ensemble-api.open-meteo.com" || h === "geocoding-api.open-meteo.com" || h === "data.geopf.fr")
+  if (h === "api.open-meteo.com" || h === "ensemble-api.open-meteo.com")
+    return e.respondWith(networkFirst(req, C_DATA, 60, 8000));
+  if (h === "geocoding-api.open-meteo.com" || h === "data.geopf.fr")
     return e.respondWith(networkFirst(req, C_DATA, 60));
   if (h === "fonts.googleapis.com" || h === "fonts.gstatic.com" || h === "cdnjs.cloudflare.com")
     return e.respondWith(cacheFirst(req, C_STATIC, 120));

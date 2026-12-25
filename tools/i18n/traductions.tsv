@@ -820,7 +820,7 @@ Votre sortie	Your ride	Tu salida
 ma sortie	my ride	mi salida
 Chargement…	Loading…	Cargando…
 Bon à savoir	Good to know	Conviene saber
-Avis	Note	Aviso
+Avis	Verdict	Valoración
 # --- jours de la semaine abrégés (sélecteurs de jour) ---
 dim.	Sun	dom.
 lun.	Mon	lun.
@@ -1065,3 +1065,23 @@ Pluie # mm/h	Rain # mm/h	Lluvia # mm/h
 de # h # à # h #	from #:# to #:#	de #:# a #:#
 de # h à # h #	from #:00 to #:#	de # h a #:#
 de # h # à # h	from #:# to #:00	de #:# a # h
+# Prévision enregistrée, mise à jour et nouvel essai (js/previsions.js, accueil, analyse, comparateur)
+prévu # h #	forecast for # h #	previsto # h #
+sans réponse	no reply	sin respuesta
+Bientôt nuit	Dark soon	Anochece pronto
+Sec, mais le soleil se couche à # h # : prenez vos éclairages.	Dry, but the sun sets at # h #: take your lights.	Seco, pero el sol se pone a las # h #: lleva las luces.
+Pas de météo	No weather	Sin datos
+La prévision n'a pas pu être chargée.	The forecast could not be loaded.	No se pudo cargar la previsión.
+Vérifiez votre connexion. Le site réessaie tout seul chaque minute.	Check your connection. The site tries again by itself every minute.	Comprueba tu conexión. El sitio lo vuelve a intentar solo cada minuto.
+La prévision n'a pas pu être chargée. Vérifiez votre connexion, puis réessayez.	The forecast could not be loaded. Check your connection, then try again.	No se pudo cargar la previsión. Comprueba tu conexión e inténtalo de nuevo.
+Le service météo ne répond pas. Prévision reçue à	The weather service is not responding. Forecast received at	El servicio meteorológico no responde. Previsión recibida a las
+Le service météo ne répond pas. Prévision reçue à # h #.	The weather service is not responding. Forecast received at # h #.	El servicio meteorológico no responde. Previsión recibida a las # h #.
+Le service météo ne répond pas. Prévision enregistrée plus tôt.	The weather service is not responding. Forecast saved earlier.	El servicio meteorológico no responde. Previsión guardada antes.
+Prévision reçue à	Forecast received at	Previsión recibida a las
+Prévision reçue à # h #.	Forecast received at # h #.	Previsión recibida a las # h #.
+Prévision enregistrée plus tôt.	Forecast saved earlier.	Previsión guardada antes.
+Actualiser	Refresh	Actualizar
+une heure inconnue	an unknown time	una hora desconocida
+Prévision Météo-France (AROME, ARPEGE) via Open-Meteo, consultée à # h #. Les notes et la tenue sont des estimations.	Météo-France forecast (AROME, ARPEGE) via Open-Meteo, retrieved at # h #. Scores and clothing advice are estimates.	Previsión de Météo-France (AROME, ARPEGE) vía Open-Meteo, consultada a las # h #. Las notas y la ropa son estimaciones.
+Prévision du meilleur modèle disponible via Open-Meteo, consultée à # h #. Les notes et la tenue sont des estimations.	Forecast from the best available model via Open-Meteo, retrieved at # h #. Scores and clothing advice are estimates.	Previsión del mejor modelo disponible vía Open-Meteo, consultada a las # h #. Las notas y la ropa son estimaciones.
+Le service météo ne répond pas : comparaison faite avec une prévision enregistrée plus tôt.	The weather service is not responding: comparison made with a forecast saved earlier.	El servicio meteorológico no responde: comparación hecha con una previsión guardada antes.
