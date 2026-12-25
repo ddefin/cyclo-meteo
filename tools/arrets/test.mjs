@@ -90,6 +90,31 @@ test("lecture partielle : le morceau manquant est signalé et n'est pas gardé",
   assert.deepEqual((await Arrets.charger(long)).L, []);
   await assert.rejects(Arrets.charger({ pts: P, total: 20000 }));
 });
+test("semaine : jours regroupés, jours fériés, nuit", () => {
+  const S = Arrets.semaine("Tu-Sa 07:00-13:00,15:30-19:30; Su 07:00-12:30; PH off", dimanche);
+  assert.deepEqual(S.jours.map(j => [j.a, j.b, j.plages.length]), [[0, 0, 0], [1, 5, 2], [6, 6, 1]]);
+  assert.deepEqual(S.ferie, []);
+  assert.deepEqual(Arrets.semaine("24/7", lundi).jours, [{ a: 0, b: 6, plages: [[0, 1440]] }]);
+  assert.equal(Arrets.semaine("sur rendez-vous", lundi), null);
+});
+test("adresse, téléphone et site : seulement s'ils sont valides", () => {
+  const l = t => Arrets.lieu({ type: "node", id: 1, lat: 48.8, lon: 2.8, tags: { shop: "bakery", ...t } });
+  const o = l({ "addr:housenumber": "3", "addr:street": "Rue du Four", "addr:postcode": "77580", "addr:city": "Voulangis", phone: "+33 1 64 00 00 00;+33 6", website: "javascript:alert(1)" });
+  assert.equal(o.rue, "3 Rue du Four"); assert.equal(o.ville, "77580 Voulangis"); assert.equal(o.tel, "+33 1 64 00 00 00"); assert.equal(o.web, undefined);
+  assert.equal(l({ website: "https://exemple.fr/a" }).web, "https://exemple.fr/a");
+});
+test("adresses de l'IGN : numéro si tout près, sinon la rue, puis la commune ; OpenStreetMap garde la main", async () => {
+  const L = [0, 1, 2, 3].map(k => ({ id: "n" + k, cat: "pain", lat: 48.8, lon: 2.8 + k / 1000 })); L[3].rue = "Place OSM";
+  L.push({ id: "n9", cat: "pain", lat: 42.8, lon: 12 });
+  let envoi;
+  globalThis.fetch = async (u, { body }) => { envoi = await body.get("data").text(); return { ok: true, text: async () => 'n,lat,lon,result_distance,result_name,result_street,result_type,result_postcode,result_city\n0,48.8,2.8,12,7 Rue A,Rue A,housenumber,77580,"Ville, la ""Grande"""\n1,48.8,2.8,90,7 Rue A,Rue A,housenumber,77580,Ville\n2,48.8,2.8,700,7 Rue A,Rue A,housenumber,77580,Ville\n3,48.8,2.8,5,8 Rue B,Rue B,housenumber,77580,Ville\n' }; };
+  assert.equal(await Arrets.adresses(ar, L), true);
+  assert.equal(envoi.split("\n").length, 5, "le lieu italien n'est pas envoyé");
+  assert.deepEqual(L.map(o => [o.rue, o.ville, o.approche]), [["7 Rue A", '77580 Ville, la "Grande"', 1], ["Rue A", "77580 Ville", 1], [undefined, "77580 Ville", undefined], ["Place OSM", "77580 Ville", undefined], [undefined, undefined, undefined]]);
+  globalThis.fetch = async () => { throw new Error("hors ligne"); };
+  assert.equal(await Arrets.adresses(ar, L), false);
+  assert.equal(await Arrets.adresses(ar, [{ id: "x", cat: "eau", lat: 48.8, lon: 2.8 }]), false, "en panne : pas d'adresse, pas d'erreur");
+});
 test("GPX : arrêts en points de passage, texte échappé, tracé complet", () => {
   const s = Arrets.gpx({ ...ar, hasEle: false }, "Boucle <A&B>", [a("eau", 100, 0)], () => ({ nom: "Eau & co", texte: "km 1" }));
   assert.match(s, /<name>Boucle &lt;A&amp;B&gt;<\/name>/); assert.match(s, /<wpt [^>]+><name>Eau &amp; co<\/name>/);
