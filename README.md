@@ -83,6 +83,14 @@ Après une analyse, « Me prévenir » surveille la sortie jusqu'au départ. Sur
 - Accueil : verdict « Verglas » ou « Givre » dans le compteur, état de la route sous la pluie, badges VERGLAS / GIVRE sur les heures concernées, heures écartées du meilleur créneau, conseil de tenue.
 - Analyse : les heures de passage viennent d'un modèle à effort constant (puissance calée sur la vitesse sur le plat sans vent et le poids cycliste + vélo, CdA 0,36, Crr 0,0055, vent à 10 m × 0,75, descentes plafonnées à 55 km/h). Chaque heure de départ est recalculée avec le vent de son heure. On en tire : le temps que coûte (ou fait gagner) le vent, l'énergie dépensée, la colonne « Route » des tronçons, les descentes sur route mouillée, la tuile « Chaussée », et pour une boucle la comparaison avec l'autre sens (bouton « Analyser dans l'autre sens »). Le bloc « Boire et manger » donne l'eau (selon la température moyenne), les bidons, les glucides et l'énergie.
 
+## Arrêts utiles (analyse)
+
+- `js/arrets.js` lit dans OpenStreetMap (API Overpass, mêmes serveurs et même reprise que `js/revetement.js`) l'eau potable, les boulangeries, cafés et toilettes à moins de 250 m du tracé, les réparateurs vélo à moins de 1 km et les gares à moins de 3 km : une requête par tranche de 40 km, deux à la fois. Un résultat complet est gardé 14 jours dans le navigateur (localStorage « arrets:… », 8 parcours au plus) ; une tranche illisible est signalée, avec un bouton « Réessayer ».
+- Chaque lieu est posé sur le parcours (km, heure de passage du modèle, distance, côté) ; un lieu près duquel on repasse apparaît à chaque passage. Les cimetières sont proposés comme robinet probable, jamais comptés comme eau potable.
+- Ouvert ou fermé au passage : lecture de la partie courante d'`opening_hours`. Une règle non comprise ou un jour férié français non précisé donne « inconnu », jamais une supposition.
+- La sélection garde l'arrêt le plus pratique par type, espacé le long du parcours ; « Montrer tous les arrêts » affiche le reste. Le GPX téléchargé ajoute les arrêts affichés en points de passage (`wpt`).
+- Tests : `node --test tools/arrets/test.mjs`.
+
 ## Comparateur de parcours
 
 - `comparer.html` : 2 à 4 parcours (GPX déposés ou parcours du club pris dans `data/parcours-vcve.json`, désormais envoyé sur OVH), ou l'onglet « Tous les parcours du club » qui classe tous ceux d'une plage de distance et de groupes (`comparer.html#club` lance directement le classement pour demain).
