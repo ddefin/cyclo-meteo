@@ -759,7 +759,7 @@ export function makeProche(E) {
       let cls = vegClass(c, k);
       if (etr) {
         // ni sur la route ni sur une maison ; et plus clairsemé, faute de savoir où sont les clairières
-        if (hash(gxI * 1.7 + 3, gzI * 2.3) > (d2 > r2 * 0.12 ? 0.5 : 0.75)) continue;
+        if (hash(gxI * 1.7 + 3, gzI * 2.3) > (d2 > r2 * 0.12 ? 0.42 : 0.7)) continue;
         const m = Math.min(511, (c.la1 - lat) / CLA * 512 | 0) * 512 + Math.min(511, (lon - c.lo0) / CLO * 512 | 0); if (c.voies && c.voies[m] > 90 || c.toits && c.toits[m]) continue;
       }
       if (c.watPx && c.watPx[(Math.min(WS - 1, Math.floor((lon - c.lo0) / CLO * WS)) + Math.min(WS - 1, Math.floor((c.la1 - lat) / CLA * WS)) * WS) * 4] > 128) continue;
