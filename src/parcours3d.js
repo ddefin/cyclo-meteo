@@ -77,6 +77,7 @@ export async function ouvrir(el, adresses, donnees, dire = () => { }) {
     couleurs(); sourcer(route, M.etranger);
     const lire = u => { const [type, ...r] = u.split("/"); return T.faire(type, { nom: r.join("/"), cle: r.join("/") }); };
     vue = await m.start(scene, {
+      modeles: adresses.modeles && (() => fetch(adresses.modeles).then(r => { if (!r.ok) throw new Error("HTTP " + r.status); return r.blob(); })),
       route, trace, light: leger, manifest: M, base: "", apercu: Promise.resolve(apercu), telecharger: lire, startLabel: tr("Départ"), seg: Math.round(borne(D.total / 60, 500, D.total > 3e5 ? (leger ? 3200 : 9000) : leger ? 1600 : 4000)),
       teinte: u => teintes[borne(Math.round(u * (teintes.length - 1)), 0, teintes.length - 1)], position: () => borne(pos / D.total, 0, 0.9999),
       colors: { head: "#ff5d3a", tail: "#3bdb8b", cross: "#ffc531" }
