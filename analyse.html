@@ -36,7 +36,7 @@
 (function(){
   "use strict";
   // <dict-v>
-  const DICT_V = {"en":"4fb08d50df","es":"adaaf8c0ee"};
+  const DICT_V = {"en":"4358f9c0f3","es":"809d4a71e4"};
   // </dict-v>
   const LANGS = ["fr","en","es"];
   const NAMES = {fr:"Français",en:"English",es:"Español"};
@@ -706,13 +706,20 @@ ul.kit.fuel li::before{content:"";background:var(--accent-soft) url("data:image/
 .arr-i{display:inline-grid;place-items:center;flex:none;width:26px;height:26px;border-radius:50%;background:var(--c);color:#fff}
 .arr-i svg{width:16px;height:16px;display:block}
 #arrList{margin-top:14px}#arrList:empty{display:none}
-.arr-l{display:grid;grid-template-columns:6.2rem 26px 1fr auto;gap:4px 12px;align-items:center;width:100%;padding:11px 0;border:0;border-bottom:1px solid var(--line);background:none;color:inherit;font:inherit;font-size:.92rem;text-align:left;cursor:pointer}
+.arr-l{display:grid;grid-template-columns:6.2rem 26px 1fr auto;gap:4px 12px;align-items:start;width:100%;padding:11px 0;border:0;border-bottom:1px solid var(--line);font-size:.92rem;cursor:pointer}
 .arr-l:hover{background:var(--surface-2)}
+.arr-n{border:0;padding:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;overflow-wrap:anywhere}
+.arr-n:hover b{text-decoration:underline}
+.arr-x{display:block;margin-top:3px;font-size:.84rem;line-height:1.45;color:var(--fg)}.arr-x:empty{display:none}
+.arr-x span+span::before{content:" "}
+.arr-u{display:flex;flex-wrap:wrap;gap:0 16px}.arr-u:empty{display:none}
+.arr-u a{padding:8px 0;font-size:.84rem;font-weight:600}
+.leaflet-popup-content .arr-u a{color:#0b57a8}.arr-pop .arr-x{color:inherit;font-size:.8rem}
 .arr-l .k{font:600 .8rem/1.4 var(--f-mono)}.arr-l .k small{display:block;color:var(--muted);font-weight:500;font-size:inherit}
 .arr-l .n{min-width:0;overflow-wrap:anywhere}.arr-l .n small{display:block}
 .arr-b{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
 #arrRelire{margin-top:14px}
-@media (max-width:480px){.arr-l{grid-template-columns:5.2rem 26px 1fr;gap:4px 10px}.arr-l .pill{grid-column:3;justify-self:start}.arr-b .btn{width:100%}}
+@media (max-width:480px){.arr-l{grid-template-columns:4.3rem 26px 1fr;gap:4px 8px}.arr-l .pill{grid-column:3;justify-self:start}.arr-b .btn{width:100%}}
 .arr-m{display:grid;place-items:center;width:100%;height:100%}
 .arr-m .arr-i{border:2px solid #fff;box-shadow:0 2px 8px #0007}
 .arr-loin .arr-m .arr-i{width:12px;height:12px;border-width:1.5px}.arr-loin .arr-m svg{display:none}
@@ -860,7 +867,7 @@ ul.kit li::before{content:"✓";width:26px;height:26px;border-radius:50%;backgro
     </div>
     <button class="btn ghost" type="button" id="arrRelire" hidden>Réessayer</button>
   </div>
-  <p class="note" style="margin-top:10px">Eau, boulangeries, cafés et toilettes à moins de 250 m du tracé, réparateurs à moins de 1 km, gares à moins de 3 km, à vol d'oiseau, tels que renseignés dans <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> par ses contributeurs. Un commerce peut avoir fermé ou changé d'horaires, et l'eau des fontaines est souvent coupée l'hiver : gardez une réserve. Pour cette recherche, le tracé simplifié est envoyé aux serveurs d'OpenStreetMap, sans votre nom ni la date.</p>
+  <p class="note" style="margin-top:10px">Eau, boulangeries, cafés et toilettes à moins de 250 m du tracé, réparateurs à moins de 1 km, gares à moins de 3 km, à vol d'oiseau, tels que renseignés dans <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> par ses contributeurs. Un commerce peut avoir fermé ou changé d'horaires, et l'eau des fontaines est souvent coupée l'hiver : gardez une réserve. Quand OpenStreetMap n'a pas l'adresse, c'est la plus proche connue de l'IGN qui s'affiche, en France. Sans horaires, appelez ou vérifiez sur Google Maps. Pour cette recherche, le tracé simplifié est envoyé aux serveurs d'OpenStreetMap, sans votre nom ni la date, et la position des arrêts à l'IGN.</p>
 </section>
 
 <section id="r-revetement" aria-label="Revêtement">
@@ -1720,6 +1727,8 @@ window.Revetement=(function(){
    ecart (m entre la route et le lieu, à vol d'oiseau) et cote ("gauche" ou "droite").
    Arrets.ouvert(horaires, date, minutes, ferie) lit la partie courante de la syntaxe opening_hours ;
    tout ce qui n'est pas compris donne null (« horaires inconnus »), jamais une supposition.
+   Arrets.semaine(horaires, date) donne les horaires de la semaine, jours identiques regroupés.
+   Arrets.adresses(route, L) complète les adresses absentes d'OpenStreetMap avec la Base adresse nationale (IGN, en France).
    Arrets.choisir(A) garde les arrêts les plus pratiques, espacés le long du parcours. */
 window.Arrets=(function(){
   "use strict";
@@ -1762,6 +1771,12 @@ window.Arrets=(function(){
     if(!c||lat==null||lon==null)return null;
     const o={id:e.type[0]+e.id,cat:c.cat,type:c.type,nom:(t.name||(c.cat==="cafe"||c.cat==="velo"||c.cat==="pain"?t.brand:"")||"").trim(),lat:+lat.toFixed(5),lon:+lon.toFixed(5)};
     if(t.opening_hours)o.oh=t.opening_hours;
+    // adresse, téléphone et site, quand ils sont renseignés
+    const g=k=>(t["addr:"+k]||t["contact:"+k]||"").trim(),rue=g("street")||g("place");
+    if(rue)o.rue=(g("housenumber")?g("housenumber")+" ":"")+rue;
+    if(g("city"))o.ville=(g("postcode")+" "+g("city")).trim();
+    const tel=(t.phone||t["contact:phone"]||t["contact:mobile"]||"").split(";")[0].trim();if(/^\+?[\d\s().-]{6,22}$/.test(tel))o.tel=tel;
+    const web=(t.website||t["contact:website"]||"").split(";")[0].trim();if(/^https?:\/\/[^\s"<>]+$/i.test(web)&&web.length<300)o.web=web;
     if(c.doute)o.doute=c.doute;if(c.payant)o.payant=1;
     return o;
   }
@@ -1776,9 +1791,9 @@ window.Arrets=(function(){
     // le milieu distingue deux boucles de même départ et de même longueur ; il ne change pas avec le sens
     const m=r.pts[Math.floor(r.pts.length/2)];return e+"|"+Math.round(r.total/100)+"|"+m.lat.toFixed(2)+","+m.lon.toFixed(2)};
   const PREF="arrets:";
-  function lire(k){try{const v=JSON.parse(localStorage.getItem(PREF+k)||"null");return v&&v.v===1&&Date.now()-v.t<14*864e5?v.L:null}catch(e){return null}}
+  function lire(k){try{const v=JSON.parse(localStorage.getItem(PREF+k)||"null");return v&&v.v===2&&Date.now()-v.t<14*864e5?v.L:null}catch(e){return null}}
   function ecrire(k,L){try{
-    localStorage.setItem(PREF+k,JSON.stringify({v:1,t:Date.now(),L}));
+    localStorage.setItem(PREF+k,JSON.stringify({v:2,t:Date.now(),L}));
     const ks=[];for(let i=0;i<localStorage.length;i++){const c=localStorage.key(i);if(c&&c.startsWith(PREF))ks.push(c)}
     if(ks.length>8)ks.map(c=>{let t=0;try{t=JSON.parse(localStorage.getItem(c)).t||0}catch(e){}return [t,c]}).sort((a,b)=>a[0]-b[0]).slice(0,ks.length-8).forEach(x=>localStorage.removeItem(x[1]));
   }catch(e){}}
@@ -1798,6 +1813,38 @@ window.Arrets=(function(){
     m={L:doublons([...vus.values()]),rates:rates.sort((a,b)=>a[0]-b[0])};
     if(!rates.length){memoire.set(k,m);ecrire(k,m.L)}
     return m;
+  }
+  // Adresses manquantes : la plus proche dans la Base adresse nationale (géocodage inverse de l'IGN, en un envoi).
+  // Le lieu reçoit rue et ville, et « approche » si l'adresse n'est pas celle d'OpenStreetMap. Renvoie vrai si une adresse a changé.
+  async function adresses(r,L){
+    const M=L.filter(o=>!o.vu&&(!o.rue||!o.ville)&&inFrance(o));let change=false;
+    for(let i=0;i<M.length;i+=1000){
+      if(i)await new Promise(ok=>setTimeout(ok,1200)); // une demande par seconde au plus
+      const lot=M.slice(i,i+1000),f=new FormData(),c=new AbortController(),to=setTimeout(()=>c.abort(),20000);
+      f.append("data",new Blob(["n,lat,lon\n"+lot.map((o,k)=>k+","+o.lat+","+o.lon).join("\n")],{type:"text/csv"}),"arrets.csv");
+      for(const k of ["result_distance","result_name","result_street","result_type","result_postcode","result_city"])f.append("result_columns",k);
+      try{
+        const res=await fetch("https://data.geopf.fr/geocodage/reverse/csv",{method:"POST",body:f,signal:c.signal});if(!res.ok)throw new Error("IGN "+res.status);
+        const [tete,...lignes]=csv(await res.text()),col=k=>tete.indexOf(k);
+        for(const l of lignes){const o=lot[+l[col("n")]];if(!o||l.length<tete.length)continue;o.vu=1;
+          const v=k=>(l[col(k)]||"").trim(),d=parseFloat(v("result_distance"));
+          if(!(d<=1000)||!v("result_city"))continue;
+          if(!o.ville)o.ville=(v("result_postcode")+" "+v("result_city")).trim();
+          // le numéro n'a de sens que tout près ; plus loin, la rue, puis la commune seule
+          if(!o.rue&&d<=200){o.rue=d<=40||v("result_type")!=="housenumber"?v("result_name"):v("result_street");o.approche=1}
+          change=true}
+      }catch(e){break}finally{clearTimeout(to)}
+    }
+    if(change){const k=cle(r),m=memoire.get(k);if(m&&m.L===L&&!m.rates.length)ecrire(k,L)}
+    return change;
+  }
+  function csv(s){
+    const R=[];let l=[],c="",q=false;
+    for(let i=0;i<s.length;i++){const x=s[i];
+      if(q){if(x==='"'){if(s[i+1]==='"'){c+='"';i++}else q=false}else c+=x}
+      else if(x==='"')q=true;else if(x===","){l.push(c);c=""}
+      else if(x==="\n"||x==="\r"){if(c||l.length){l.push(c);R.push(l)}l=[];c=""}else c+=x}
+    if(c||l.length){l.push(c);R.push(l)}return R;
   }
   // un même lieu est parfois dessiné deux fois (point et bâtiment, gare SNCF et RER)
   const norme=s=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/^gare (de |du |des |d')?/,"").replace(/[^a-z0-9]+/g," ").trim();
@@ -1898,6 +1945,15 @@ window.Arrets=(function(){
     if(dans)return {etat:true,fin:dans[1],toujours:dans[1]-dans[0]===1440};
     const s=P.find(p=>p[0]>x);return {etat:false,reprise:s?s[0]:null};
   }
+  // Horaires de la semaine de « date » : {jours:[{a, b, plages}], ferie: plages ou null} ; a et b de 0 (lundi) à 6 (dimanche),
+  // null si la syntaxe n'est pas comprise.
+  function semaine(oh,date){
+    const R=oh&&regles(oh.trim());if(!R)return null;
+    const jours=[],lundi=date.getDate()-(date.getDay()+6)%7;
+    for(let k=0;k<7;k++){const P=plagesDu(R,new Date(date.getFullYear(),date.getMonth(),lundi+k),false),l=jours.at(-1);
+      if(l&&JSON.stringify(l.plages)===JSON.stringify(P))l.b=k;else jours.push({a:k,b:k,plages:P})}
+    return {jours,ferie:R.some(x=>x.ph)?plagesDu(R,date,true):null};
+  }
   // Jours fériés français
   function ferie(d){
     const a=d.getFullYear(),k=(d.getMonth()+1)*100+d.getDate();
@@ -1916,7 +1972,7 @@ window.Arrets=(function(){
       A.map(a=>{const d=desc(a);return `<wpt lat="${a.lat}" lon="${a.lon}"><name>${x(d.nom)}</name><desc>${x(d.texte)}</desc><sym>${SYM[a.cat]}</sym></wpt>`}).join("\n")+
       `\n<trk><name>${x(nom)}</name><trkseg>\n`+T.map(p=>`<trkpt lat="${+p.lat.toFixed(6)}" lon="${+p.lon.toFixed(6)}">${r.hasEle&&isFinite(p.ele)?`<ele>${+p.ele.toFixed(1)}</ele>`:""}</trkpt>`).join("\n")+`\n</trkseg></trk>\n</gpx>\n`;
   }
-  return {CATS,ORDRE,MAX_KM,classer,lieu,question,charger,placer,choisir,vide,ouvert,ferie,doublons,gpx};
+  return {CATS,ORDRE,MAX_KM,classer,lieu,question,charger,adresses,placer,choisir,vide,ouvert,semaine,ferie,doublons,gpx};
 })();
 </script><!-- </inclus> -->
 <!-- <inclus js/alertes.js> --><script>
@@ -2465,7 +2521,30 @@ function arrEtat(a){
   if(o.etat===true)return ['<span class="pill ok">Ouvert</span>',o.toujours?"":"ferme à "+arrMin(o.fin)];
   if(o.etat===false)return ['<span class="pill bad">Fermé</span>',o.reprise!=null?"ouvre à "+arrMin(o.reprise):""];
   if(o.ferie)return ['<span class="pill warn">Jour férié</span>',"horaires à vérifier"];
-  return ["",a.cat==="pain"||a.cat==="cafe"||a.cat==="velo"&&a.type!=="Borne de réparation"?"horaires inconnus":""];
+  return ["",a.cat==="pain"||a.cat==="cafe"||a.cat==="velo"&&a.type!=="Borne de réparation"?(a.oh?"horaires à vérifier":"horaires inconnus"):""];
+}
+// adresse : celle d'OpenStreetMap, sinon la plus proche connue de l'IGN
+const arrAdr=a=>[a.rue,a.ville].filter(Boolean).join(", ");
+const arrAdrH=a=>arrAdr(a)?(a.approche?"<span>Adresse approchée :</span> ":"")+`<span translate="no">${arrTxt(arrAdr(a))}</span>`:"";
+// horaires de la semaine, dans la langue du site : « lun. fermé · mar.–sam. 7 h–13 h, 15 h–19 h 30 »
+function arrHor(a){
+  if(!a.oh)return "";
+  const tr=s=>window.I18N?I18N.t(s):s,loc=window.I18N?I18N.loc:"fr-FR",fr=loc.startsWith("fr");
+  const S=Arrets.semaine(a.oh,new Date($("day").value+"T12:00"));if(!S)return a.oh;
+  const J=k=>new Date(2024,0,1+k).toLocaleDateString(loc,{weekday:"short"}),h=m=>{m=m>1440?m-1440:m;const H=Math.floor(m/60),M=String(m%60).padStart(2,"0");return fr?H+"\u00a0h"+(m%60?"\u00a0"+M:""):H+":"+M};
+  const P=p=>!p.length?tr("fermé"):p.map(([x,y])=>y-x===1440?tr("jour et nuit"):h(x)+"–"+h(y)).join(", ");
+  const T=S.jours.map(j=>(j.a===0&&j.b===6?tr("tous les jours"):J(j.a)+(j.b>j.a?(j.b===j.a+1?", ":"–")+J(j.b):""))+" "+P(j.plages));
+  if(S.ferie)T.push(tr("jours fériés")+" "+P(S.ferie));
+  return T.join(" · ");
+}
+const arrHorH=a=>a.oh?`<span>Horaires :</span> <span translate="no">${arrTxt(arrHor(a))}</span>`:"";
+const arrCommerce=a=>/pain|cafe|velo/.test(a.cat)&&a.type!=="Borne de réparation";
+function arrLiens(a){
+  const L=[];
+  if(a.tel)L.push(`<a href="tel:${a.tel.replace(/[^\d+]/g,"")}">Appeler</a>`);
+  if(a.web)L.push(`<a href="${arrTxt(a.web)}" target="_blank" rel="noopener nofollow">Site web</a>`);
+  if(arrCommerce(a))L.push(`<a href="https://www.google.com/maps/search/?api=1&amp;query=${encodeURIComponent((a.nom||a.type)+" "+(a.ville?arrAdr(a):a.lat+","+a.lon))}" target="_blank" rel="noopener">Vérifier sur Google Maps</a>`);
+  return L.join("");
 }
 const arrVisibles=()=>ARR?(ARR.tout?ARR.A:ARR.ch).filter(a=>arrCats.has(a.cat)):[];
 const arrTitre=a=>a.nom?`<b translate="no">${arrTxt(a.nom)}</b>`:`<b>${a.type}</b>`;
@@ -2475,11 +2554,11 @@ function arrCarte(){
   if(!map||!ARR||!arrBtn||arrBtn.getAttribute("aria-pressed")!=="true")return;
   arrLayer=L.layerGroup().addTo(map);
   for(const a of arrVisibles())arrMk.set(a.cle,L.marker([a.lat,a.lon],{pane:"arr",keyboard:false,icon:L.divIcon({className:"",iconSize:[30,30],html:`<div class="arr-m">${arrIco(a.cat)}</div>`})})
-    .bindPopup(`<div class="arr-pop">${arrTitre(a)}<small><span>km ${nf(a.d/1000,1)}</span> · <span>passage vers ${fmtH(a.t)}</span></small><small>${arrInfos(a)}</small>${arrEtat(a)[0]}</div>`).addTo(arrLayer));
+    .bindPopup(()=>`<div class="arr-pop">${arrTitre(a)}<small><span>km ${nf(a.d/1000,1)}</span> · <span>passage vers ${fmtH(a.t)}</span></small><small>${arrInfos(a)}</small>${arrEtat(a)[0]}<span class="arr-x">${arrAdrH(a)}</span><span class="arr-x">${arrHorH(a)}</span><span class="arr-u">${arrLiens(a)}</span></div>`).addTo(arrLayer));
 }
 function arrListe(){
   const V=arrVisibles(),n=ARR.n,box=$("arrList");
-  box.innerHTML=V.slice(0,n).map((a,i)=>`<button type="button" class="arr-l" data-i="${i}" title="Voir sur la carte"><span class="k"><span>km ${nf(a.d/1000,1)}</span><small>${fmtH(a.t)}</small></span>${arrIco(a.cat)}<span class="n">${arrTitre(a)}<small class="note">${arrInfos(a)}</small></span>${arrEtat(a)[0]}</button>`).join("");
+  box.innerHTML=V.slice(0,n).map((a,i)=>`<div class="arr-l" data-i="${i}"><span class="k"><span>km ${nf(a.d/1000,1)}</span><small>${fmtH(a.t)}</small></span>${arrIco(a.cat)}<div class="n"><button type="button" class="arr-n" title="Voir sur la carte">${arrTitre(a)}</button><small class="note">${arrInfos(a)}</small><span class="arr-x" data-ad>${arrAdrH(a)}</span><span class="arr-x">${arrHorH(a)}</span><span class="arr-u">${arrLiens(a)}</span></div>${arrEtat(a)[0]}</div>`).join("");
   $("arrSuite").hidden=V.length<=n;$("arrSuite").textContent="Voir la suite ("+(V.length-n)+")";
   $("arrTout").hidden=ARR.A.length===ARR.ch.length;$("arrTout").setAttribute("aria-pressed",String(ARR.tout));
   $("arrTout").textContent=ARR.tout?"Revenir à la sélection":"Montrer tous les arrêts ("+ARR.A.filter(a=>arrCats.has(a.cat)).length+")";
@@ -2492,16 +2571,16 @@ $("arrFiltres").addEventListener("click",e=>{const b=e.target.closest("button");
   arrCats.has(c)?arrCats.delete(c):arrCats.add(c);if(!arrCats.size)Arrets.ORDRE.forEach(x=>arrCats.add(x));
   try{localStorage.setItem("arrets-types",JSON.stringify([...arrCats]))}catch(e){}
   ARR.n=ARR_MAX;arrListe();arrCarte()});
-$("arrSuite").addEventListener("click",()=>{const n=ARR.n;ARR.n+=30;arrListe();$("arrList").children[n]?.focus({preventScroll:true})});
+$("arrSuite").addEventListener("click",()=>{const n=ARR.n;ARR.n+=30;arrListe();$("arrList").children[n]?.querySelector("button").focus({preventScroll:true})});
 $("arrTout").addEventListener("click",()=>{ARR.tout=!ARR.tout;ARR.n=ARR_MAX;arrListe();arrCarte()});
-$("arrList").addEventListener("click",e=>{const b=e.target.closest(".arr-l");if(!b||!map)return;const a=arrVisibles()[+b.dataset.i];
+$("arrList").addEventListener("click",e=>{const b=e.target.closest(".arr-l");if(!b||!map||e.target.closest("a")||String(getSelection()))return;const a=arrVisibles()[+b.dataset.i];
   const c=document.querySelector('.v3-choix [data-vue="2d"]');if(c&&c.getAttribute("aria-pressed")!=="true")c.click();
   if(arrBtn.getAttribute("aria-pressed")!=="true"){arrBtn.setAttribute("aria-pressed","true");arrCarte()}
   $("carte").scrollIntoView({behavior:"auto",block:"center"});map.setView([a.lat,a.lon],15,{animate:false});arrMk.get(a.cle)?.openPopup()});
 $("arrGpx").addEventListener("click",()=>{
   const tr=s=>window.I18N?I18N.t(s):s,nu=h=>{const d=document.createElement("div");d.innerHTML=h;return d.textContent};
   const nom=(route.label||tr("Parcours"))+(ARR.r.reversed?" ("+tr("sens inverse")+")":"");
-  const txt=Arrets.gpx(ARR.r,nom,arrVisibles(),a=>({nom:a.nom?tr(a.type)+" "+a.nom:tr(a.type),texte:["km "+nf(a.d/1000,1),arrDist(a),nu(arrEtat(a)[0]),arrEtat(a)[1]].filter(Boolean).map(tr).join(" · ")}));
+  const txt=Arrets.gpx(ARR.r,nom,arrVisibles(),a=>({nom:!a.nom?tr(a.type):a.nom.toLowerCase().startsWith(tr(a.type).toLowerCase())?a.nom:tr(a.type)+" "+a.nom,texte:["km "+nf(a.d/1000,1),arrDist(a),nu(arrEtat(a)[0]),arrEtat(a)[1]].filter(Boolean).map(tr).concat(arrAdr(a),arrHor(a),a.tel).filter(Boolean).join(" · ")}));
   const u=URL.createObjectURL(new Blob([txt],{type:"application/gpx+xml"})),l=document.createElement("a");
   l.href=u;l.download=(nom.replace(/\.gpx$/i,"").replace(/[\\/:*?"<>|]+/g," ").trim()||"parcours")+" + arrets.gpx";document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);
 });
@@ -2549,6 +2628,11 @@ async function arrRoute(r,T,b,date){
   sum.innerHTML=P.map(x=>`<span>${x}</span>`).join(" ");
   if(arrBtn){arrBtn.disabled=!A.length;arrBtn.textContent="Arrêts"}
   arrListe();arrCarte();
+  // les adresses manquantes arrivent ensuite, sans redessiner la liste
+  if(await Arrets.adresses(r,m.L)&&id===arrSeq){
+    const de=new Map(m.L.map(o=>[o.id,o]));for(const a of A){const o=de.get(a.id);a.rue=o.rue;a.ville=o.ville;a.approche=o.approche}
+    const V=arrVisibles();document.querySelectorAll("#arrList .arr-l").forEach(b=>{const a=V[+b.dataset.i];if(!a)return;b.querySelector("[data-ad]").innerHTML=arrAdrH(a);b.querySelector(".arr-u").innerHTML=arrLiens(a)});
+  }
 }
 
 // ---------- radar de pluie sur la carte (dernière image RainViewer) ----------
