@@ -329,7 +329,7 @@ def feuillu(e, graine, haut_tronc, large):
     bouts = [i for i in range(len(N)) if not fils[i]]; rnd = random.Random(graine + 50)
     S = Sac(); bois(S, N, R, fils, .0021, lambda p: 1); ecrire(f"bois{e}", S.P, S.N, S.F, A=[1] * len(S.P))
     S = Sac()                                       # hiver : ramilles au bout de chaque branche
-    for i in bouts[::2]:
+    for i in bouts[::3]:
         d = (N[i] - N[par[par[i]]]).normalized(); d = (d + V((0, .15, 0))).normalized(); carte(S, N[par[i]], d, V((rnd.uniform(-1, 1), rnd.uniform(-1, 1), rnd.uniform(-1, 1))).normalized(), rnd.uniform(.13, .19), rnd.uniform(.13, .19), CASE(1), cx, lambda p: 1, 1)
     ecrire(f"nu{e}", S.P, S.N, S.F, U=S.U, A=S.A)
     def feuillage(nom, choix, t0, t1):

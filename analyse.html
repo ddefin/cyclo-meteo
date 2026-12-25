@@ -1907,7 +1907,7 @@ function render(r,T,W,model,best,cands,sun,date,alt){
 const vue3d=(()=>{
   const JS="js/carte3d.js?v=6494469812",CALCUL="js/carte3d-calcul.js?v=9e41cee315";
   // moteur de l'accueil, données IGN ou du pays traversé ; s'il ne peut pas s'afficher : vue légère (JS)
-  const IGN={vue:"js/parcours3d.js?v=f4da6d84ce",calcul:"js/parcours3d-calcul.js?v=2bc693e2a9",moteur:"js/relief3d.js?v=e82dcd1f58",modeles:"js/relief/modeles.bin?v=5c8949402a"},abs=u=>new URL(u,location.href).href;
+  const IGN={vue:"js/parcours3d.js?v=f4da6d84ce",calcul:"js/parcours3d-calcul.js?v=2bc693e2a9",moteur:"js/relief3d.js?v=b34892bd45",modeles:"js/relief/modeles.bin?v=7947c54b0b"},abs=u=>new URL(u,location.href).href;
   const CIEL=c=>c===0?5:c===1?20:c===2?55:c>=95?100:c>=80&&c<=82?75:90; // nébulosité (%) d'après le code du temps
   const TEMPS=(w,nuit)=>{const c=w.code,n=c>=71&&c<=77||c===85||c===86;return c>=95?"⛈ Orage":n?"🌨 Neige":w.rain>=.1?"🌧 Pluie":c===45||c===48?"🌫 Brouillard":c===0?(nuit?"🌙":"☀️")+" Dégagé":c===1?(nuit?"🌙":"🌤")+" Peu nuageux":c===2?"⛅ Nuageux":"☁️ Couvert"};
   let D=null,vue=null,aJour=false,actif=false,encours=null,essai=0,seq=0,ignOk=true;
