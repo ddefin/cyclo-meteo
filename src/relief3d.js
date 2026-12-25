@@ -1279,7 +1279,7 @@ export async function start(host, opts) {
     if (visible && !cachee && !document.hidden && !dead) raf = requestAnimationFrame(frame);
   }
   const kick = () => { if (!raf && visible && !cachee && !document.hidden && !dead) { last = performance.now(); raf = requestAnimationFrame(frame); } };
-  const io = new IntersectionObserver(es => { visible = es[0].isIntersecting; kick(); }); io.observe(host);
+  const io = new IntersectionObserver(es => { visible = es[es.length - 1].isIntersecting; kick(); }); io.observe(host);
   document.addEventListener("visibilitychange", kick);
   kick();
 
