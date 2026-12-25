@@ -83,7 +83,7 @@ function traduire(vt, tx, ty) {
       const r = R[0], b = boiteDe(r), cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2; if (cx < 0 || cy < 0 || cx >= e || cy >= e) continue;      // gardé par la tuile voisine
       let a = 0; for (let i = 0, j = r.length - 1; i < r.length; j = i++) a += r[j].x * r[i].y - r[i].x * r[j].y; a = Math.abs(a) / 2 * k * k; if (a < 8) continue;
       const g = hash(cx + tx, cy + ty), eglise = a > 60 && lieux.some(q => dedans(r, q.x, q.y)), z = usage(cx, cy, false);
-      const u = eglise ? "Religieux" : z && (a > 130 || z === "Industriel") ? z : a < 28 ? "Annexe" : a > 700 && !usage(cx, cy, true) ? "Agricole" : "Résidentiel";
+      const u = eglise ? "Religieux" : z && (a > 130 || z === "Industriel") ? z : a < 28 ? "Annexe" : a > 700 && !usage(cx, cy, true) ? (+p.render_height > 8 ? "Commercial et services" : "Agricole") : "Résidentiel";
       // 5 m : hauteur inconnue ; sinon, hauteur du faîte
       const h0 = +p.render_height || 5, h = eglise ? Math.max(8, h0 === 5 ? 9 : h0 - 4) : h0 === 5 ? (a < 28 ? 2.4 : a > 700 ? 5.5 : 3.2 + 2.6 * g) : Math.max(2.4, h0 - (a < 400 && h0 < 14 ? 2.2 : 0));
       out.batis.push({ geometry: surface([R], e), properties: { usage_1: u, hauteur: h } });

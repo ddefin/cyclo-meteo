@@ -178,7 +178,7 @@ export function makeTerrain(E) {
         voir: for (let u = -1; u <= 1; u++) for (let v = -1; v <= 1; v++) for (const [o, t] of G.get(no(ci + u, cj + v)) || []) {
           if (o === r && Math.abs(t.s - q.s) < 25) continue;
           const x = t.x - q.x, z = t.z - q.z, d = Math.hypot(x, z);
-          if (d * 1000 > r.w + o.w + 1.5 * PM || Math.abs(t.h - q.h) < 0.5 || Math.abs(x * ux + z * uz) > 0.6 * d) continue;
+          if (d * 1000 > r.w + o.w + 1.5 * PM || Math.abs(t.h - q.h) < (c.doux ? 1.6 : 0.5) || Math.abs(x * ux + z * uz) > 0.6 * d) continue;
           for (let k = Math.max(0, i - 2); k <= Math.min(n - 1, i + 2); k++) M[k] = 1; un = true; break voir;
         }
       }
@@ -312,10 +312,10 @@ export function makeTerrain(E) {
     };
     try {
       // hors de France, le relevé mondial, moins fin : les routes y sont davantage lissées en long
-      const zn = zone(c), b = { la0: c.la0 - my, la1: c.la1 + my, lo0: c.lo0 - mx, lo1: c.lo1 + mx }; e.doux = zn === "hors";
+      const zn = zone(c), b = { la0: c.la0 - my, la1: c.la1 + my, lo0: c.lo0 - mx, lo1: c.lo1 + mx };
       const [Z, W, feats] = await Promise.all([zn === "hors" ? new Float32Array(NX * NX).fill(-99999) : releve(), zn === "fr" ? null : altitudesMonde(b, NX, NX).catch(() => null), rues.catch(() => [])]); if (c.dead) return;
       const pas = DX / N, pz = DZ / N;
-      if (W) for (let k = 0; k < Z.length; k++) if (!valide(Z[k])) Z[k] = W[k];
+      if (W) { let n = 0; for (let k = 0; k < Z.length; k++) if (!valide(Z[k])) { Z[k] = W[k]; n++; } e.doux = n > Z.length / 2; }
       for (let k = 0; k < Z.length; k++) if (!valide(Z[k])) Z[k] = E.brut(e.x0 + (k % NX - MG) * pas, e.z0 + (Math.floor(k / NX) - MG) * pz);
       const souffle = souffleur(); e.z = Z;
       const L = tracerRoutes(e, feats); await souffle();
