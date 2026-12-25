@@ -37,7 +37,7 @@
 (function(){
   "use strict";
   // <dict-v>
-  const DICT_V = {"en":"27410f0a04","es":"dff873fbf5"};
+  const DICT_V = {"en":"c3de68746c","es":"f7faece7a4"};
   // </dict-v>
   const LANGS = ["fr","en","es"];
   const NAMES = {fr:"Français",en:"English",es:"Español"};
@@ -727,6 +727,17 @@ html:lang(es) .h.inbest.first::before{content:"Franja"}
 .wscale em b{font-weight:500;color:#d7ddd5}
 .stage.fallback .wscale{display:none}
 @media (max-width:720px){.wscale{left:10px;right:auto;bottom:10px;width:calc(100% - 20px)}}
+/* sur téléphone, la bande sous la 3D suffit tant qu'on ne survole pas */
+@media (max-width:720px){.stage:not(.flying) .wx .mm{display:none}}
+.pluie-km{margin:14px 0 2px;padding:14px 16px 12px;border:1px solid var(--line);border-radius:14px}
+.pluie-km h3{font:500 .7rem/1.2 var(--f-mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin:0 0 8px}
+.pluie-km ul{list-style:none;margin:0 0 12px;padding:0;display:grid;gap:4px;font-size:.95rem}
+.pluie-km li{display:flex;flex-wrap:wrap;gap:2px 12px}.pluie-km li b{color:#8fd0ff}.pluie-km li span{color:var(--muted)}
+.pluie-km .barres{position:relative;display:flex;align-items:flex-end;gap:1px;height:44px;border-bottom:1px solid var(--line-strong)}
+.pluie-km .barres i{flex:1;min-width:0;height:var(--h);background:var(--c);border-radius:2px 2px 0 0}
+.pluie-km .barres em{position:absolute;top:-4px;bottom:-4px;width:2px;margin-left:-1px;background:var(--fluo)}
+.pluie-km .axe{position:relative;height:30px;margin-top:6px;font:500 .7rem/1.35 var(--f-mono);color:var(--muted)}
+.pluie-km .axe span{position:absolute;white-space:nowrap}.pluie-km .axe b{display:block;font-weight:500;color:var(--fg)}
 .cmp-groupes{position:relative;margin-top:16px;overflow-x:auto}
 .cmp-groupes table{width:100%;border-collapse:collapse;font:500 .86rem/1.3 var(--f-body);min-width:520px}
 .cmp-groupes th,.cmp-groupes td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line)}
@@ -957,7 +968,7 @@ details p{color:var(--muted);margin-top:10px;max-width:46rem}
   <div class="sh reveal"><span class="borne" aria-hidden="true"><b>3</b></span><div>
     <div class="eyebrow" id="reliefEyebrow">Sortie du VCVE · secteur de Serris</div>
     <h2 id="relief-titre">Le vent prévu sur la sortie du dimanche</h2>
-    <p id="reliefLead">La prochaine sortie du calendrier du Vélo Club Val d'Europe, sur le relief et la photo aérienne de l'IGN. Le tracé, les flèches, les nuages et la pluie suivent la prévision à l'heure du départ : les tronçons rouges sont face au vent, et la couleur des flèches donne la force du vent, rafales comprises.</p>
+    <p id="reliefLead">La prochaine sortie du calendrier du Vélo Club Val d'Europe, sur le relief et la photo aérienne de l'IGN. Le tracé, les flèches et les nuages suivent la prévision à l'heure du départ, la pluie celle de l'heure de passage à chaque endroit : les tronçons rouges sont face au vent, et la couleur des flèches donne la force du vent, rafales comprises.</p>
   </div></div>
   <div class="groups" id="groups" role="group" aria-label="Groupe" hidden></div>
   <div class="stage" id="stage">
@@ -967,6 +978,7 @@ details p{color:var(--muted);margin-top:10px;max-width:46rem}
       <div>Rafales<b id="wxGust">…</b></div>
       <div>Temp.<b id="wxTemp">…</b></div>
       <div>Ciel<b id="wxSky">…</b></div>
+      <div hidden class="mm">Pluie<b id="wxRain">…</b></div>
       <div hidden>Route<b id="wxRoad">…</b></div>
     </div>
     <button type="button" class="fly" id="flyBtn" aria-pressed="false" hidden>Survoler le parcours</button>
@@ -976,6 +988,12 @@ details p{color:var(--muted);margin-top:10px;max-width:46rem}
     <button type="button" class="near3d" id="nearBtn" aria-pressed="false" title="Maisons, immeubles et forêts en volume, photo aérienne en haute définition">Vue rapprochée</button>
     <div class="flyhud" id="flyHud" hidden><p hidden><b id="flyAlt"></b><span id="flyPente"></span></p><svg id="flyProfil" viewBox="0 0 1000 40" preserveAspectRatio="none" aria-hidden="true" hidden><defs><linearGradient id="flyFait"><stop offset="0" stop-color="#d7ff3d" stop-opacity=".95"/><stop offset="0" stop-color="#d7ff3d" stop-opacity=".95"/><stop offset="0" stop-color="#fff" stop-opacity=".34"/><stop offset="1" stop-color="#fff" stop-opacity=".34"/></linearGradient></defs><path fill="url(#flyFait)"/></svg><i id="flyBar"></i></div>
     <div class="wscale"><span>Force du vent sur les flèches</span><i></i><em><b>0</b><b>10</b><b>20</b><b>30</b><b>40</b><b>50</b><b>65 km/h</b></em></div>
+  </div>
+  <div class="pluie-km" id="pluieKm" hidden>
+    <h3>Pluie prévue sur le parcours</h3>
+    <ul id="pluieTxt"></ul>
+    <div class="barres" id="pluieBar" aria-hidden="true"></div>
+    <div class="axe" id="pluieAxe" aria-hidden="true"></div>
   </div>
   <div class="stage-foot">
     <div class="legend"><span><i style="background:var(--tail)"></i>Vent de dos</span><span><i style="background:var(--cross)"></i>Travers</span><span><i style="background:var(--head)"></i>Vent de face</span><span id="wxWhen"></span></div>
@@ -1961,6 +1979,7 @@ function brg(p,q){const a=rad(p[0]),b=rad(q[0]),dl=rad(q[1]-p[1]);return(Math.at
     $("wxTemp").textContent=Math.round(c.temperature_2m)+" °C";
     $("wxTemp").parentNode.title="Ressenti "+Math.round(c.apparent_temperature)+" °C";
     $("wxSky").textContent=sky(wx.cloud,wx.rain,c.weather_code);
+    const pb=$("wxRain"),neige=wx.frost===1;pb.parentNode.hidden=!(wx.rain>=.1)||neige;if(wx.rain>=.1)pb.textContent=wx.rain.toFixed(1).replace(".",",")+" mm/h";
     $("wxWhen").textContent=c.quand;
     const rb=$("wxRoad");rb.parentNode.hidden=!c.route;
     if(c.route){rb.textContent=c.route.c.charAt(0).toUpperCase()+c.route.c.slice(1);rb.parentNode.title=c.route.t+" : "+c.route.s;rb.parentNode.className=c.route.l>=3?"alerte":""}
@@ -1971,7 +1990,8 @@ function brg(p,q){const a=rad(p[0]),b=rad(q[0]),dl=rad(q[1]-p[1]);return(Math.at
   const VITESSE={G1:28,G2:25,G3:22};
   function cumKm(pts){const R=6371,o=[0];for(let i=1;i<pts.length;i++){const a=pts[i-1],b=pts[i],dl=rad(b[0]-a[0]),dn=rad(b[1]-a[1]),h=Math.sin(dl/2)**2+Math.cos(rad(a[0]))*Math.cos(rad(b[0]))*Math.sin(dn/2)**2;o.push(o[i-1]+2*R*Math.asin(Math.sqrt(h)))}return o}
   async function meteoParcours(pts,depart){
-    const km=cumKm(pts),tot=km[km.length-1],N=8,samp=[];
+    // un point tous les 3 km environ : la pluie change vite d'un endroit à l'autre
+    const km=cumKm(pts),tot=km[km.length-1],N=Math.max(8,Math.min(25,Math.round(tot/3)+1)),samp=[];
     for(let k=0;k<N;k++){const d=tot*k/(N-1);let i=km.findIndex(v=>v>=d);if(i<0)i=pts.length-1;samp.push({km:d,lat:pts[i][0],lon:pts[i][1]})}
     const ahead=(depart-Date.now())/864e5;
     if(!(ahead>-0.2&&ahead<14))return null;
@@ -1982,9 +2002,22 @@ function brg(p,q){const a=rad(p[0]),b=rad(q[0]),dl=rad(q[1]-p[1]);return(Math.at
     const d0=new Date(depart-864e5).toLocaleDateString("sv-SE",{timeZone:"Europe/Paris"}),d1=new Date(depart+864e5).toLocaleDateString("sv-SE",{timeZone:"Europe/Paris"});
     u.searchParams.set("start_date",d0);u.searchParams.set("end_date",d1);
     if(ahead<=3.5)u.searchParams.set("models","meteofrance_seamless");
+    // dans les 6 heures : la pluie par quart d'heure, plus précise
+    const q=ahead<.25?quartsParcours(samp):null;
     const r=await fetch(u);if(!r.ok)throw 0;let j=await r.json();if(!Array.isArray(j))j=[j];
-    samp.forEach((p,k)=>p.h=j[k].hourly);
+    const Q=await q;samp.forEach((p,k)=>{p.h=j[k].hourly;p.q=Q&&Q[k]});
     return {tot,samp};
+  }
+  async function quartsParcours(samp){
+    try{
+      const u=new URL("https://api.open-meteo.com/v1/forecast");
+      u.searchParams.set("latitude",samp.map(p=>p.lat.toFixed(4)).join(","));u.searchParams.set("longitude",samp.map(p=>p.lon.toFixed(4)).join(","));
+      u.searchParams.set("minutely_15","precipitation");u.searchParams.set("forecast_minutely_15","25");u.searchParams.set("models","meteofrance_arome_france_hd_15min");u.searchParams.set("timeformat","unixtime");
+      const c=new AbortController(),to=setTimeout(()=>c.abort(),6000);
+      try{const r=await fetch(u,{signal:c.signal});if(!r.ok)return null;const j=[].concat(await r.json());
+        // la valeur notée à 14 h 15 est tombée dans le quart d'heure qui précède
+        return j.length===samp.length?j.map(x=>new Map(x.minutely_15.time.map((t,i)=>[t/900-1,x.minutely_15.precipitation[i]]))):null}finally{clearTimeout(to)}
+    }catch(e){return null}
   }
   function wxAtFactory(R,depart,speed){
     const h0=24+(+new Intl.DateTimeFormat("en-GB",{hour:"numeric",hourCycle:"h23",timeZone:"Europe/Paris"}).format(new Date(depart)))+new Date(depart).getMinutes()/60;
@@ -1994,7 +2027,7 @@ function brg(p,q){const a=rad(p[0]),b=rad(q[0]),dl=rad(q[1]-p[1]);return(Math.at
       const v=(S,n)=>{const x=S.h[n];if(!x||x[hi]==null)return null;return x[Math.min(71,hi+1)]!=null?x[hi]*(1-b)+x[Math.min(71,hi+1)]*b:x[hi]};
       const m=n=>{const p=v(P,n),q=v(Q,n);return p==null?q:q==null?p:p*(1-a)+q*a};
       // pluie : cumul de l'heure en cours, noté à la fin de cette heure (sans mélange avec l'heure d'avant)
-      const pl=S=>S.h.precipitation[Math.min(71,hi+1)],p0=pl(P),p1=pl(Q),pluie=p0==null?p1:p1==null?p0:p0*(1-a)+p1*a;
+      const qi=Math.floor((depart+km/speed*3600e3)/9e5),pl=S=>{const x=S.q&&S.q.get(qi);return x!=null?x*4:S.h.precipitation[Math.min(71,hi+1)]},p0=pl(P),p1=pl(Q),pluie=p0==null?p1:p1==null?p0:p0*(1-a)+p1*a;
       const near=a<.5?P:Q,hn=Math.min(71,Math.round(hr));
       const c={time:near.h.time[hn],temperature_2m:m("temperature_2m"),apparent_temperature:m("apparent_temperature"),precipitation:pluie,cloud_cover:m("cloud_cover"),
         weather_code:near.h.weather_code[hn],wind_speed_10m:m("wind_speed_10m"),wind_direction_10m:near.h.wind_direction_10m[hn],wind_gusts_10m:m("wind_gusts_10m"),is_day:near.h.is_day[hn],visibility:m("visibility"),route:window.Chaussee?Chaussee.etat(near.h,hi):null};
@@ -2025,6 +2058,41 @@ function brg(p,q){const a=rad(p[0]),b=rad(q[0]),dl=rad(q[1]-p[1]);return(Math.at
     if(e.dataset.t!==t){e.dataset.t=t;e.textContent=t;e.className=pente>1?"monte":pente<-1?"descend":""}
   }
   let flyR=null,flyKey="";
+  // groupe suivi : celui affiché, ou le premier quand on les compare
+  const suivi=()=>{const fg=group==="all"?(sortie.groupes.G1?"G1":Object.keys(sortie.groupes)[0]):group;return {fg,route:sortie&&fg?sortie.groupes[fg].pts:P,speed:VITESSE[fg]||25,dep:sortie?new Date(sortie.depart).getTime():Date.now()}};
+  // prévision le long du tracé, demandée une fois par groupe
+  function prevision(){
+    const {fg,route,dep}=suivi(),key=(sortie?sortie.depart:"")+fg;
+    if(flyKey!==key){flyKey=key;const p=flyR=meteoParcours(route,dep);p.catch(()=>{if(flyR===p)flyKey=""})}
+    return flyR;
+  }
+  /* Pluie kilomètre par kilomètre, à l'heure de passage du groupe : rideaux de pluie dans la 3D, étiquettes au plus
+     fort de chaque passage pluvieux, et bande sous la 3D. Seuils de Météo-France : faible jusqu'à 3 mm/h, forte dès 8. */
+  const forceP=x=>x>=8?"forte":x>3?"modérée":"faible",teinteP=x=>x>=8?"#a05bff":x>3?"#2f7dff":x>=1?"#4db2ff":"#a5dcff";
+  let pluieT=null;                                 // un relevé par kilomètre environ
+  async function pluieParcours(vw){
+    const {route,speed,dep}=suivi(),km=cumKm(route),tot=km.at(-1),box=$("pluieKm");
+    let at=null;try{const R=await prevision();if(R)at=wxAtFactory(R,dep,speed)}catch(e){}
+    await weather;if(view!==vw)return;
+    const n=Math.max(20,Math.round(tot)),t=[];
+    for(let i=0;i<=n;i++){
+      const u=i/n,c=at?at(u):lastC;if(!c)continue;
+      let k=km.findIndex(v=>v>=u*tot);if(k<0)k=route.length-1;
+      const w=toWx(c);t.push({u,km:u*tot,lat:route[k][0],lon:route[k][1],mm:w.rain<.05?0:w.rain,wet:w.wet,neige:w.frost===1,h:dep+u*tot/speed*3600e3});
+    }
+    pluieT=at&&t.length>n?t:null;
+    // passages sous la pluie : à moins de 3 km d'écart, c'est le même
+    const seg=[];for(const p of t)if(p.mm>=.1&&!p.neige){const s=seg.at(-1);if(s&&p.km-s.b.km<3){s.b=p;if(p.mm>s.m.mm)s.m=p}else seg.push({a:p,b:p,m:p})}
+    const T=x=>window.I18N?I18N.t(x):x,f1=x=>x.toFixed(1).replace(".",",");
+    vw.setPluie(t.length?t:null,at?seg.slice().sort((a,b)=>b.m.mm-a.m.mm).slice(0,light?2:3).map(s=>({text:T("Pluie "+f1(s.m.mm)+" mm/h"),lat:s.m.lat,lon:s.m.lon})):null);
+    box.hidden=!pluieT;if(!pluieT)return;
+    const hh=x=>new Date(x).toLocaleTimeString("fr-FR",{hour:"numeric",minute:"2-digit",timeZone:"Europe/Paris"}).replace(":"," h ").replace(" h 00"," h"),top=Math.max(2,...t.map(p=>p.mm));
+    const li=seg.map(s=>`<li><b>${"Pluie "+forceP(s.m.mm)}</b> <span>${"du km "+Math.round(s.a.km)+" au km "+Math.round(s.b.km)}</span> <span>${"de "+hh(s.a.h)+" à "+hh(s.b.h)}</span> <span>${"au plus fort "+f1(s.m.mm)+" mm/h"}</span></li>`);
+    $("pluieTxt").innerHTML=li.length?li.join(""):`<li><b>${t.some(p=>p.neige&&p.mm)?"Neige prévue, pas de pluie":"Pas de pluie prévue sur le parcours"}</b></li>`;
+    $("pluieBar").innerHTML=t.map(p=>`<i title="${T("km "+Math.round(p.km))} · ${hh(p.h)} · ${f1(p.neige?0:p.mm)} mm/h" style="--h:${p.mm&&!p.neige?Math.max(12,Math.sqrt(p.mm/top)*100).toFixed(0):0}%;--c:${teinteP(p.mm)}"></i>`).join("")+`<em id="pluieIci" hidden></em>`;
+    const pas=tot>120?50:tot>60?20:10;let ax="";for(let d=0;d<tot-pas*.4;d+=pas)ax+=`<span style="left:${(d/tot*100).toFixed(2)}%"><b>${"km "+d}</b>${hh(dep+d/speed*3600e3)}</span>`;
+    $("pluieAxe").innerHTML=ax;
+  }
   async function startFly(){
     if(!view)return;
     const btn=$("flyBtn");
@@ -2033,20 +2101,17 @@ function brg(p,q){const a=rad(p[0]),b=rad(q[0]),dl=rad(q[1]-p[1]);return(Math.at
       btn.classList.toggle("paused",p);btn.title=p?"Reprendre le survol":"Mettre en pause";btn.setAttribute("aria-label",btn.title);
       return;
     }
-    const fg=group==="all"?(sortie.groupes.G1?"G1":Object.keys(sortie.groupes)[0]):group;
-    const route=sortie&&fg?sortie.groupes[fg].pts:P,speed=VITESSE[fg]||25;
-    const dep=sortie?new Date(sortie.depart).getTime():Date.now();
+    const {fg,route,speed,dep}=suivi();
     btn.disabled=true;btn.textContent="Préparation du survol…";
-    const key=(sortie?sortie.depart:"")+fg;
-    if(flyKey!==key){flyKey=key;try{flyR=await meteoParcours(route,dep)}catch(e){flyR=null}}
+    let R=null;try{R=await prevision()}catch(e){}
     btn.disabled=false;
-    const at=flyR?wxAtFactory(flyR,dep,speed):(u=>lastC?{...lastC,quand:"Au km "+Math.round(u*cumKm(route).at(-1))+" · météo du départ"}:null);
+    const at=R?wxAtFactory(R,dep,speed):(u=>lastC?{...lastC,quand:"Au km "+Math.round(u*cumKm(route).at(-1))+" · météo du départ"}:null);
     const bar=$("flyBar"),pr=profil(sortie&&fg?sortie.groupes[fg]:null);montrerProfil(pr);if(pr)avancerProfil(pr,0);$("flyHud").hidden=false;
     btn.textContent="Mettre en pause";btn.setAttribute("aria-pressed","true");btn.title="Mettre en pause";btn.setAttribute("aria-label","Mettre en pause");btn.classList.remove("paused");stage.classList.add("flying");
     view.flyover({seconds:matchMedia("(max-width:720px)").matches?45:60,
       wxAt:u=>{const c=at(u);if(!c)return null;paintWx(c,toWx(c));return toWx(c)},
-      onStep:u=>{bar.style.width=(u*100).toFixed(1)+"%";if(pr)avancerProfil(pr,u)},
-      onEnd:()=>{$("nearBtn").setAttribute("aria-pressed","false");$("nearBtn").textContent="Vue rapprochée";$("flyHud").hidden=true;btn.textContent="Survoler le parcours";btn.setAttribute("aria-pressed","false");btn.removeAttribute("title");btn.removeAttribute("aria-label");btn.classList.remove("paused");stage.classList.remove("flying","near");if(lastC)showWx(lastC)}});
+      onStep:u=>{const e=$("pluieIci");if(e){e.hidden=false;e.style.left=(u*100).toFixed(1)+"%"}bar.style.width=(u*100).toFixed(1)+"%";if(pr)avancerProfil(pr,u)},
+      onEnd:()=>{const e=$("pluieIci");if(e)e.hidden=true;$("nearBtn").setAttribute("aria-pressed","false");$("nearBtn").textContent="Vue rapprochée";$("flyHud").hidden=true;btn.textContent="Survoler le parcours";btn.setAttribute("aria-pressed","false");btn.removeAttribute("title");btn.removeAttribute("aria-label");btn.classList.remove("paused");stage.classList.remove("flying","near");if(lastC)showWx(lastC)}});
   }
   const weather=sortieP.then(async s=>{
     sortie=s;
@@ -2055,7 +2120,7 @@ function brg(p,q){const a=rad(p[0]),b=rad(q[0]),dl=rad(q[1]-p[1]);return(Math.at
       const dep=new Date(s.depart);
       $("reliefEyebrow").textContent="Sortie du VCVE · "+jour(dep)+" à "+fmtH(s.depart.slice(0,16).replace("T"," "));
       $("relief-titre").translate=false;$("relief-titre").textContent=s.titre.replace(/\s*\.\s*RDV.*$/i,"");
-      $("reliefLead").innerHTML="La prochaine sortie du calendrier du Vélo Club Val d'Europe, sur le relief et la photo aérienne de l'IGN. Le tracé, les flèches, les nuages et la pluie suivent la prévision à l'heure du départ : les tronçons rouges sont face au vent, et la couleur des flèches donne la force du vent, rafales comprises."+(s.url?` <a href="${encodeURI(s.url)}">Voir le rendez-vous sur vcve.fr</a>`:"");
+      $("reliefLead").innerHTML="La prochaine sortie du calendrier du Vélo Club Val d'Europe, sur le relief et la photo aérienne de l'IGN. Le tracé, les flèches et les nuages suivent la prévision à l'heure du départ, la pluie celle de l'heure de passage à chaque endroit : les tronçons rouges sont face au vent, et la couleur des flèches donne la force du vent, rafales comprises."+(s.url?` <a href="${encodeURI(s.url)}">Voir le rendez-vous sur vcve.fr</a>`:"");
       try{showWx(await meteo(g0.pts[0][0],g0.pts[0][1],dep.getTime()))}catch(e){try{showWx(await meteo(48.8535,2.788))}catch(e2){noWx()}}
     }else{
       $("reliefEyebrow").textContent="En direct · secteur de Serris";
@@ -2138,7 +2203,7 @@ function brg(p,q){const a=rad(p[0]),b=rad(q[0]),dl=rad(q[1]-p[1]);return(Math.at
   // le script et le premier fichier du relief, demandés en même temps et une seule fois ; après un échec, on pourra redemander
   function fichiers3D(){
     if(!apercu){const a=apercu=telecharger("js/relief/"+TUILES.fichiers[light?"mobile":"bureau"]);a.catch(()=>{if(apercu===a)apercu=null})}
-    if(!mod){const m=mod=charger3D("js/relief3d.js?v=87f59c10d3");m.catch(()=>{if(mod===m)mod=null})}
+    if(!mod){const m=mod=charger3D("js/relief3d.js?v=1ba28f6f0a");m.catch(()=>{if(mod===m)mod=null})}
     return {mod,apercu};
   }
   /* Préchargement : une fois la page affichée, au premier geste du visiteur (défilement, appui, touche), ou après 2 s de
@@ -2177,7 +2242,7 @@ function brg(p,q){const a=rad(p[0]),b=rad(q[0]),dl=rad(q[1]-p[1]);return(Math.at
     view=vw;clearTimeout(lentT);msg.remove();msg=null;$("flyBtn").hidden=false;$("radarBtn").hidden=false;
     if(radarOn){radarOn=false;toggleRadar()}
     if(wx)view.setWeather(wx);
-    tableauGroupes();
+    tableauGroupes();pluieParcours(vw).catch(console.error);
     if(!all){
       view.addMarkers(reperes(route));
       cafes(route).then(cs=>{if(view!==vw||!cs.length)return;vw.addMarkers(cs.map(c=>({kind:"cafe",text:(c.nom?c.nom:c.type)+" · km "+Math.round(c.km),lat:c.lat,lon:c.lon})))}).catch(()=>{});

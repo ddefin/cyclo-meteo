@@ -122,7 +122,9 @@ export async function ouvrir(el, adresses, donnees, dire = () => { }) {
   const PENTE = [[-99, "#4aa3ff"], [-2, "#8aa29a"], [2, "#7bd96b"], [4, "#ffd23f"], [7, "#ff8c2e"], [10, "#ff3d5a"]];
   // la prévision à l'heure de passage, tout au long du parcours : une mesure tous les 1/160 du trajet
   const N = 160; let prevu = [];
-  const prevoir = () => { prevu = Array.from({ length: N + 1 }, (_, i) => { const d = i / N * D.total, w = D.meteo(d); return { d, pluie: w.rain, neige: w.code >= 71 && w.code <= 77 || w.code === 85 || w.code === 86, rafale: w.gust, glace: w.glace }; }); };
+  const prevoir = () => { prevu = Array.from({ length: N + 1 }, (_, i) => { const d = i / N * D.total, w = D.meteo(d); return { d, wet: w.wet, pluie: w.rain, neige: w.code >= 71 && w.code <= 77 || w.code === 85 || w.code === 86, rafale: w.gust, glace: w.glace }; }); };
+  // la pluie prévue à l'heure de passage, posée à sa place dans le paysage
+  const pleuvoir = () => { if (vue) vue.setPluie(prevu.map(p => { const q = point(p.d); return { lat: q.lat, lon: q.lon, mm: p.pluie, neige: p.neige, wet: p.wet }; })); };
   // ce qui attend le cycliste dans les 40 prochains kilomètres
   function suite(d) {
     const i0 = Math.min(N, Math.ceil(d / D.total * N)), ici = prevu[Math.max(0, i0 - 1)], dans = i => `dans ${Math.max(1, Math.round((prevu[i].d - d) / 1000))} km, vers ${D.info(prevu[i].d).heure}`, voir = f => { for (let i = i0; i <= N && prevu[i].d - d < 40e3; i++) if (f(prevu[i])) return i; return -1; };
@@ -201,11 +203,11 @@ export async function ouvrir(el, adresses, donnees, dire = () => { }) {
 
   function fermer() { fini = true; abandon.abort(); io.disconnect(); ro.disconnect(); T.finir(); if (vue) try { vue.destroy(); } catch (e) { } vue = null; if (el.classList.contains("plein")) document.documentElement.classList.remove("v3-bloque"); el.classList.remove("plein", "vol", "suivi"); el.innerHTML = ""; }
   try { await monter(); } catch (e) { fermer(); throw e; }
-  prevoir(); boutons(); placer(0);
+  prevoir(); pleuvoir(); boutons(); placer(0);
   return {
     moteur: () => vue, fond: () => fond, d: donnees,
     // seule la météo ou l'heure change : le décor reste ; autre tracé : la page ouvre une nouvelle vue
-    maj(d) { if (d.trace !== D.trace) return false; D = d; prevoir(); if (enVol()) vue.stopFly(false); couleurs(); vue.teindre(); ensemble(); if (d.jour !== jourNeige) { jourNeige = d.jour; neiger(vue); } placer(0); $(".v3-info").hidden = true; boutons(); return true; },
+    maj(d) { if (d.trace !== D.trace) return false; D = d; prevoir(); if (enVol()) vue.stopFly(false); couleurs(); vue.teindre(); pleuvoir(); ensemble(); if (d.jour !== jourNeige) { jourNeige = d.jour; neiger(vue); } placer(0); $(".v3-info").hidden = true; boutons(); return true; },
     couleurs() { couleurs(); vue.teindre(); profil(); },
     montrer(d) { if (d === null || (enVol() && !arrete())) return; if (enVol()) return; placer(d); $(".v3-info").hidden = false; vue.setWeather(D.meteo(d)); },
     survoler: () => voler(true), arreter: () => { if (enVol()) { vue.pauseFly(true); boutons(); } vue.veille(true); }, aller: d => voler(false, d), pres: v => { vue.setNear(v); boutons(); }, redim() { vue.veille(false); profil(); }, fermer

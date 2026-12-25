@@ -156,6 +156,7 @@ export function makeSurface(E) {
     })();
     const wp = positionWorld, fond = texture(s.fond.texture, vUv), geo = texture(s.geo.texture, vUv);
     let col = H2(fond.rgb);
+    const wet = E.pluie.mouille(wp, uWet);
     const kBois = smoothstep(0.55, 0.92, fond.a), kEau = smoothstep(0.42, 0.08, fond.a).mul(E.gel(positionWorld).oneMinus());
     col = E.finesse(col, kBois);                   // photo plus fine autour du cycliste
     // houppiers : relief des cimes, creux sombres entre les arbres, un arbre un peu différent de l'autre
@@ -167,7 +168,7 @@ export function makeSurface(E) {
     col = col.mul(smoothstep(0.3, 0.75, length(gn)).mul(kBois).mul(0.42).oneMinus());
     // givre, neige, pluie
     col = mix(col, vec3(0.8, 0.84, 0.9), max(uFrost.mul(mix(0.82, 0.35, kBois)), E.neige(sqrt(max(float(1).sub(dot(gn, gn)), 0)), gn.y).mul(mix(0.96, 0.5, kBois))).mul(kEau.oneMinus()));
-    col = col.mul(uWet.mul(0.3).oneMinus());
+    col = col.mul(wet.mul(0.36).oneMinus());
     // bord des tuiles : fondu dans le paysage lointain
     const bord = min(float(W / 2).sub(abs(wp.x)), float(D / 2).sub(abs(wp.z)));
     const fondu = smoothstep(0.2, 3, bord.add(texture3D(bruit, vec3(wp.x.mul(0.11), 0.5, wp.z.mul(0.11)), 0).r.sub(0.5).mul(3))).oneMinus().mul(E.uBord.oneMinus());
@@ -179,7 +180,7 @@ export function makeSurface(E) {
     const { rgb, k: rk } = E.radar(wp);
     m.colorNode = vec4(mix(col, rgb, rk), 1);
     m.aoNode = mix(float(1), geo.b.mul(mix(float(1), cime.mul(0.5).add(0.6), kBois)), fondu.oneMinus());
-    m.roughnessNode = mix(float(1).sub(uWet.mul(kBois.oneMinus()).mul(0.2)), 0.12, kEau);
+    m.roughnessNode = mix(float(1).sub(wet.mul(kBois.oneMinus()).mul(0.32)), 0.12, kEau);
     // houppiers nus : la lumière les traverse, leur relief se marque moins
     const kC = kBois.mul(uHiver.mul(-0.3).add(0.75));
     const nW = normalize(vec3(gn.x.add(nc.x.mul(kC)).mul(fondu.mul(0.8).oneMinus()), sqrt(max(float(1).sub(dot(gn, gn)), 0.05)), gn.y.add(nc.y.mul(kC)).mul(fondu.mul(0.8).oneMinus())).add(E.rides(wp, kEau)));
