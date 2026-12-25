@@ -28,7 +28,6 @@ export function makeBosquet(E) {
       const m = couche(o), t = texture(M.atlas, uv()), lod = max(0, max(fwidth(uv().x.mul(1536)), fwidth(uv().y.mul(512))).log2());
       const f = sin(t2.t.mul(6.5).add(dot(positionLocal, vec3(900, 700, 1100)))).mul(t2.v.div(40).mul(0.00016).add(0.00003));
       m.colorNode = vec4(mix(t.rgb.mul(attribute("ombre", "float")), vec3(blancK), neige.mul(smoothstep(0.1, 0.7, normalWorldGeometry.y)).mul(0.6)), 1);
-      
       const a = min(t.a.mul(lod.mul(gras).add(1)), 1); m.maskShadowNode = t.a.greaterThan(0.35);      // l'ombre suit les feuilles, pas le rectangle de l'image
       m.opacityNode = a.mul(recul).mul(voile); m.positionNode = place(balance(h).add(vec3(f, f.mul(0.6), f.negate()))); return m;
     };
@@ -40,7 +39,7 @@ export function makeBosquet(E) {
     // ramilles à contre-jour : on n'en voit que le côté à l'ombre
     nue.colorNode = vec4(nue.colorNode.rgb.mul(mix(1, 0.4, smoothstep(-0.2, 0.8, contre))), 1);
     // ramilles : lumière diffuse d'un houppier transparent, sans face noire ; les ombres reçues sont adoucies
-    nue.normalNode = normalize(normalize(normalViewGeometry).mul(0.5).add(transformDirection(normalize(vec3(0, 0.7, 0).add(E.sunDir)), cameraViewMatrix)));
+    nue.normalNode = normalize(normalize(normalViewGeometry).mul(0.5).add(transformDirection(normalize(vec3(0, 0.9, 0).add(E.sunDir.mul(0.45))), cameraViewMatrix)));
     if (CS) nue.receivedShadowNode = o => o.mul(0.92).add(0.02);
     const poser = (nom, mat, branches) => {
       const g = M.maille(nom, {}); g.setAttribute("centre", new InstancedBufferAttribute(new Float32Array(MAX * 3), 3));
