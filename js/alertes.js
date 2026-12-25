@@ -49,7 +49,7 @@ window.Alertes=(function(){
     else if(!possible())h=ios&&!installee()
       ?'<b>Me prévenir si la météo change</b><p>Sur iPhone, les alertes marchent depuis l\'appli : ajoutez-la à l\'écran d\'accueil, puis refaites l\'analyse dans l\'appli.</p><button class="btn ghost" type="button" data-install>Installer l\'appli</button>'
       :'<b>Me prévenir si la météo change</b><p>'+(ios?"Les alertes demandent iOS 16.4 ou plus récent.":"Ce navigateur ne sait pas recevoir de notifications.")+'</p>';
-    else h='<b>Me prévenir si la météo change</b><p>Une notification si la pluie, le vent ou le verglas changent la donne avant le départ.</p><button class="btn primary" type="button" data-al="go"'+(occupe?" disabled":"")+'>Me prévenir</button><p class="note">Quelques points du parcours (à 1 km près), l\'heure et l\'adresse de notification de l\'appareil sont enregistrés, puis effacés au départ.</p>';
+    else h='<b>Me prévenir si la météo change</b><p>Une notification si la pluie, le vent ou le verglas changent la donne avant le départ.</p><button class="btn primary" type="button" data-al="go"'+(occupe?" disabled":"")+'>Me prévenir</button><p class="note">Le nom du parcours, quelques points (à 1 km près), l\'heure et l\'adresse de notification de l\'appareil sont enregistrés, puis effacés au départ. <a href="mentions-legales.html#confidentialite">Confidentialité</a></p>';
     box.innerHTML=h+'<p class="note'+(err?" err":"")+'" role="status">'+(msg||"")+'</p>';box.hidden=false;
   }
 

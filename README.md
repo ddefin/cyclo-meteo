@@ -4,6 +4,8 @@ Page d'accueil du site météo pour cyclotouristes : pluie heure par heure (Mét
 
 Site statique : `index.html` et `analyse.html`, servis tels quels.
 
+`mentions-legales.html` : mentions légales et confidentialité, liées dans le pied de page et dans le bloc des alertes. À mettre à jour dès que le site enregistre une nouvelle donnée ou appelle un nouveau service.
+
 ## Pages et design
 
 - `css/site.css` : feuille commune (couleurs, typographies, en-tête, pied de page, boutons, formulaires). Thème clair ou sombre selon le système, avec un bouton pour choisir (mémorisé). Le héros et la section 3D restent toujours sombres (classe `.dark`).
