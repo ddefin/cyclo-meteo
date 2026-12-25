@@ -33,7 +33,8 @@ export function makeBosquet(E) {
       m.opacityNode = a.mul(recul).mul(voile); m.positionNode = place(balance(h).add(vec3(f, f.mul(0.6), f.negate()))); return m;
     };
     const contre = dot(positionWorld.sub(cameraPosition).normalize(), E.sunDir);
-    const feuille = carte({ roughness: 0.75 }, 0.16, 1.2), nue = carte({ roughness: 1, alphaTest: 0.3 }, 0.1, 2.5), aiguille = carte({ roughness: 0.9 }, 0.16, 5);
+    // ramilles : là où l'image est lissée (MSAA), leur transparence donne directement la part de chaque pixel couverte ; sinon un seuil
+    const feuille = carte({ roughness: 0.75 }, 0.16, 1.2), nue = carte({ roughness: 1, alphaTest: E.msaa ? 0 : 0.3 }, E.msaa ? 0.05 : 0.1, 2.5), aiguille = carte({ roughness: 0.9 }, 0.16, 5);
     // feuilles traversées par le soleil : elles rayonnent à contre-jour
     feuille.emissiveNode = diffuseColor.rgb.mul(E.uSoleil).mul(pow(max(contre, 0), 3).mul(0.8).add(0.1)).mul(vec3(0.3, 0.33, 0.1)).div(Math.PI);
     // ramilles : lumière diffuse d'un houppier transparent, sans face noire ; les ombres reçues sont adoucies
