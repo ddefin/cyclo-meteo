@@ -173,7 +173,10 @@ function cardsGeometry(nb) {
 }
 import { makeDecor } from "./decor.js";
 import { makeTapis } from "./tapis.js";
+import { makeBosquet } from "./bosquet.js";
+import { lireModeles } from "./modeles.js";
 const _v = new Vector3();
+let modeles = null;                                // gardés d'un parcours à l'autre
 
 export function makeProche(E) {
   const { scene, light } = E;
@@ -259,6 +262,7 @@ export function makeProche(E) {
   const nappes = [nappe(hiU.farCv, hiU.farTex, hiU.uFarK, hiU.uFarBox, 14), nappe(hiU.far2Cv, hiU.far2Tex, hiU.uFar2K, hiU.uFar2Box, 15)];
   function loin(p, dir) {
     if (!p) return nappes.forEach(n => n.vider());
+    if (!light) equiper();                           // les modèles arrivent avant qu'on se rapproche
     nappes.forEach((n, k) => { const a = k ? 0.2 : light ? 0.6 : 2; n.poser(E.toLon(p.x + dir.x * a), E.toLat(p.z + dir.z * a)); });
   }
 
@@ -658,6 +662,8 @@ export function makeProche(E) {
     const d = force.mul(osc).mul(h2).mul(0.0014);
     return vec3(p.x.add(vDir.x.mul(d)), p.y.sub(d.mul(0.12)), p.z.add(vDir.y.mul(d)));
   };
+  // les arbres les plus proches sont modelés dans Blender (src/bosquet.js) et remplacent ceux d'ici, sauf les feuillus nus de l'hiver
+  const bosquet = makeBosquet({ ...E, balance, recul }), { place: ecarter, voile: relais } = bosquet.simple;
   const trunks = mk(trunkGeo, treeMat({ color: 0x4d4136, roughness: 1 }), MAXT, true);
   leafGeo.scale(0.8, 0.8, 0.8);                          // cœur plein, un peu plus petit, sous les touffes
   // feuillage : le bruit 3D des nuages, à l'échelle des branches, creuse la couronne (clair-obscur) et déchire son contour
@@ -707,6 +713,7 @@ export function makeProche(E) {
     const b = balance(float(0.85)), f = sin(vT.mul(6.5).add(dot(positionLocal, vec3(900, 700, 1100)))).mul(vMoy.div(40).mul(0.00016).add(0.00003));
     cards.material.positionNode = b.add(vec3(f, f.mul(0.6), f.negate()));
   }
+  for (const m of [trunks, leaves, cards, cones]) { m.material.positionNode = ecarter(m.material.positionNode); m.material.opacityNode = m.material.opacityNode.mul(relais); }
   for (const m of [leaves, cards, cones, bare]) m.setColorAt(0, _c.set(0x557744));
   let reposes = 0; const tapis = makeTapis({ ...E, reposes: () => reposes }, { VS, cells, CLO, CLA, MS, arbre: bareGeo, branches: bTex, ESP });
   const all = [trunks, leaves, cards, cones, bare];
@@ -721,6 +728,7 @@ export function makeProche(E) {
   function populate(x0, z0, xp = x0, zp = z0) {
     popAt = { x: x0, z: z0 }; pousser();
     const month = new Date(E.time()).getMonth(), winter = month >= 10 || month <= 2, autumn = month === 9;
+    bosquet.debut(); habiller(winter);
     let nT = 0, nL = 0, nF = 0, nC = 0, nB = 0;
     const r2 = R * R;
     // un arbre : classe (zone de végétation IGN, 9 = isolé), hauteur H et rayon de couronne cr (m, ou 0 : d'après H)
@@ -731,12 +739,14 @@ export function makeProche(E) {
       const lum = (r + g + b) / 3;
       const conifer = cls === 2 || (cls === 3 && hA < 0.45) || (cls === 9 && g > r * 1.25 && lum < 0.18 && hA < 0.3);
       const y = E.hy(E.elevXZ(x, z)) - 0.0015, Hs = H * VS, Hm = H / 1000, rot = hA * 6.28;
+      const pres2 = (x - xp) ** 2 + (z - zp) ** 2 < 0.36;          // à portée du cycliste avant la prochaine plantation
       const ici = (m, i) => { m.geometry.attributes.centre.setXYZ(i, x, y + Hs * 0.55, z); return i; };
       if (conifer) {
         const cw = Math.max(0.0025, cr ? Math.min(cr * 2, H * 0.48) / 1000 : Hm * 0.42);
         _o.position.set(x, y, z); _o.rotation.set(0, rot, 0); _o.scale.set(0.035 / 100, Hs * 0.35, 0.035 / 100); _o.updateMatrix(); trunks.setMatrixAt(ici(trunks, nT++), _o.matrix);
         _o.scale.set(cw, Hs, cw); _o.updateMatrix(); cones.setMatrixAt(ici(cones, nC), _o.matrix);
-        cones.setColorAt(nC++, tc.copy(dark).offsetHSL((hB - 0.5) * 0.03, 0, (hA - 0.5) * 0.08)); return;
+        cones.setColorAt(nC++, tc.copy(dark).offsetHSL((hB - 0.5) * 0.03, 0, (hA - 0.5) * 0.08));
+        if (pres2) bosquet.ajouter(x, y, z, Hs, cw * 1.1, rot, hB < 0.5 ? 3 : 4, tc.lerp(_w.setScalar((tc.r + tc.g + tc.b) / 3), 0.25).multiplyScalar(1.7)); return;
       }
       const narrow = cls === 4;
       const wR = cr ? cr / 1000 * (0.9 + hB * 0.2) : Hm * (narrow ? 0.17 : cls === 5 || cls === 7 ? 0.4 : 0.32) * (0.85 + hB * 0.3);
@@ -754,6 +764,7 @@ export function makeProche(E) {
         _o.scale.set(wR * ko, crownH * ko, wR * ko); _o.updateMatrix(); leaves.setMatrixAt(ici(leaves, nL), _o.matrix);
         tc.setRGB(r, g, b, SRGBColorSpace).lerp(green, 0.45).offsetHSL((hA - 0.5) * 0.04, 0, (hB - 0.5) * 0.08);
         if (autumn) tc.lerp(_w.set(hA < 0.5 ? 0xb0742c : 0xc29a3a), 0.45);
+        if (pres2) bosquet.ajouter(x, y, z, Hs, Math.min(wR * 2.3, Hs * 1.1), rot, narrow ? 1 : Math.floor(hB * 2.999), _w.copy(tc).multiplyScalar(2));
         if (pres) cards.setColorAt(nF++, _w.copy(tc).multiplyScalar(1.7));
         leaves.setColorAt(nL++, tc.multiplyScalar(pres ? 0.2 : 0.8));        // l'intérieur de la couronne est à l'ombre
       }
@@ -864,9 +875,49 @@ export function makeProche(E) {
       place(l.th, hip, knee); place(l.sh, knee, ped);
     });
   }
+  // --- cyclistes et vélos modelés dans Blender : ils remplacent les formes simples dès que leur fichier est là ---
+  const HAN = [0.085, 1.01, -0.19], CUI = 0.43, TIB = 0.41, BOI = [0.29, -0.06], MAN = 0.17;      // hanche, cuisse, tibia, boîtier, manivelle : comme dans modeles.py
+  const matM = new MeshStandardNodeMaterial(); matM.colorNode = vec4(vertexColor().rgb, 1); matM.roughnessNode = attribute("aspect", "vec2").x; matM.metalnessNode = attribute("aspect", "vec2").y;
+  const feuxM = mergeGeometries([boule(V(0, 0.94, 0.45), 0.03, 0.03, 0.03, 0xfff2d8), boule(V(0, 0.87, -0.425), 0.03, 0.03, 0.03, 0xff1a10)]);
+  const PEAUX = [0xc99a7a, 0xb98662, 0xd8ad8c, 0x8a5a3c, 0xcfa07e]; let M3 = null, tenue = null, demande = false;
+  function poseM(r) {
+    r.ped.rotation.x = r.crank;
+    for (const l of r.membres) {
+      // pied : la pointe plonge un peu en remontant ; cheville, puis genou à l'intersection de la cuisse et du tibia
+      const a = r.crank + (l.k > 0 ? Math.PI : 0), t = -0.12 + 0.18 * Math.cos(a - 1.9), c = Math.cos(t), s = Math.sin(t);
+      const ay = BOI[0] + MAN * Math.cos(a) + 0.105 * c + 0.13 * s, az = BOI[1] + MAN * Math.sin(a) + 0.105 * s - 0.13 * c, dy = ay - HAN[1], dz = az - HAN[2], d = Math.hypot(dy, dz);
+      const h = Math.atan2(-dz, -dy) - Math.acos(Math.min(1, (CUI * CUI + d * d - TIB * TIB) / (2 * CUI * d))), ky = HAN[1] - CUI * Math.cos(h), kz = HAN[2] - CUI * Math.sin(h);
+      l.cuisse.rotation.x = h; l.tibia.position.set(0.09 * l.k, ky, kz); l.tibia.rotation.x = Math.atan2(kz - az, ky - ay); l.pied.position.set(0.1 * l.k, ay, az); l.pied.rotation.x = t;
+    }
+  }
+  // l'hiver : manches longues et jambières
+  function habiller(hiver) {
+    if (!M3 || tenue === hiver) return; tenue = hiver;
+    PELOTON.forEach((r, i) => {
+      const [maillot, cadre, casque] = r.coul, peau = PEAUX[i], T = { maillot, bande: maillot === 0x17191c || i % 2 ? 0xf2f2ee : 0x1b1e22, cadre, casque, peau, visage: peau, soulier: i % 2 ? 0x1b1d20 : 0xf2f2f2, bras: hiver ? maillot : peau, jambe: hiver ? 0x1d2024 : peau };
+      const g = n => M3.maille(n, T), q = { corps: g("corps"), cuisse: g("cuisse"), tibia: g("tibia"), pied: g("pied") };
+      if (r.pose) { for (const [m, n] of r.pieces) { m.geometry.dispose(); m.geometry = q[n]; } return; }
+      r.g.clear(); r.pieces = []; const m = (geo, n) => { const o = new Mesh(geo, matM); o.castShadow = o.receiveShadow = CS; r.g.add(o); if (n) r.pieces.push([o, n]); return o; };
+      m(q.corps, "corps"); r.wheels = AXE.map(p => { const w = m(M3.roue); w.position.copy(p); return w; }); r.ped = m(M3.pedalier); r.ped.position.set(0, ...BOI);
+      r.membres = [-1, 1].map(k => { const l = { k, cuisse: m(q.cuisse, "cuisse"), tibia: m(q.tibia, "tibia"), pied: m(q.pied, "pied") }; l.cuisse.position.set(HAN[0] * k, HAN[1], HAN[2]); return l; });
+      r.feux.geometry = feuxM; r.g.add(r.feux); r.pose = poseM; poseM(r);
+    });
+  }
+  function equiper() {
+    if (demande || !E.modeles || typeof DecompressionStream === "undefined") return; demande = true;
+    (modeles ||= E.modeles().then(lireModeles)).then(M => {
+      if (fini) return; M3 = { maille: M.maille, roue: M.maille("roue", {}), pedalier: M.maille("pedalier", {}) };
+      // touffes de feuilles à moyenne distance : mêmes rameaux que les arbres modelés, ramenés dans une sphère de rayon 1
+      const g = M.maille("feuilles-loin", {}); g.computeBoundingBox(); const b = g.boundingBox, c = b.getCenter(new Vector3()), d = b.getSize(new Vector3()); g.translate(-c.x, -c.y, -c.z); g.scale(2.1 / d.x, 2.1 / d.y, 2.1 / d.z);
+      const n = g.attributes.normal; g.setAttribute("centre", cards.geometry.attributes.centre); for (let i = 0; i < n.count; i++) { _v.fromBufferAttribute(n, i).normalize(); n.setXYZ(i, _v.x, _v.y, _v.z); }
+      cards.geometry.dispose(); cards.geometry = g; cards.material.map = M.atlas; cards.material.needsUpdate = true;
+      bosquet.installer(M); popAt = null; E.kick();
+    }).catch(e => { modeles = null; demande = false; console.warn("Modèles détaillés absents, formes simples gardées", e); });
+  }
+  let fini = false;
   // place de chacun par rapport au premier : avance et écart latéral (km), à l'échelle des vélos
   const PELOTON = [[0, 0, 0xd7ff3d, 0x22262a, 0xf4f4f4], [-0.0065, 0.0017, 0x2f7fe0, 0xd9dde0, 0x17191c], [-0.0085, -0.0016, 0xf2f2ee, 0xc0392b, 0xd7ff3d], [-0.0146, 0.001, 0xe8532f, 0x22262a, 0xf4f4f4], [-0.0166, -0.0017, 0xd7ff3d, 0x2f7fe0, 0x17191c]]
-    .slice(0, light ? 3 : 5).map(([av, cote, ...c]) => ({ av, cote, ...coureur(...c) }));
+    .slice(0, light ? 3 : 5).map(([av, cote, ...c]) => ({ av, cote, coul: c, ...coureur(...c) }));
 
   // appelé à chaque image du survol en vue rapprochée
   // place(d) → { p, dir } : point du tracé à d km du cycliste de tête, posé au sol
@@ -882,8 +933,9 @@ export function makeProche(E) {
         for (const w of r.wheels) w.rotation.x += Math.min(dm / 0.34, 0.9);      // plafonné : sinon la roue semble tourner à l'envers
         r.crank += Math.min(dm / 2.2, 0.28);
       }
-      pose(r); r.lastP = q.clone();
+      (r.pose || pose)(r); r.lastP = q.clone();
     }
+    bosquet.update(p, dir);
     const ax = p.x + dir.x * 0.5, az = p.z + dir.z * 0.5, lon = E.toLon(ax), lat = E.toLat(az);
     const ci = Math.floor(E.toLon(p.x) / CLO), cj = Math.floor(E.toLat(p.z) / CLA);
     if (!centre || centre.ci !== ci || centre.cj !== cj) { centre = { ci, cj }; want(lon, lat, 1.8); forget(lon, lat); drawPatch(); }
@@ -898,12 +950,12 @@ export function makeProche(E) {
     for (const m of all) m.visible = on;
     for (const r of PELOTON) { r.g.visible = on; r.lastP = null; }
     for (const c of cells.values()) { if (c.mesh) c.mesh.visible = on; if (c.decor) c.decor.visible = on; if (c.prov) c.prov.visible = on; }
-    decor.setOn(on); tapis.setOn(on);
+    decor.setOn(on); tapis.setOn(on); bosquet.setOn(on); if (on) equiper();
     if (!on) { centre = null; popAt = null; queue.length = 0; }
     E.kick();
   }
   function setNight(k) { night.value = k; for (const r of PELOTON) r.feux.visible = k > 0.3; }
   // libère les images décodées (elles ne passent pas par le ramasse-miettes assez vite)
-  function destroy() { setOn(false); loin(null); for (const c of cells.values()) { c.dead = true; decor.oublier(c); E.terrain.oublier(c); if (c.img && c.img.close) c.img.close(); } cells.clear(); }
-  return { tapis, destroy, setOn, update, toitAt, loin, setNight, isOn: () => on, routeChanged: () => { decor.colorer(); } };
+  function destroy() { fini = true; setOn(false); loin(null); for (const c of cells.values()) { c.dead = true; decor.oublier(c); E.terrain.oublier(c); if (c.img && c.img.close) c.img.close(); } cells.clear(); }
+  return { tapis, bosquet, destroy, setOn, update, toitAt, loin, setNight, isOn: () => on, routeChanged: () => { decor.colorer(); } };
 }

@@ -372,8 +372,10 @@ export async function start(host, opts) {
     // feuilles mortes, une à une près de la caméra
     const n3 = texture3D(bruit, vec3(wp.x.mul(163).add(wp.z.mul(71)), 0.2, wp.z.mul(163).sub(wp.x.mul(71))), 0).r.mul(0.55).add(texture3D(bruit, vec3(wp.x.mul(257).sub(wp.z.mul(311)), 0.6, wp.z.mul(257).add(wp.x.mul(311))), 0).r.mul(0.45)), feuilles = mix(litiere, mix(vec3(0.135, 0.092, 0.052), vec3(0.03, 0.022, 0.014), step(n3, 0.42)), smoothstep(0.04, 0.12, abs(n3.sub(0.42))).mul(0.62).mul(smoothstep(0.3, 0.08, dvu)));
     const sousBois = kBois.mul(smoothstep(1.4, 0.7, dvu));
-    col = appliquer(col, rapport(texture(hiTex), huv, 3 * HS, 3), e.mul(de.oneMinus()), kBois);
-    col = appliquer(col, rapport(texture(detTex), duv, detCv.width, light ? 5 : 6), de, kBois);
+    col = appliquer(col, rapport(texture(hiTex), huv, 3 * HS, 3), fin ? e.mul(de.oneMinus()) : e, kBois);
+    // seize textures au plus par matériau en WebGPU : le sol grossier, déjà pris par son masque, se passe de la photo la plus fine
+    // (elle ne couvre que les abords du cycliste, où le relief fin le remplace)
+    if (fin) col = appliquer(col, rapport(texture(detTex), duv, detCv.width, light ? 5 : 6), de, kBois);
     col = mix(col, feuilles, sousBois.mul(0.9));
     // grain du sol vu de près (herbe, labours) : la photo seule est floue à quelques dizaines de mètres
     // deux trames tournées l'une par rapport à l'autre (aucun motif ne se répète à l'œil), lues seulement près de la caméra
@@ -1351,7 +1353,7 @@ export async function start(host, opts) {
   }
   terrain = makeTerrain({ light, shadows, scene: world, toX, toZ, toLon: x => (x + cx) / kx + M.lonc, toLat: z => M.latc - (z + cz) / KM_LAT, kx, hy, EXAG, ext, brut, kick: () => kick(), dalles: () => sols,
     matiere: (s, bord) => s.pres[bord ? 1 : 0] ||= (matieres.dessiner(), solProche(s, true, bord)) });
-  proche = makeProche({ terrain, bruit, uSoleil, sunDir: skyU.sunDir, msaa: fsr, ciel: roadU.uSkyCol, uWet: roadU.uWet, uPluie: roadU.uPluie, uFrost: roadU.uFrost, neige, uHiver: roadU.uHiver, vent: filU, temps: () => t, scene, light, gpu, shadows, hiU, kx, toX, toZ, hy, elevXZ: elevMesh, surAt, kick: () => kick(), route: road, courbe: roadCurve, colors: C, teinte: opts.teinte, windFrom: () => wx.from,
+  proche = makeProche({ modeles: opts.modeles, terrain, bruit, uSoleil, sunDir: skyU.sunDir, msaa: fsr, ciel: roadU.uSkyCol, uWet: roadU.uWet, uPluie: roadU.uPluie, uFrost: roadU.uFrost, neige, uHiver: roadU.uHiver, vent: filU, temps: () => t, scene, light, gpu, shadows, hiU, kx, toX, toZ, hy, elevXZ: elevMesh, surAt, kick: () => kick(), route: road, courbe: roadCurve, colors: C, teinte: opts.teinte, windFrom: () => wx.from,
     toLon: x => (x + cx) / kx + M.lonc, toLat: z => M.latc - (z + cz) / KM_LAT, time: () => wx.time || Date.now() });
   const villages = makeVillages({ direct, light, scene, kick: () => kick(), roadU, neige, gel, ensoleiller, nuees, lire, base, toX, toZ, hy, elevXZ });
 
@@ -1459,5 +1461,5 @@ export async function start(host, opts) {
   const setNeige = l => { neigeU.bas.value = l ? hy(l.bas) : 1e3; neigeU.haut.value = l ? hy(l.haut) : 1e3 + 1; kick(); };
   const teindre = () => { teint = false; colorRoute(wx.from); if (proche) proche.routeChanged(); kick(); };
   return { veille, setPluie, setNeige, terrain: () => terrain, brut, allerA, rythme, ensemble, zoomer, teindre, majTuile, ou: () => fly ? fly.u : null, setWeather, destroy, flyover, stopFly, pauseFly, setSpeed, paused: () => !!(fly && fly.paused), flying: () => !!fly, setNear, near: () => near, addMarkers, setRadar, extent: () => ({ ...ext }),
-    interne: { pluie, tapis: () => proche.tapis, renderer, scene, camera, chaine, echelle, clouds, filets: filU.mesh, world, fines: () => fines, ech: () => ech, aller: u => { if (fly) { fly.u = u; fly.first = true; } }, plonge: v => { arrivee = v; }, cadre, surface, villages, hiU, hemi, sunL, ciel, reglage, setWeather: () => setWeather({}), ton: t => { ton = t; demonter(); chaine(near); }, effets: v => { effets = v; chaine(near); }, tourne: a => { az = a; idle = -1e9; }, resize, uBord, tacheU, roadU, skyU } };   // pour les tests
+    interne: { pluie, tapis: () => proche.tapis, bosquet: () => proche.bosquet, renderer, scene, camera, chaine, echelle, clouds, filets: filU.mesh, world, fines: () => fines, ech: () => ech, aller: u => { if (fly) { fly.u = u; fly.first = true; } }, plonge: v => { arrivee = v; }, cadre, surface, villages, hiU, hemi, sunL, ciel, reglage, setWeather: () => setWeather({}), ton: t => { ton = t; demonter(); chaine(near); }, effets: v => { effets = v; chaine(near); }, tourne: a => { az = a; idle = -1e9; }, resize, uBord, tacheU, roadU, skyU } };   // pour les tests
 }

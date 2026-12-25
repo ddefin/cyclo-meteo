@@ -16,6 +16,10 @@ let html = readFileSync("index.html", "utf8");
 const re = /js\/relief3d\.js\?v=[0-9a-f]+/g;
 if (!re.test(html)) throw new Error("js/relief3d.js?v=… absent de index.html");
 html = html.replace(re, `js/relief3d.js?v=${h("js/relief3d.js")}`);
+// cyclistes et arbres modelés dans Blender (blender/modeles.py)
+const reM = /js\/relief\/modeles\.bin\?v=[0-9a-f]+/g, modeles = `js/relief/modeles.bin?v=${h("js/relief/modeles.bin")}`;
+if (!html.match(reM)) throw new Error("js/relief/modeles.bin?v=… absent de index.html");
+html = html.replace(reM, modeles);
 // le manifeste est recopié dans la page : un aller-retour de moins avec le serveur
 const bm = /\/\*<tuiles>\*\/[\s\S]*?\/\*<\/tuiles>\*\//;
 if (!bm.test(html)) throw new Error("bloc <tuiles> absent de index.html");
@@ -28,7 +32,8 @@ for (const f of ["carte3d", "carte3d-calcul", "parcours3d", "parcours3d-calcul",
   if (!ana.match(x)) throw new Error(f + ".js?v=… absent de analyse.html");
   ana = ana.replace(x, `js/${f}.js?v=${h("js/" + f + ".js")}`);
 }
-writeFileSync("analyse.html", ana);
+if (!ana.match(reM)) throw new Error("js/relief/modeles.bin?v=… absent de analyse.html");
+writeFileSync("analyse.html", ana.replace(reM, modeles));
 // Langues : empreinte des dictionnaires (js/i18n/en.js, es.js) écrite dans js/i18n.js, qui les charge.
 const LANGUES=["en","es"];
 let i18n=readFileSync("js/i18n.js","utf8");
