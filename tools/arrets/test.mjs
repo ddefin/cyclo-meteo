@@ -67,10 +67,10 @@ test("position : un arrêt par passage, distance et côté", () => {
   assert.ok(Math.abs(L[0].ecart - 80) <= 1);
   assert.equal(new Set(L.map(x => x.cle)).size, 3);
 });
-test("sélection : l'arrêt ouvert passe avant le fermé, les gares restent toutes", () => {
+test("sélection : l'arrêt ouvert passe avant le fermé, deux gares voisines n'en font qu'une", () => {
   const p = (cat, d, x) => ({ ...a(cat, d, 0), d, ecart: 20, ...x });
-  const S = Arrets.choisir([p("pain", 1000, { etat: false }), p("pain", 1500, { etat: true, ecart: 200 }), p("pain", 9000, { etat: null }), p("gare", 100, {}), p("gare", 200, {})]);
-  assert.deepEqual(S.map(x => x.d), [100, 200, 1500, 9000]);
+  const S = Arrets.choisir([p("pain", 1000, { etat: false }), p("pain", 1500, { etat: true, ecart: 200 }), p("pain", 9000, { etat: null }), p("gare", 100, { ecart: 900 }), p("gare", 200, {}), p("gare", 4000, {})]);
+  assert.deepEqual(S.map(x => x.d), [200, 1500, 4000, 9000]);
   assert.deepEqual(Arrets.vide(S.filter(x => x.cat === "pain"), 30000), { d0: 9000, d1: 30000 });
 });
 test("doublons : gare dessinée deux fois, homonymes éloignés gardés", () => {

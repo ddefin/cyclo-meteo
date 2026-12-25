@@ -36,7 +36,7 @@
 (function(){
   "use strict";
   // <dict-v>
-  const DICT_V = {"en":"3709e53618","es":"734b34bbfd"};
+  const DICT_V = {"en":"4fb08d50df","es":"adaaf8c0ee"};
   // </dict-v>
   const LANGS = ["fr","en","es"];
   const NAMES = {fr:"Français",en:"English",es:"Español"};
@@ -1730,7 +1730,7 @@ window.Arrets=(function(){
     cafe:{nom:"Cafés",rayon:250,pas:4000,coul:"#7a4a2e"},
     wc:{nom:"Toilettes",rayon:250,pas:6000,coul:"#5b5f97"},
     velo:{nom:"Réparateurs vélo",rayon:1000,pas:3000,coul:"#0e7140"},
-    gare:{nom:"Gares",rayon:3000,pas:0,coul:"#b52e10"}
+    gare:{nom:"Gares",rayon:3000,pas:3000,coul:"#b52e10"}
   };
   const ORDRE=["eau","pain","cafe","wc","velo","gare"];
   const MAX_KM=1300,MORCEAU=400; // 40 km par requête
@@ -2537,7 +2537,8 @@ async function arrRoute(r,T,b,date){
     const km=v=>"du km "+nf(v.d0/1000)+" au km "+nf(v.d1/1000);
     const eau=A.filter(a=>a.cat==="eau"&&!a.doute),ve=Arrets.vide(eau,r.total);
     if(!eau.length)P.push("Aucun point d'eau potable signalé sur le parcours : comptez sur les cafés et les cimetières.");
-    else if(ve.d1-ve.d0>=20000)P.push("Plus long tronçon sans point d'eau potable : "+km(ve)+".");
+    else if(ve.d1-ve.d0>=20000){P.push("Plus long tronçon sans point d'eau potable : "+km(ve)+".");
+      const cim=A.filter(a=>a.doute===2&&a.d>ve.d0&&a.d<ve.d1).length;if(cim)P.push(cim>1?cim+" cimetières sur ce tronçon ont sans doute un robinet.":"Un cimetière sur ce tronçon a sans doute un robinet.")}
     const mange=A.filter(a=>(a.cat==="pain"||a.cat==="cafe")&&a.etat!==false),vm=Arrets.vide(mange,r.total);
     if(!mange.length)P.push("Ni boulangerie ni café ouvert à votre passage : emportez de quoi manger.");
     else if(vm.d1-vm.d0>=20000)P.push("Plus long tronçon sans boulangerie ni café : "+km(vm)+", en écartant ceux qui seront fermés.");

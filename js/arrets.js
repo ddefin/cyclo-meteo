@@ -16,7 +16,7 @@ window.Arrets=(function(){
     cafe:{nom:"Cafés",rayon:250,pas:4000,coul:"#7a4a2e"},
     wc:{nom:"Toilettes",rayon:250,pas:6000,coul:"#5b5f97"},
     velo:{nom:"Réparateurs vélo",rayon:1000,pas:3000,coul:"#0e7140"},
-    gare:{nom:"Gares",rayon:3000,pas:0,coul:"#b52e10"}
+    gare:{nom:"Gares",rayon:3000,pas:3000,coul:"#b52e10"}
   };
   const ORDRE=["eau","pain","cafe","wc","velo","gare"];
   const MAX_KM=1300,MORCEAU=400; // 40 km par requête
