@@ -2,7 +2,7 @@
 // L'hiver, les feuillus nus restent ceux de proche.js, plus fins ; seuls les conifères sont modelés.
 // Plus loin, proche.js garde ses arbres simples ; entre les deux, l'un se fond dans l'autre selon la distance.
 import { InstancedMesh, InstancedBufferAttribute, MeshStandardNodeMaterial, DoubleSide, Object3D, Color, Vector2, DynamicDrawUsage } from "three/webgpu";
-import { attribute, uniform, texture, texture3D, uv, vec3, vec4, float, mix, max, min, pow, dot, clamp, step, smoothstep, length, sin, fwidth, normalize, normalViewGeometry, normalWorldGeometry, positionGeometry, positionLocal, positionWorld, cameraPosition, diffuseColor, interleavedGradientNoise, screenCoordinate } from "three/tsl";
+import { attribute, uniform, texture, texture3D, uv, vec3, vec4, float, mix, max, min, pow, dot, clamp, step, smoothstep, length, sin, fwidth, normalize, normalViewGeometry, normalWorldGeometry, normalFlat, positionViewDirection, positionGeometry, positionLocal, positionWorld, cameraPosition, diffuseColor, interleavedGradientNoise, screenCoordinate } from "three/tsl";
 
 const PAS = 11, MARGE = 0.03;                      // valeurs par arbre dans la liste ; avance (km) préparée à chaque tri
 export function makeBosquet(E) {
@@ -29,7 +29,8 @@ export function makeBosquet(E) {
       const m = couche(o), t = texture(M.atlas, uv()), lod = max(0, max(fwidth(uv().x.mul(1024)), fwidth(uv().y.mul(512))).log2());
       const f = sin(t2.t.mul(6.5).add(dot(positionLocal, vec3(900, 700, 1100)))).mul(t2.v.div(40).mul(0.00016).add(0.00003));
       m.colorNode = vec4(mix(t.rgb.mul(attribute("ombre", "float")), vec3(blancK), neige.mul(smoothstep(0.1, 0.7, normalWorldGeometry.y)).mul(0.6)), 1);
-      const a = min(t.a.mul(lod.mul(gras).add(1)), 1); m.maskShadowNode = t.a.greaterThan(0.35);      // l'ombre suit les feuilles, pas le rectangle de l'image
+      // carte vue par la tranche : effacée, sinon elle se lit comme un trait
+      const face = smoothstep(0.1, 0.36, normalFlat.dot(positionViewDirection).abs()), a = min(t.a.mul(lod.mul(gras).add(1)), 1).mul(face); m.maskShadowNode = t.a.greaterThan(0.35);      // l'ombre suit les feuilles, pas le rectangle de l'image
       m.opacityNode = a.mul(recul).mul(voile); m.positionNode = place(balance(h).add(vec3(f, f.mul(0.6), f.negate()))); return m;
     };
     const contre = dot(positionWorld.sub(cameraPosition).normalize(), E.sunDir);
