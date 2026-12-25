@@ -382,7 +382,7 @@ def atlas():
     for a in (-.8, -.05, .7): rameau(b, V((0, -.47, 0)), V((math.sin(a), math.cos(a), 0)), .62 if abs(a) > .1 else .8, 2, rnd, feuilles, .008, pas=3)
     def rien(*_): pass
     c = bmesh.new()
-    for a in (-.55, .05, .6): rameau(c, V((1, -.495, 0)), V((math.sin(a), math.cos(a), 0)), .72 if a > .4 or a < -.4 else .9, 2, rnd, rien, .015, an=.62, pas=3, mini=.0085)
+    for a in (-.55, .05, .6): rameau(c, V((1, -.495, 0)), V((math.sin(a), math.cos(a), 0)), .72 if a > .4 or a < -.4 else .9, 3, rnd, rien, .013, an=.62, pas=3, mini=.0048)
     s = bmesh.new()
     def aiguilles(p, d, t, niv):
         for k in range(26 if niv else 20): a = rnd.uniform(.45, 1.0) * (1 if k % 2 else -1); u = V((d.x * math.cos(a) - d.y * math.sin(a), d.x * math.sin(a) + d.y * math.cos(a), rnd.uniform(-.6, .7))); lame(s, p - d * rnd.uniform(0, .075), u, V((0, 0, 1)), rnd.uniform(.045, .07), .010, rnd.choice((5, 6)), .02)

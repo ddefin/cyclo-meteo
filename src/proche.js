@@ -755,7 +755,7 @@ export function makeProche(E) {
       if (winter) {
         _o.position.set(x, y, z); _o.rotation.set(0, rot, 0); _o.scale.set(Math.min(wR * 2.3, Hs * 1.3), Hs, Math.min(wR * 2.3, Hs * 1.3)); _o.updateMatrix(); bare.setMatrixAt(ici(bare, nB), _o.matrix); bare.geometry.attributes.espece.array[nB] = Math.floor(hB * ESP);
         bare.setColorAt(nB++, tc.copy(barec).offsetHSL((hB - 0.5) * 0.03, 0, (hA - 0.5) * 0.14));
-        if (pres2) bosquet.ajouter(x, y, z, Hs, Math.min(wR * 2.3, Hs * 1.1), rot, narrow ? 1 : Math.floor(hB * 2.999), tc.lerp(_w.setScalar((tc.r + tc.g + tc.b) / 3), 0.45));
+        if (pres2) bosquet.ajouter(x, y, z, Hs, Math.min(wR * 2.3, Hs * 1.1), rot, narrow ? 1 : Math.floor(hB * 2.999), tc.lerp(_w.setScalar((tc.r + tc.g + tc.b) / 3), 0.4).multiplyScalar(0.55));
       } else {
         _o.position.set(x, y, z); _o.rotation.set(0, rot, 0); _o.scale.set(0.0005, Hs - crownH, 0.0005); _o.updateMatrix(); trunks.setMatrixAt(ici(trunks, nT++), _o.matrix);
         // de près : un petit cœur sombre sous des touffes de feuilles ; plus loin, le cœur seul, à la taille de la couronne

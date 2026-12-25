@@ -2203,7 +2203,7 @@ function brg(p,q){const a=rad(p[0]),b=rad(q[0]),dl=rad(q[1]-p[1]);return(Math.at
   // le script et le premier fichier du relief, demandés en même temps et une seule fois ; après un échec, on pourra redemander
   function fichiers3D(){
     if(!apercu){const a=apercu=telecharger("js/relief/"+TUILES.fichiers[light?"mobile":"bureau"]);a.catch(()=>{if(apercu===a)apercu=null})}
-    if(!mod){const m=mod=charger3D("js/relief3d.js?v=b9b8b49c0a");m.catch(()=>{if(mod===m)mod=null})}
+    if(!mod){const m=mod=charger3D("js/relief3d.js?v=5d136c5f86");m.catch(()=>{if(mod===m)mod=null})}
     return {mod,apercu};
   }
   /* Préchargement : une fois la page affichée, au premier geste du visiteur (défilement, appui, touche), ou après 2 s de
@@ -2237,7 +2237,7 @@ function brg(p,q){const a=rad(p[0]),b=rad(q[0]),dl=rad(q[1]-p[1]);return(Math.at
     attente();
     // le plus souvent, ces deux fichiers sont déjà là (voir precharger) ; les tuiles fines arrivent après l'affichage
     const [m]=await Promise.all([fichiers3D().mod,apercu]);
-    const vw=await m.start(stage,{telecharger,modeles:()=>telecharger("js/relief/modeles.bin?v=7e41bc4fed"),route,trace:sortie&&sortie.groupes[main].trace,extra,nom:main,light,startLabel:sortie?(window.I18N?I18N.t("Départ"):"Départ"):"Serris",manifest:TUILES,base:"js/relief/",apercu,colors:{head:v("--head"),tail:v("--tail"),cross:v("--cross")}});
+    const vw=await m.start(stage,{telecharger,modeles:()=>telecharger("js/relief/modeles.bin?v=1e4502c8b7"),route,trace:sortie&&sortie.groupes[main].trace,extra,nom:main,light,startLabel:sortie?(window.I18N?I18N.t("Départ"):"Départ"):"Serris",manifest:TUILES,base:"js/relief/",apercu,colors:{head:v("--head"),tail:v("--tail"),cross:v("--cross")}});
     if(group!==g){vw.destroy();return}
     view=vw;clearTimeout(lentT);msg.remove();msg=null;$("flyBtn").hidden=false;$("radarBtn").hidden=false;
     if(radarOn){radarOn=false;toggleRadar()}
