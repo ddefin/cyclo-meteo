@@ -3,6 +3,7 @@
 // (clochers, châteaux d'eau, pylônes et lignes électriques, antennes, cheminées). Le tracé de la sortie est un ruban
 // posé sur la route, avec des chevrons qui avancent dans le sens de la marche.
 import { zone } from "./osm.js";
+import { lignes, genreChemin } from "./terrain.js";
 import {
   BufferGeometry, BufferAttribute, Mesh, MeshStandardNodeMaterial, MeshBasicNodeMaterial, LineSegments, LineBasicNodeMaterial, Group, InstancedBufferGeometry, InstancedBufferAttribute, Box3, Sphere,
   Color, Vector3, BoxGeometry, ConeGeometry, CylinderGeometry, LatheGeometry, Vector2, DoubleSide, Matrix4, Quaternion
@@ -384,12 +385,22 @@ export function makeDecor(E, VS) {
     a.needsUpdate = true;
   }
   function poserRuban(dans) {
-    if (!ruban) return; const { pts, g } = ruban, a = g.attributes.position; let n = 0;
+    if (!ruban) return; const { pts, g } = ruban, a = g.attributes.position, e = g.attributes.cote, C = E.courbe; let n = 0;
+    // le tracé a pu être calé sur la route depuis
+    if (C.caler) pts.forEach(q => { if (!dans(q.x, q.z)) return; const p = C.getPointAt(q.s / (C.L * 1000)); q.x = p.x; q.z = p.z; });
     pts.forEach((q, i) => {
-      if (!dans(q.x, q.z)) return; const p = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
+      if (!dans(q.x, q.z)) return; if (C.caler) { const p = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], d = Math.hypot(b.x - p.x, b.z - p.z) || 1e-9; for (const k of [0, 3]) { const v = k ? -1 : 1; a.array[i * 6 + k] = q.x; a.array[i * 6 + k + 2] = q.z; e.array[i * 6 + k] = v * (b.z - p.z) / d; e.array[i * 6 + k + 2] = -v * (b.x - p.x) / d; } e.needsUpdate = true; }
+      const p = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
       a.array[i * 6 + 1] = a.array[i * 6 + 4] = route(q.x, q.z, b.x - p.x, b.z - p.z); n++;
     });
     if (n) a.needsUpdate = true;
+  }
+  // cale le tracé sur les routes d'une case, dès qu'elles sont connues
+  function caler(c, feats) {
+    if (!E.courbe || !E.courbe.caler) return; const S = [];
+    for (const f of feats) for (const l of lignes(f)) { const p = f.properties, k = genreChemin(p), s = p.sens_de_circulation, u = /inverse/i.test(s) ? -1 : /direct/i.test(s) ? 1 : 0; for (let i = 1; i < l.length; i++) { const a = l[u < 0 ? i : i - 1], b = l[u < 0 ? i - 1 : i]; S.push([E.toX(a[0]), E.toZ(a[1]), E.toX(b[0]), E.toZ(b[1]), k === 4 ? 2 : k ? 0.8 : 0, u]); } }
+    const m = 0.03, b = [E.toX(c.lo0), E.toX(c.lo1), E.toZ(c.la1), E.toZ(c.la0)];
+    if (E.courbe.caler(S, b)) poserRuban((x, z) => x > b[0] - m && x < b[1] + m && z > b[2] - m && z < b[3] + m);
   }
   function tracer() {
     if (ruban || !E.courbe) return;
@@ -408,5 +419,5 @@ export function makeDecor(E, VS) {
     const m = new Mesh(g, rubMat); m.frustumCulled = false; m.renderOrder = 2; E.scene.add(m);
     ruban = { m, g, pts }; colorer();
   }
-  return { charger, provisoire, oublier, colorer, reposer, setOn(v) { if (v) tracer(); if (ruban) ruban.m.visible = v; }, temps(t) { uT.value = t; } };
+  return { charger, caler, provisoire, oublier, colorer, reposer, setOn(v) { if (v) tracer(); if (ruban) ruban.m.visible = v; }, temps(t) { uT.value = t; } };
 }

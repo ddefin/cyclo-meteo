@@ -30,6 +30,7 @@ import {
 import { ao } from "three/examples/jsm/tsl/display/GTAONode.js";
 import { bloom } from "three/examples/jsm/tsl/display/BloomNode.js";
 import { fsr1 } from "three/examples/jsm/tsl/display/FSR1Node.js";
+import { makeCalage } from "./caler.js";
 import { makeProche } from "./proche.js";
 import { makeTerrain } from "./terrain.js";
 import { semis } from "./lampes.js";
@@ -1325,7 +1326,8 @@ export async function start(host, opts) {
     const at = d => { let a = 0, b = cum.length - 1; d = MathUtils.clamp(d, 0, L); while (b - a > 1) { const m = (a + b) >> 1; if (cum[m] <= d) a = m; else b = m; } return rp[a].clone().lerp(rp[b], (d - cum[a]) / (cum[b] - cum[a] || 1)); };
     // virages arrondis sur une vingtaine de mètres : à l'entrée d'un rond-point, le tracé de l'IGN tourne à angle droit
     const doux = d => { const p = at(d - 0.009); for (const e of [-0.0045, 0, 0.0045, 0.009]) p.add(at(d + e)); return p.multiplyScalar(0.2); };
-    roadCurve = { L, getPointAt: u => doux(u * L), getTangentAt: u => doux(u * L + 0.004).sub(doux(u * L - 0.004)).normalize() };
+    const cal = direct ? makeCalage(doux, L) : null, ou = cal ? d => cal.ecart(d, doux(d)) : doux;      // GPX du visiteur : calé sur les routes dès qu'elles arrivent
+    roadCurve = { L, caler: cal && cal.caler, getPointAt: u => ou(u * L), getTangentAt: u => ou(u * L + 0.004).sub(ou(u * L - 0.004)).normalize() };
   }
   terrain = makeTerrain({ light, shadows, scene: world, toX, toZ, toLon: x => (x + cx) / kx + M.lonc, toLat: z => M.latc - (z + cz) / KM_LAT, kx, hy, EXAG, ext, brut, kick: () => kick(), dalles: () => sols,
     matiere: (s, bord) => s.pres[bord ? 1 : 0] ||= (matieres.dessiner(), solProche(s, true, bord)) });

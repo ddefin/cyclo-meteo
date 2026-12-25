@@ -418,7 +418,7 @@ export function makeProche(E) {
       // relief ou carte des routes lents à venir : une chaussée sous le tracé au bout d'une seconde, puis, si l'attente dure,
       // toutes les routes déjà connues, posées sur le sol du moment
       let long = false; const attendre = () => { if (!c.dead && !c.pose) decor.provisoire(c, long && c.axes || completer(c, [])); };
-      c.rues.then(f => { c.axes = f; if (long) attendre(); });
+      c.rues.then(f => { c.axes = f; if (!c.dead) decor.caler(c, f); if (long) attendre(); });
       setTimeout(attendre, 900); setTimeout(() => { long = true; if (c.axes) attendre(); }, 3000);
       c.relief = E.terrain.charger(c, c.rues).then(() => { if (c.dead) return; c.solPret = true; reposes++; decor.reposer(c, cells.values()); popAt = null; decor.charger(c, wfs, c.rues); });   // la route d'abord, sans attendre les maisons ni les arbres
     }
