@@ -743,7 +743,7 @@ I18N.add({
 "NO # km/h":"NW # km/h",
 "non renseigné":"unknown",
 "Non renseigné":"Unknown",
-"Non. Tout fonctionne dans votre navigateur, sans inscription. Votre fichier GPX reste dans votre navigateur : quelques points du tracé servent à demander la météo, et le tracé simplifié à chercher le revêtement et les arrêts sur OpenStreetMap.":"No. Everything runs in your browser, with no sign-up. Your GPX file stays in your browser: a few points of the route are used to request the weather, and the simplified route to look up the surface and the stops on OpenStreetMap.",
+"Non. Tout fonctionne dans votre navigateur, sans inscription. Votre fichier GPX n'est pas envoyé : seuls des points du tracé servent à demander la météo et l'état des routes.":"No. Everything runs in your browser, no sign-up. Your GPX file is not sent: only points of the track are used to request the weather and road conditions.",
 "Note":"Score",
 "Nuageux":"Cloudy",
 "Nuit":"Night",
