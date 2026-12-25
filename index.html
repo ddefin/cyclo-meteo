@@ -37,7 +37,7 @@
 (function(){
   "use strict";
   // <dict-v>
-  const DICT_V = {"en":"3d57fa400a","es":"873b4f1596"};
+  const DICT_V = {"en":"4942c28d64","es":"73e7a46ac9"};
   // </dict-v>
   const LANGS = ["fr","en","es"];
   const NAMES = {fr:"Français",en:"English",es:"Español"};
@@ -404,6 +404,8 @@ a{color:var(--accent);text-underline-offset:3px}
 .foot a:hover{color:var(--fg)}
 .foot .big{font:800 clamp(2.4rem,6vw,4.2rem)/.9 var(--f-display);text-transform:uppercase;color:var(--fg);margin-bottom:14px}
 .foot .big span{color:var(--accent)}
+.foot .legal{display:flex;flex-wrap:wrap;gap:0 20px;margin-top:8px}
+.foot .legal a{padding-block:6px;text-decoration:underline;text-decoration-color:var(--line-strong)}
 @media (max-width:760px){.foot .wrap{grid-template-columns:1fr 1fr}.foot .wrap>:first-child{grid-column:1/-1}}
 
 /* --- formulaires --- */
@@ -1099,7 +1101,7 @@ details p{color:var(--muted);margin-top:10px;max-width:46rem}
       <details><summary>Jusqu'à quand la prévision est-elle fiable&nbsp;?</summary><p>AROME couvre environ deux jours. Au-delà, les modèles sont moins précis. Pour une sortie, revérifiez la veille au soir et le matin même.</p></details>
     </div>
     <div>
-      <details><summary>Faut-il un compte&nbsp;?</summary><p>Non. Tout fonctionne dans votre navigateur, sans inscription. Votre GPX n'est envoyé nulle part : seuls quelques points du tracé servent à demander la météo.</p></details>
+      <details><summary>Faut-il un compte&nbsp;?</summary><p>Non. Tout fonctionne dans votre navigateur, sans inscription. Votre fichier GPX n'est pas envoyé : seuls des points du tracé servent à demander la météo et l'état des routes.</p></details>
       <details><summary>Et les alertes météo&nbsp;?</summary><p>Le site affiche la vigilance officielle de Météo-France pour le département choisi, aujourd'hui et demain, et pour les départements traversés dans l'analyse GPX. Hors de France, ce sont les alertes du service météo national (AEMET en Espagne, IPMA au Portugal, MétéoSuisse, DWD…) relayées par MeteoAlarm, pour la zone d'alerte du lieu, et celles du NWS aux États-Unis et d'Environnement Canada. Une vigilance orange ou rouge écarte les heures concernées du meilleur créneau. Les cartes complètes restent sur <a href="https://vigilance.meteofrance.fr/" target="_blank" rel="noopener">vigilance.meteofrance.fr</a>. Les calculs du site (vent par tronçon, horaires, tenue) sont des estimations, signalées comme telles.</p></details>
       <details><summary>Le relief 3D ne s'affiche pas</summary><p>Il demande WebGL. Sur les appareils modestes, une version allégée est chargée ; sans WebGL, la météo prévue de la sortie reste affichée.</p></details>
     </div>
@@ -1109,7 +1111,7 @@ details p{color:var(--muted);margin-top:10px;max-width:46rem}
 
 <footer class="foot">
   <div class="wrap">
-    <div><div class="big">Bonne <span>route.</span></div><p>La météo du cyclo · fait par et pour les cyclotouristes, depuis Serris.</p></div>
+    <div><div class="big">Bonne <span>route.</span></div><p>La météo du cyclo · fait par et pour les cyclotouristes, depuis Serris.</p><p class="legal"><a href="mentions-legales.html#mentions">Mentions légales</a><a href="mentions-legales.html#confidentialite">Confidentialité</a></p></div>
     <div><h3>OUTILS</h3><ul><li><a href="#express">Quand rouler</a></li><li><a href="#radar">Radar de pluie</a></li><li><a href="analyse.html">Analyser un GPX</a></li><li><a href="comparer.html">Comparer des parcours</a></li><li><a href="#relief">Sortie du club en 3D</a></li><li><a href="https://pbp2027.lameteoducyclo.fr/">Paris-Brest-Paris 2027</a></li></ul></div>
     <div><h3>DONNÉES</h3><ul><li><a href="https://open-meteo.com/" target="_blank" rel="noopener">Météo-France via Open-Meteo</a></li><li><a href="https://vigilance.meteofrance.fr/" target="_blank" rel="noopener">Vigilance Météo-France</a></li><li><a href="https://meteoalarm.org/" target="_blank" rel="noopener">Alertes européennes MeteoAlarm</a></li><li><a href="https://www.rainviewer.com/" target="_blank" rel="noopener">Radar RainViewer</a></li><li><a href="https://geoservices.ign.fr/" target="_blank" rel="noopener">Relief et photo IGN</a></li><li><a href="https://vcve.fr/" target="_blank" rel="noopener">Vélo Club Val d'Europe</a></li></ul></div>
   </div>

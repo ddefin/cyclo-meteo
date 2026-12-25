@@ -1,0 +1,783 @@
+<!doctype html>
+<html lang="fr" class="no-js">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mentions légales et vie privée · La météo du cyclo</title>
+<meta name="description" content="Qui fait La météo du cyclo, où le site est hébergé, et ce que deviennent vos données.">
+<meta property="og:title" content="Mentions légales et vie privée · La météo du cyclo">
+<meta property="og:description" content="Qui fait La météo du cyclo, où le site est hébergé, et ce que deviennent vos données.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://www.lameteoducyclo.fr/mentions-legales.html">
+<link rel="canonical" href="https://www.lameteoducyclo.fr/mentions-legales.html">
+<link rel="icon" href="icone-velo.svg" type="image/svg+xml">
+<link rel="icon" href="icone-velo.ico" sizes="48x48">
+<link rel="apple-touch-icon" href="icone-velo-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Météo cyclo">
+<meta name="theme-color" content="#0b0d0c">
+<script>try{var t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t}catch(e){}document.documentElement.classList.remove("no-js");if(matchMedia("(display-mode: standalone)").matches||navigator.standalone)document.documentElement.classList.add("app")</script>
+<!-- <inclus js/i18n.js> --><script>
+/* La météo du cyclo · langues du site (français, anglais, espagnol).
+   Le site est écrit en français. Pour l'anglais et l'espagnol, ce script charge un dictionnaire
+   (js/i18n/en.js ou js/i18n/es.js) et traduit la page au fil de l'eau : textes, attributs
+   (placeholder, title, aria-label, alt), titre de la page, y compris tout ce que les scripts
+   ajoutent ensuite (MutationObserver). Les clés du dictionnaire sont les phrases françaises,
+   espaces réduites et nombres remplacés par « # » : « Pluie à 9 h » → « Pluie à # h ».
+   Si une phrase entière manque, les morceaux connus qu'elle contient sont traduits.
+   Les zones marquées translate="no" (noms de lieux, textes officiels, saisies) ne sont pas touchées.
+   À charger tôt dans <head>, avant les autres scripts. Choix mémorisé (localStorage « langue »),
+   ou ?lang=en|es|fr dans l'adresse, sinon la langue du navigateur.
+   I18N.t(texte) traduit une chaîne pour ce qui n'est pas dans la page (partage WhatsApp, 3D).
+   DICT_V est réécrit par « node tools/version.mjs » : ne pas le modifier à la main. */
+(function(){
+  "use strict";
+  // <dict-v>
+  const DICT_V = {"en":"4942c28d64","es":"73e7a46ac9"};
+  // </dict-v>
+  const LANGS = ["fr","en","es"];
+  const NAMES = {fr:"Français",en:"English",es:"Español"};
+  const LOC = {fr:"fr-FR",en:"en-GB",es:"es-ES"};
+  const root = document.documentElement;
+
+  let lang = null;
+  try{
+    const q = new URLSearchParams(location.search).get("lang");
+    if(q && LANGS.includes(q)){ lang = q; localStorage.setItem("langue", q); }
+    else { const s = localStorage.getItem("langue"); if(LANGS.includes(s)) lang = s; }
+  }catch(e){}
+  if(!lang){
+    const nav = (navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || "fr"]).map(x=>String(x).slice(0,2).toLowerCase());
+    lang = nav.find(x=>LANGS.includes(x)) || (nav[0] === "fr" ? "fr" : "en");
+  }
+  root.lang = lang === "en" ? "en-GB" : lang;
+
+  const NUM = /\d+(?:[.,]\d+)?/g;
+  const dict = Object.create(null);
+  let rules = [], patterns = [], phraseRe = null, phraseMap = null;
+  const cache = new Map(), outs = new Set();
+  const collect = (()=>{ try{ return localStorage.getItem("i18n-collect") === "1"; }catch(e){ return false; } })();
+  const miss = new Map(), residue = new Map();
+  const FR = /(?<![\p{L}])(le|la|les|des|du|de|et|pour|avec|sur|dans|une?|à|au|aux|est|pas|vous|votre|vers|sous|ou)(?![\p{L}])|[éèêàçùûôœ]/iu;
+  const noteResidue = s => { if(collect && FR.test(s)) residue.set(norm(s), (residue.get(norm(s))||0) + 1); };
+
+  function norm(s){ return s.replace(/\s+/g," ").trim(); }
+  function fill(v, nums){
+    let k = 0;
+    return v.replace(/#(\d{1,2})?/g, (m, i) => { const n = i ? nums[+i-1] : nums[k++]; return n === undefined ? "" : n; });
+  }
+  function buildPhrases(){
+    const keys = Object.keys(dict).filter(k => k.length >= 3 && /\p{L}{2}/u.test(k)).sort((a,b)=>b.length-a.length);
+    phraseMap = new Map(keys.map(k=>[k.toLowerCase(), k]));
+    const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    // bornes de mot seulement du côté où la clé commence ou finit par une lettre, un chiffre ou « # »
+    const W = /[\p{L}\p{N}#]/u;
+    const alt = keys.map(k => (W.test(k[0]) ? "(?<![\\p{L}\\p{N}#'’-])" : "") + esc(k) + (W.test(k[k.length-1]) ? "(?![\\p{L}\\p{N}'’-]|\\.\\p{L})" : ""));
+    phraseRe = keys.length ? new RegExp("(?:" + alt.join("|") + ")", "giu") : null;
+  }
+  function applyRules(s){ for(const [re, r] of rules) s = s.replace(re, r); return s; }
+  function caseLike(src, out){
+    if(src && out && src[0] !== src[0].toLowerCase() && out[0] === out[0].toLowerCase()) return out[0].toUpperCase() + out.slice(1);
+    return out;
+  }
+  // Remplace les morceaux connus d'une phrase (clé avec « # ») ; les « # » deviennent des indices explicites
+  // pour que l'ordre des nombres reste juste même si une traduction les déplace.
+  function phrases(key){
+    let out = "", last = 0, g = 0, hit = false, m;
+    const plain = s => s.replace(/#/g, () => "#" + (++g));
+    phraseRe.lastIndex = 0;
+    while((m = phraseRe.exec(key))){
+      const k = dict[m[0]] !== undefined ? m[0] : phraseMap.get(m[0].toLowerCase());
+      if(k === undefined) continue;
+      out += plain(key.slice(last, m.index));
+      const base = g, cnt = (m[0].match(/#/g) || []).length;
+      let seq = 0;
+      let val = caseLike(m[0], dict[k]);
+      if(m[0][0] !== k[0] && m[0][0] === m[0][0].toLowerCase()) val = val.charAt(0).toLowerCase() + val.slice(1);
+      out += val.replace(/#(\d{1,2})?/g, (x, i) => "#" + (base + (i ? +i : ++seq)));
+      g = base + cnt; last = m.index + m[0].length; hit = true;
+    }
+    if(!hit) return null;
+    return out + plain(key.slice(last));
+  }
+  // Traduit une phrase (sans les espaces de bord). Renvoie null si rien n'est connu.
+  function tr(s){
+    if(cache.has(s)) return cache.get(s);
+    const n = norm(s), nums = [];
+    const key = n.replace(NUM, m => { nums.push(m); return "#"; });
+    let v = dict[key], out = null;
+    if(v === undefined){
+      const lc = key.charAt(0).toLowerCase() + key.slice(1), uc = key.charAt(0).toUpperCase() + key.slice(1);
+      if(dict[lc] !== undefined) v = caseLike(key, dict[lc]);
+      else if(dict[uc] !== undefined) v = dict[uc].charAt(0).toLowerCase() + dict[uc].slice(1);
+    }
+    if(v !== undefined) out = applyRules(fill(v, nums));
+    else {
+      if(collect && /\p{L}{2}/u.test(key)) miss.set(key, (miss.get(key)||0) + 1);
+      // motifs (phrases avec un nom propre ou une date au milieu), puis morceaux connus
+      const r = phraseRe ? phrases(key) : null;
+      let n2 = r !== null ? fill(r, nums) : n;
+      for(const [re, f] of patterns) n2 = n2.replace(re, (...a) => f(a, t));
+      if(n2 !== n) out = applyRules(n2);
+      else if(rules.length){ const r2 = applyRules(n); if(r2 !== n) out = r2; }
+    }
+    if(cache.size > 5000) cache.clear();
+    cache.set(s, out);
+    if(out !== null) outs.add(out);
+    return out;
+  }
+  function t(s){
+    if(lang === "fr" || s == null) return s;
+    s = String(s);
+    return s.split("\n").map(line => {
+      const m = line.match(/^(\s*)([\s\S]*?)(\s*)$/);
+      if(!m[2] || !/\p{L}/u.test(m[2])) return line;
+      const o = tr(m[2]); return o === null ? line : m[1] + o + m[3];
+    }).join("\n");
+  }
+
+  const SKIP = new Set(["SCRIPT","STYLE","NOSCRIPT","TEXTAREA","CODE","PRE"]);
+  const ATTRS = ["placeholder","title","aria-label","alt","label","data-tip"];
+  function blocked(el){ return !el || SKIP.has(el.nodeName) || (el.closest && el.closest('[translate="no"],.notranslate')); }
+  function doText(node){
+    const v = node.nodeValue;
+    if(!v || outs.has(v) || !/\p{L}/u.test(v)) return;
+    if(blocked(node.parentElement)) return;
+    const m = v.match(/^(\s*)([\s\S]*?)(\s*)$/);
+    if(outs.has(m[2])) return;
+    const o = tr(m[2]);
+    // pas d'espace avant « : » en anglais et en espagnol, même quand le « : » commence un morceau de texte
+    if(o !== null && o !== m[2]){ const nv = (/^[:;]/.test(o) ? "" : m[1]) + o + m[3]; outs.add(nv); node.nodeValue = nv; noteResidue(o); }
+    else noteResidue(m[2]);
+  }
+  function doAttr(el, a){
+    const v = el.getAttribute(a);
+    if(!v || outs.has(v) || !/\p{L}/u.test(v) || blocked(el)) return;
+    const o = tr(v);
+    if(o !== null && o !== v){ outs.add(o); el.setAttribute(a, o); noteResidue(o); }
+    else noteResidue(v);
+  }
+  function doEl(el){
+    if(el.nodeType === 3){ doText(el); return; }
+    if(el.nodeType !== 1 || blocked(el)) return;
+    for(const a of ATTRS) if(el.hasAttribute(a)) doAttr(el, a);
+    if(el.nodeName === "INPUT" && /^(button|submit|reset)$/i.test(el.type) && el.value) { const o = tr(el.value); if(o) el.value = o; }
+    const w = document.createTreeWalker(el, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {acceptNode: n => n.nodeType === 1 && blocked(n) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT});
+    let n = w.nextNode();
+    while(n){
+      if(n.nodeType === 3) doText(n);
+      else { for(const a of ATTRS) if(n.hasAttribute(a)) doAttr(n, a);
+        if(n.nodeName === "INPUT" && /^(button|submit|reset)$/i.test(n.type) && n.value){ const o = tr(n.value); if(o) n.value = o; } }
+      n = w.nextNode();
+    }
+  }
+  function doHead(){
+    if(document.title){ const o = tr(document.title); if(o) document.title = o; }
+    document.querySelectorAll('meta[name="description"],meta[property="og:title"],meta[property="og:description"],meta[name="apple-mobile-web-app-title"]').forEach(m => { const o = tr(m.content || ""); if(o) m.content = o; });
+    const og = document.querySelector('meta[property="og:locale"]'); if(og) og.content = LOC[lang].replace("-","_");
+  }
+
+  let observer = null;
+  function start(){
+    doHead();
+    if(document.body) doEl(document.body);
+    observer = new MutationObserver(list => {
+      for(const m of list){
+        if(m.type === "characterData") doText(m.target);
+        else if(m.type === "attributes") doAttr(m.target, m.attributeName);
+        else for(const n of m.addedNodes) doEl(n);
+      }
+    });
+    observer.observe(root, {subtree:true, childList:true, characterData:true, attributes:true, attributeFilter:ATTRS});
+    const tt = document.querySelector("title");
+    if(tt) new MutationObserver(()=>{ if(!outs.has(document.title)){ const o = tr(document.title); if(o) document.title = o; } }).observe(tt, {childList:true, characterData:true, subtree:true});
+  }
+
+  // Petits drapeaux (SVG, pour qu'ils s'affichent partout, Windows compris).
+  const FLAG = {
+    fr:'<svg viewBox="0 0 30 20" aria-hidden="true"><rect width="10" height="20" fill="#002654"/><rect x="10" width="10" height="20" fill="#fff"/><rect x="20" width="10" height="20" fill="#ce1126"/></svg>',
+    en:'<svg viewBox="0 0 60 40" aria-hidden="true"><clipPath id="i18nUk"><rect width="60" height="40"/></clipPath><g clip-path="url(#i18nUk)"><rect width="60" height="40" fill="#012169"/><path d="M0 0l60 40M60 0L0 40" stroke="#fff" stroke-width="8"/><path d="M0 0l60 40M60 0L0 40" stroke="#c8102e" stroke-width="3"/><path d="M30 0v40M0 20h60" stroke="#fff" stroke-width="12"/><path d="M30 0v40M0 20h60" stroke="#c8102e" stroke-width="7"/></g></svg>',
+    es:'<svg viewBox="0 0 30 20" aria-hidden="true"><rect width="30" height="20" fill="#aa151b"/><rect y="5" width="30" height="10" fill="#f1bf00"/></svg>'
+  };
+  const LABEL = {fr:"Langue", en:"Language", es:"Idioma"};
+
+  function setLang(l){
+    if(!LANGS.includes(l)) return;
+    try{ localStorage.setItem("langue", l); }catch(e){}
+    // Recharger la page : location.replace() vers la même adresse ne recharge pas quand elle a une ancre
+    // (#radar, #express…), d'où un rechargement explicite si l'adresse ne change pas.
+    const u = new URL(location.href);
+    if(u.searchParams.has("lang") && u.searchParams.get("lang") !== l){ u.searchParams.set("lang", l); location.replace(u.toString()); }
+    else location.reload();
+  }
+  function picker(){
+    if(document.querySelector(".lang-pick")) return;
+    const anchor = document.getElementById("themeBtn");
+    const wrap = document.createElement("div");
+    wrap.className = "lang-pick"; wrap.setAttribute("translate","no");
+    wrap.innerHTML = '<button class="icon-btn lang-btn" type="button" aria-haspopup="true" aria-expanded="false" aria-label="'+LABEL[lang]+' : '+NAMES[lang]+'" title="'+LABEL[lang]+'">'+FLAG[lang]+'</button>'+
+      '<ul class="lang-menu" role="menu" hidden>'+LANGS.map(l=>'<li role="none"><button type="button" role="menuitemradio" aria-checked="'+(l===lang)+'" lang="'+l+'" data-lang="'+l+'">'+FLAG[l]+'<span>'+NAMES[l]+'</span></button></li>').join("")+'</ul>';
+    if(anchor) anchor.parentNode.insertBefore(wrap, anchor);
+    else { wrap.classList.add("lang-float"); document.body.appendChild(wrap); }
+    const b = wrap.querySelector(".lang-btn"), menu = wrap.querySelector(".lang-menu");
+    const set = o => { menu.hidden = !o; b.setAttribute("aria-expanded", String(o)); };
+    b.addEventListener("click", e => { e.stopPropagation(); set(menu.hidden); if(!menu.hidden) menu.querySelector('[aria-checked="true"]').focus(); });
+    menu.addEventListener("click", e => { const x = e.target.closest("[data-lang]"); if(!x) return; set(false); if(x.dataset.lang !== lang) setLang(x.dataset.lang); });
+    document.addEventListener("click", e => { if(!wrap.contains(e.target)) set(false); });
+    document.addEventListener("keydown", e => { if(e.key === "Escape" && !menu.hidden){ set(false); b.focus(); } });
+  }
+
+  let readyOk; const ready = new Promise(r => readyOk = r);
+  window.I18N = {
+    lang, loc: LOC[lang], langs: LANGS, names: NAMES, ready, t, set: setLang,
+    add(d, r, p){ Object.assign(dict, d); if(r) rules = rules.concat(r); if(p) patterns = patterns.concat(p); cache.clear(); buildPhrases(); },
+    missing(){ return [...miss.entries()].sort((a,b)=>b[1]-a[1]).map(x=>x[0]); },
+    residue(){ return [...residue.keys()]; }
+  };
+
+  const onDom = f => document.readyState === "loading" ? document.addEventListener("DOMContentLoaded", f) : f();
+  onDom(picker);
+  if(lang === "fr"){ readyOk(); return; }
+
+  // Masque la page le temps de charger le dictionnaire (2,5 s au plus), pour éviter le mélange des langues.
+  const st = document.createElement("style");
+  st.textContent = "html.i18n-wait body{visibility:hidden}";
+  document.head.appendChild(st);
+  root.classList.add("i18n-wait");
+  const show = () => root.classList.remove("i18n-wait");
+  const guard = setTimeout(show, 2500);
+  const s = document.createElement("script");
+  const base = (document.currentScript && document.currentScript.src) ? new URL("i18n/", document.currentScript.src).href : "/js/i18n/";
+  s.src = base + lang + ".js?v=" + (DICT_V[lang] || "0");
+  s.onload = () => onDom(() => { start(); clearTimeout(guard); show(); readyOk(); });
+  s.onerror = () => { clearTimeout(guard); show(); readyOk(); };
+  document.head.appendChild(s);
+})();
+</script><!-- </inclus> -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;800;900&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
+<!-- <inclus css/site.css> --><style>
+/* La météo du cyclo · feuille commune (accueil + analyse)
+   Direction : « compteur de vélo la nuit sur le bitume ». Fond asphalte, jaune fluo de gilet,
+   chiffres condensés façon écran de compteur, bornes kilométriques pour numéroter les sections.
+   Les zones « scène » (.dark) restent sombres quel que soit le thème ; le reste suit le thème. */
+
+:root{
+  --f-display:"Big Shoulders Display","Barlow Condensed","Arial Narrow",system-ui,sans-serif;
+  --f-body:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --f-mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+  --fluo:#d7ff3d; --fluo-ink:#0b0d0c;
+  --r-s:8px; --r-m:14px; --r-l:22px;
+  --ease:cubic-bezier(.2,.7,.2,1);
+  --wrap:1180px;
+
+  /* thème clair (par défaut si le système est clair) */
+  --bg:#f3f2ec; --bg-2:#e9e8e0; --surface:#ffffff; --surface-2:#f8f7f2;
+  --fg:#121512; --muted:#596159; --line:#d9d8ce; --line-strong:#bcbbb0;
+  --accent:#4b6a00; --accent-soft:#eef7c9;
+  --head:#b52e10; --tail:#0e7140; --cross:#855f00; --rain:#1d6bd0; --night:#232a33;
+  --shadow:0 1px 0 rgba(0,0,0,.04),0 18px 40px -24px rgba(20,30,10,.35);
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0b0d0c; --bg-2:#101311; --surface:#151916; --surface-2:#1b201c;
+  --fg:#eef1ea; --muted:#99a299; --line:#262c27; --line-strong:#39413a;
+  --accent:#d7ff3d; --accent-soft:#232c10;
+  --head:#ff5d3a; --tail:#3bdb8b; --cross:#ffc531; --rain:#52b9ff; --night:#05070a;
+  --shadow:0 1px 0 rgba(255,255,255,.03),0 24px 50px -28px rgba(0,0,0,.8);
+  color-scheme:dark}}
+:root[data-theme="dark"],.dark{
+  --bg:#0b0d0c; --bg-2:#101311; --surface:#151916; --surface-2:#1b201c;
+  --fg:#eef1ea; --muted:#99a299; --line:#262c27; --line-strong:#39413a;
+  --accent:#d7ff3d; --accent-soft:#232c10;
+  --head:#ff5d3a; --tail:#3bdb8b; --cross:#ffc531; --rain:#52b9ff; --night:#05070a;
+  --shadow:0 1px 0 rgba(255,255,255,.03),0 24px 50px -28px rgba(0,0,0,.8);
+  color-scheme:dark}
+.dark{background:var(--bg);color:var(--fg)}
+
+*,*::before,*::after{box-sizing:border-box}
+[hidden]{display:none!important}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%;scroll-padding-top:76px}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important}}
+/* mobile : la page ne glisse jamais de gauche à droite, même si un élément dépasse (clip garde les éléments collants),
+   et un double appui ne zoome plus par surprise ; le zoom à deux doigts reste possible */
+html,body{overflow-x:clip;touch-action:manipulation}
+body{margin:0;background:var(--bg);color:var(--fg);font:400 16px/1.6 var(--f-body);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+img,svg,canvas{max-width:100%}
+p{margin:0}
+h1,h2,h3{font-family:var(--f-display);font-weight:800;margin:0;line-height:.95;letter-spacing:.005em;text-wrap:balance;text-transform:uppercase}
+a{color:var(--accent);text-underline-offset:3px}
+::selection{background:var(--fluo);color:var(--fluo-ink)}
+.wrap{max-width:var(--wrap);margin:0 auto;padding-left:max(20px,env(safe-area-inset-left,0px));padding-right:max(20px,env(safe-area-inset-right,0px))}
+.num,.mono{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+.sr{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.skip{position:absolute;left:12px;top:-60px;z-index:100;background:var(--fluo);color:var(--fluo-ink);padding:10px 14px;border-radius:var(--r-s);font-weight:700;text-decoration:none}
+.skip:focus{top:12px}
+:focus-visible{outline:3px solid var(--fluo);outline-offset:2px;border-radius:4px}
+
+/* --- étiquettes --- */
+.eyebrow{font:500 .72rem/1.3 var(--f-mono);text-transform:uppercase;letter-spacing:.14em;color:var(--muted)}
+.pill{display:inline-flex;align-items:center;gap:6px;font:600 .72rem/1 var(--f-mono);letter-spacing:.04em;padding:6px 10px;border-radius:99px;background:color-mix(in srgb,currentColor 14%,transparent);white-space:nowrap}
+.pill::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+.pill.ok{color:var(--tail)} .pill.warn{color:var(--cross)} .pill.bad{color:var(--head)}
+
+/* borne kilométrique : numéro de section */
+.borne{display:inline-grid;grid-template-rows:auto 1fr;width:46px;height:56px;border-radius:23px 23px 6px 6px;overflow:hidden;background:#f6f5ef;color:#111;box-shadow:inset 0 0 0 1px rgba(0,0,0,.12),0 6px 14px -6px rgba(0,0,0,.4);flex:none;text-align:center}
+.borne::before{content:"";height:20px;background:#e0301e}
+.borne b{font:800 1.25rem/1 var(--f-display);display:grid;place-items:center}
+.sh{display:flex;gap:18px;align-items:flex-start;margin-bottom:32px}
+.sh>div{display:grid;gap:10px;max-width:48rem}
+.sh h2{font-size:clamp(2.3rem,5.4vw,4rem)}
+.sh p{color:var(--muted);font-size:1.06rem;max-width:42rem}
+
+/* --- boutons --- */
+.btn{--b:var(--fg);display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:46px;padding:12px 20px;border-radius:99px;border:1.5px solid transparent;font:700 .95rem/1 var(--f-body);text-decoration:none;cursor:pointer;transition:transform .2s var(--ease),background .2s,border-color .2s,color .2s;white-space:nowrap}
+.btn:active{transform:translateY(1px) scale(.98)}
+.btn.primary{background:var(--fluo);color:var(--fluo-ink)}
+.btn.primary:hover{background:#e6ff7a}
+.btn.ghost{border-color:var(--line-strong);color:var(--fg);background:transparent}
+.btn.ghost:hover{border-color:var(--fg)}
+.btn:disabled{opacity:.45;cursor:not-allowed;transform:none}
+.btn svg{width:18px;height:18px;flex:none}
+.btn .arr{transition:transform .2s var(--ease)}
+.btn:hover .arr{transform:translateX(3px)}
+
+/* --- panneaux --- */
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-m);padding:20px;min-width:0;box-shadow:var(--shadow)}
+.legend{display:flex;gap:6px 16px;flex-wrap:wrap;font-size:.78rem;color:var(--muted)}
+.legend i{display:inline-block;width:18px;height:5px;border-radius:3px;vertical-align:middle;margin-right:6px}
+.note{font-size:.84rem;color:var(--muted)}
+
+/* --- en-tête du site --- */
+.site{position:sticky;top:0;z-index:50;background:color-mix(in srgb,var(--bg) 78%,transparent);backdrop-filter:saturate(1.4) blur(14px);-webkit-backdrop-filter:saturate(1.4) blur(14px);border-bottom:1px solid var(--line);color:var(--fg)}
+.site{padding-top:env(safe-area-inset-top,0px)}
+.site .wrap{display:flex;align-items:center;gap:20px;height:64px}
+.brand{display:flex;align-items:center;gap:10px;color:var(--fg);text-decoration:none;font:800 1.35rem/1 var(--f-display);text-transform:uppercase;letter-spacing:.02em;white-space:nowrap}
+.brand .logo{width:34px;height:34px;border-radius:10px;background:var(--fluo);color:var(--fluo-ink);display:grid;place-items:center;flex:none}
+.brand .logo svg{width:24px;height:24px}
+.site nav{margin-left:auto}
+.site nav ul{list-style:none;display:flex;gap:4px;margin:0;padding:0}
+.site nav a{display:block;padding:8px 12px;border-radius:99px;color:var(--muted);text-decoration:none;font-size:.9rem;font-weight:500;transition:color .2s,background .2s}
+.site nav a:hover,.site nav a[aria-current="page"]{color:var(--fg);background:var(--surface-2)}
+.site nav a.cta{background:var(--fluo);color:var(--fluo-ink);font-weight:700}
+.icon-btn{width:40px;height:40px;border-radius:50%;border:1px solid var(--line);background:transparent;color:var(--fg);display:grid;place-items:center;cursor:pointer;flex:none}
+.icon-btn:hover{border-color:var(--line-strong)}
+.icon-btn svg{width:18px;height:18px}
+.menu-btn{display:none}
+@media (max-width:900px){
+  .menu-btn{display:grid}
+  .site nav{position:fixed;inset:calc(64px + env(safe-area-inset-top,0px)) 0 auto 0;background:var(--bg);border-bottom:1px solid var(--line);padding:12px 20px 20px;transform:translateY(-8px);opacity:0;pointer-events:none;transition:opacity .2s,transform .2s var(--ease)}
+  .site nav.open{opacity:1;transform:none;pointer-events:auto}
+  .site nav ul{flex-direction:column;gap:2px}
+  .site nav a{padding:14px 12px;font-size:1.05rem}
+  .site .wrap{gap:10px}
+}
+
+/* --- choix de la langue (js/i18n.js) : petit drapeau dans l'en-tête --- */
+.lang-pick{position:relative;flex:none}
+.lang-btn{overflow:hidden;padding:0}
+.lang-btn svg,.lang-menu svg{display:block}
+.lang-btn svg{width:22px!important;height:22px!important;border-radius:50%;transform:scale(1.5)}
+.lang-menu{position:absolute;right:0;top:calc(100% + 8px);z-index:70;list-style:none;margin:0;padding:6px;min-width:168px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-m,14px);box-shadow:0 14px 40px rgba(0,0,0,.28)}
+.lang-menu button{display:flex;align-items:center;gap:12px;width:100%;padding:10px 12px;border:0;border-radius:10px;background:transparent;color:var(--fg);font:500 .95rem/1 var(--f-body);cursor:pointer;text-align:left}
+.lang-menu button:hover,.lang-menu button:focus-visible{background:var(--surface-2)}
+.lang-menu button[aria-checked="true"]{font-weight:700}
+.lang-menu button[aria-checked="true"]::after{content:"✓";margin-left:auto;color:var(--accent,var(--fluo))}
+.lang-menu svg{width:26px;height:17px;border-radius:3px;box-shadow:0 0 0 1px var(--line)}
+.lang-float{position:fixed;top:calc(12px + env(safe-area-inset-top,0px));right:12px;z-index:60}
+@media (max-width:900px){.lang-pick{margin-left:auto}}
+@media (max-width:480px){.site .wrap{gap:6px}.brand{font-size:1.08rem;gap:8px}.brand .logo{width:30px;height:30px}.brand .logo svg{width:21px;height:21px}.site .icon-btn{width:36px;height:36px}}
+.app .lang-pick{margin-left:auto}
+
+/* --- pied de page --- */
+.foot{border-top:1px solid var(--line);color:var(--muted);font-size:.86rem}
+.foot .wrap{display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:28px;padding-block:44px 36px}
+.foot h3{font:500 .72rem/1 var(--f-mono);letter-spacing:.14em;color:var(--fg);margin-bottom:12px}
+.foot ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.foot a{color:var(--muted);text-decoration:none}
+.foot a:hover{color:var(--fg)}
+.foot .big{font:800 clamp(2.4rem,6vw,4.2rem)/.9 var(--f-display);text-transform:uppercase;color:var(--fg);margin-bottom:14px}
+.foot .big span{color:var(--accent)}
+.foot .legal{display:flex;flex-wrap:wrap;gap:0 20px;margin-top:8px}
+.foot .legal a{padding-block:6px;text-decoration:underline;text-decoration-color:var(--line-strong)}
+@media (max-width:760px){.foot .wrap{grid-template-columns:1fr 1fr}.foot .wrap>:first-child{grid-column:1/-1}}
+
+/* --- formulaires --- */
+.field{display:grid;gap:6px;min-width:0}
+.field label,.field .lab{font-size:.8rem;font-weight:600;color:var(--muted)}
+.input,.field input,.field select{font:500 1rem/1.2 var(--f-body);padding:12px 14px;border-radius:var(--r-s);border:1.5px solid var(--line);background:var(--surface-2);color:var(--fg);width:100%;min-height:46px;transition:border-color .2s}
+.field input:hover,.field select:hover{border-color:var(--line-strong)}
+.field input:focus,.field select:focus{border-color:var(--accent);outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 25%,transparent)}
+.hm{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.hm-u{position:relative;display:block}
+.hm-u input{padding:12px 34px 12px 12px;-moz-appearance:textfield;appearance:textfield}
+.hm-u input::-webkit-inner-spin-button,.hm-u input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.hm-u span{position:absolute;right:10px;top:50%;transform:translateY(-50%);font-size:.85rem;color:var(--muted);pointer-events:none}
+
+/* apparition au défilement (désactivée si mouvement réduit) */
+.reveal{opacity:0;transform:translateY(18px);transition:opacity .7s var(--ease),transform .7s var(--ease)}
+.reveal.in{opacity:1;transform:none}
+@media (prefers-reduced-motion:reduce){.reveal{opacity:1;transform:none}}
+.no-js .reveal{opacity:1;transform:none}
+
+/* --- vigilance Météo-France (couleurs officielles : jaune, orange, rouge) --- */
+.vg{display:inline-flex;align-items:center;gap:7px;font:700 .72rem/1.15 var(--f-mono);letter-spacing:.03em;padding:6px 10px 6px 8px;border-radius:99px;background:color-mix(in srgb,var(--fg) 8%,transparent);color:var(--fg);text-transform:none}
+.vg::before{content:"";flex:none;width:9px;height:9px;border-radius:50%;background:var(--vg,#2fb15b);box-shadow:0 0 0 2px color-mix(in srgb,var(--vg,#2fb15b) 30%,transparent)}
+.vg.l2{--vg:#ffd400}.vg.l3{--vg:#ff8a00}.vg.l4{--vg:#e3001b}
+.vg.l3,.vg.l4{background:var(--vg);color:#140c00}.vg.l4{color:#fff}
+.vg.l3::before,.vg.l4::before{background:currentColor;box-shadow:none}
+.vg-list{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}
+.vg-list li{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;align-items:baseline;padding-left:12px;border-left:4px solid var(--vg,#2fb15b);font-size:.9rem}
+.vg-list li.l2{--vg:#ffd400}.vg-list li.l3{--vg:#ff8a00}.vg-list li.l4{--vg:#e3001b}
+.vg-list li span{font:500 .76rem/1.3 var(--f-mono);color:var(--muted)}
+.vg-list li small{grid-column:1/-1;color:var(--muted);font-size:.8rem;line-height:1.4}
+.vg-day{display:grid;gap:4px;padding:10px 0;border-top:1px dashed var(--line-strong)}
+.vg-day:first-of-type{border-top:0;padding-top:2px}
+.vg-day>b{font:800 1.05rem/1 var(--f-display);text-transform:uppercase;letter-spacing:.02em}
+
+/* --- radar de pluie --- */
+.radar{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:16px;align-items:stretch}
+@media (max-width:860px){.radar{grid-template-columns:1fr}}
+.radar-map{position:relative;border-radius:var(--r-m);overflow:hidden;border:1px solid var(--line);min-height:420px;background:var(--surface-2)}
+@media (max-width:600px){.radar-map{min-height:340px}}
+.radar-map>.map{position:absolute;inset:0}
+.radar-map .msg{position:absolute;inset:0;display:grid;place-items:center;color:var(--muted);font:500 .85rem/1.4 var(--f-mono);text-align:center;padding:20px}
+/* les boutons de Leaflet (z-index 1000) restent dans leur carte, sous l'en-tête et les fenêtres */
+.leaflet-container,.radar-map{isolation:isolate}
+.radar-bar{position:absolute;left:10px;right:10px;bottom:10px;z-index:500;display:flex;align-items:center;gap:10px;background:color-mix(in srgb,#0b0d0c 82%,transparent);color:#eef1ea;border-radius:12px;padding:8px 12px;backdrop-filter:blur(6px)}
+.radar-bar button{flex:none;width:36px;height:36px;border-radius:50%;border:0;background:var(--fluo);color:var(--fluo-ink);display:grid;place-items:center;cursor:pointer}
+.radar-bar button svg{width:16px;height:16px}
+.radar-bar input[type=range]{flex:1;min-width:0;accent-color:var(--fluo)}
+.radar-bar output{flex:none;font:700 .8rem/1 var(--f-mono);min-width:7.5em;text-align:right}
+.radar-scale{display:flex;align-items:center;gap:8px;font:500 .7rem/1 var(--f-mono);color:var(--muted);margin-top:10px}
+.radar-scale i{flex:1;max-width:220px;height:8px;border-radius:4px;background:linear-gradient(90deg,#88ddee,#0099cc,#0077aa,#ffee00,#ffaa00,#ff4400,#c10000,#ff99ff)}
+.nowcast{display:grid;grid-template-columns:repeat(var(--n,8),minmax(0,1fr));gap:var(--nc-gap,4px);align-items:end;height:110px;margin:12px 0 6px}
+.nowcast span{position:relative;display:block;height:100%;background:color-mix(in srgb,var(--fg) 6%,transparent);border-radius:6px 6px 3px 3px;overflow:hidden}
+.nowcast span i{position:absolute;left:0;right:0;bottom:0;background:var(--rain);border-radius:6px 6px 0 0}
+.nowcast-lab{display:grid;grid-template-columns:repeat(var(--n,8),minmax(0,1fr));gap:var(--nc-gap,4px);white-space:nowrap;font:500 .66rem/1 var(--f-mono);color:var(--muted);text-align:center}
+.leaflet-pane.leaflet-radar-pane{pointer-events:none}
+.radar-toggle{background:var(--surface);color:var(--fg);border:2px solid rgba(0,0,0,.2);border-radius:8px;padding:6px 10px;font:700 .74rem/1 var(--f-mono);cursor:pointer}
+.radar-toggle[aria-pressed="true"]{background:var(--fluo);color:var(--fluo-ink)}
+
+/* --- application installée (PWA) : js/site.js ajoute .app sur <html> quand le site est ouvert depuis l'écran d'accueil --- */
+.app .site::before{content:"";position:absolute;left:0;right:0;top:0;height:env(safe-area-inset-top,0px);background:#0b0d0c}
+.tabbar{display:none}
+@media (max-width:900px){
+  .app .tabbar{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;left:0;right:0;bottom:0;z-index:60;padding:6px max(6px,env(safe-area-inset-right,0px)) calc(6px + env(safe-area-inset-bottom,0px)) max(6px,env(safe-area-inset-left,0px));background:color-mix(in srgb,var(--bg) 86%,transparent);backdrop-filter:saturate(1.4) blur(16px);-webkit-backdrop-filter:saturate(1.4) blur(16px);border-top:1px solid var(--line)}
+  .app .tabbar a{display:grid;justify-items:center;gap:3px;padding:6px 2px;border-radius:12px;color:var(--muted);text-decoration:none;font:600 .68rem/1 var(--f-body);-webkit-tap-highlight-color:transparent}
+  .app .tabbar svg{width:23px;height:23px}
+  .app .tabbar a[aria-current]{color:var(--fg)}
+  .app .tabbar a[aria-current] svg{color:var(--fluo-ink);background:var(--fluo);border-radius:99px;padding:3px 12px;width:47px;height:29px;margin:-3px 0}
+  .app body{padding-bottom:calc(70px + env(safe-area-inset-bottom,0px))}
+  .app .site .menu-btn{display:none}
+  .app .site nav{display:none}
+}
+.app body{overscroll-behavior-y:none}
+.app a,.app button{-webkit-touch-callout:none}
+
+.offline-strip{position:fixed;left:50%;top:calc(72px + env(safe-area-inset-top,0px));transform:translate(-50%,-12px);z-index:70;padding:8px 14px;border-radius:99px;background:var(--fg);color:var(--bg);font:500 .74rem/1 var(--f-mono);letter-spacing:.06em;opacity:0;pointer-events:none;transition:opacity .25s,transform .25s var(--ease);width:max-content;max-width:calc(100% - 24px);text-align:center}
+.is-offline .offline-strip{opacity:1;transform:translate(-50%,0)}
+
+.install-sheet{position:fixed;inset:0;z-index:90;display:flex;align-items:flex-end;justify-content:center;background:rgba(5,7,6,.55);opacity:0;transition:opacity .25s}
+.install-sheet.on{opacity:1}
+.install-sheet[hidden]{display:none}
+.install-card{position:relative;width:min(560px,100%);margin:0 10px calc(10px + env(safe-area-inset-bottom,0px));padding:24px 22px 22px;border-radius:var(--r-l);background:var(--surface);color:var(--fg);border:1px solid var(--line);box-shadow:var(--shadow);transform:translateY(30px);transition:transform .3s var(--ease)}
+.install-sheet.on .install-card{transform:none}
+@media (min-width:901px){.install-sheet{align-items:center}}
+.install-x{position:absolute;top:14px;right:14px}
+.install-head{display:flex;align-items:center;gap:14px;margin:0 44px 14px 0}
+.install-head img{border-radius:14px;flex:none}
+.install-k{font:500 .7rem/1 var(--f-mono);letter-spacing:.16em;color:var(--accent);margin-bottom:6px}
+.install-head h2{font:800 1.3rem/1.02 var(--f-display);text-transform:uppercase;margin:0}
+.install-card>p,.install-alt{color:var(--muted);font-size:.92rem;line-height:1.5;margin:0 0 14px}
+.install-body ol{margin:0;padding:0;list-style:none;counter-reset:e;display:grid;gap:10px}
+.install-body li{counter-increment:e;display:block;padding:12px 14px 12px 50px;position:relative;border-radius:var(--r-m);background:var(--surface-2);font-size:.92rem;line-height:1.45}
+.install-body li::before{content:counter(e);position:absolute;left:14px;top:11px;width:24px;height:24px;border-radius:50%;background:var(--fluo);color:var(--fluo-ink);display:grid;place-items:center;font:700 .8rem/1 var(--f-mono)}
+.install-body li svg{width:18px;height:18px;vertical-align:-3px;color:var(--accent)}
+.install-go{width:100%}
+</style><!-- </inclus> -->
+<style>
+.top{position:relative;overflow:hidden;background:radial-gradient(100% 120% at 100% 0%,#1a2213 0%,transparent 55%),var(--bg)}
+.top .wrap{padding-block:48px 44px;display:grid;gap:16px}
+.top h1{font-size:clamp(2.7rem,8vw,5.6rem);font-weight:900;line-height:.98}
+.top h1 span{color:var(--fluo)}
+.top p{color:var(--muted);max-width:44rem;font-size:1.08rem}
+.top .saut{display:flex;flex-wrap:wrap;gap:10px;margin-top:6px}
+main{padding-block:56px 80px}
+.ml{display:grid;gap:64px}
+.ml section{scroll-margin-top:16px}
+.ml .sh{margin-bottom:24px}
+.ml h3{font-size:1.5rem;line-height:1.02;margin:0 0 10px}
+.bloc{max-width:46rem;padding-block:24px;border-top:1px solid var(--line)}
+.bloc address+p,.bloc p+p,.bloc ul+p,.bloc p+ul{margin-top:12px}
+.bloc ul{margin:0;padding-left:1.15em;display:grid;gap:7px}
+.bloc li::marker{color:var(--accent)}
+.bloc address{font-style:normal}
+.serv{margin:18px 0 0;padding:0;max-width:none}
+.serv>div{display:grid;grid-template-columns:minmax(0,15rem) minmax(0,1fr);gap:2px 24px;padding-block:13px;border-top:1px dashed var(--line-strong)}
+.serv dt{font-weight:700;overflow-wrap:anywhere}
+.serv dd{margin:0;color:var(--muted)}
+@media (max-width:640px){.serv>div{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<a class="skip" href="#contenu">Aller au contenu</a>
+<header class="site">
+  <div class="wrap">
+    <a class="brand" href="./" aria-label="La météo du cyclo, accueil">
+      <span class="logo"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="21" r="5.5"/><circle cx="24" cy="21" r="5.5"/><path d="M8 21l5.5-9h7L24 21M13.5 12l-2-3.5h-3M20.5 12l1-3"/></svg></span>
+      <span>La météo du cyclo</span>
+    </a>
+    <nav id="mainNav" aria-label="Navigation principale">
+      <ul>
+        <li><a href="./#express">Quand rouler</a></li>
+        <li><a href="./#relief">Sortie du club</a></li>
+        <li><a href="comparer.html">Comparer</a></li>
+        <li><a href="https://pbp2027.lameteoducyclo.fr/">PBP 2027</a></li>
+        <li><a class="cta" href="analyse.html">Analyser un GPX</a></li>
+      </ul>
+    </nav>
+    <button class="icon-btn" id="themeBtn" type="button" aria-label="Changer de thème"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z"/></svg></button>
+    <button class="icon-btn menu-btn" id="menuBtn" type="button" aria-label="Menu" aria-expanded="false" aria-controls="mainNav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/></svg></button>
+  </div>
+</header>
+
+<section class="top dark" aria-labelledby="titre">
+  <div class="wrap">
+    <h1 id="titre">Mentions légales <span>et vie privée</span></h1>
+    <p>Pas de compte, pas de publicité, pas de cookie, pas d'outil de suivi. Voici qui fait ce site et ce que deviennent vos données.</p>
+    <div class="saut"><a class="btn ghost" href="#mentions">Mentions légales</a><a class="btn ghost" href="#confidentialite">Confidentialité</a></div>
+  </div>
+</section>
+
+<main id="contenu">
+<div class="wrap ml">
+
+<section id="mentions" aria-labelledby="h-mentions">
+  <div class="sh"><span class="borne" aria-hidden="true"><b>1</b></span><div><h2 id="h-mentions">Mentions légales</h2></div></div>
+
+  <div class="bloc">
+    <h3>Qui fait ce site</h3>
+    <!-- éditeur : nom et contact choisis par David -->
+    <address translate="no"><b>[NOM À COMPLÉTER]</b><br><a href="mailto:contact@example.invalid">[ADRESSE MAIL À COMPLÉTER]</a></address>
+    <p>La météo du cyclo est un site personnel, gratuit et non professionnel. Son éditeur est aussi le responsable de la publication et des données décrites plus bas.</p>
+  </div>
+
+  <div class="bloc">
+    <h3>Hébergeur</h3>
+    <address translate="no"><b>OVH SAS</b><br>2 rue Kellermann, 59100 Roubaix, France<br>RCS Lille Métropole 424 761 419<br><a href="tel:+33972101007">+33 9 72 10 10 07</a> (1007) · <a href="https://www.ovhcloud.com/" target="_blank" rel="noopener">ovhcloud.com</a></address>
+  </div>
+
+  <div class="bloc">
+    <h3>Des prévisions, pas des garanties</h3>
+    <p>La météo, l'état de la route, les horaires et la tenue conseillée sont des estimations. Elles peuvent se tromper et ne remplacent ni les bulletins officiels ni votre jugement sur place. En cas de vigilance, suivez les consignes des autorités.</p>
+  </div>
+
+  <div class="bloc">
+    <h3>Sources et crédits</h3>
+    <p>Les données, cartes et photos restent la propriété de leurs auteurs, sous leurs propres licences.</p>
+    <ul>
+      <li>Prévisions : <a href="https://open-meteo.com/" target="_blank" rel="noopener" translate="no">Open-Meteo</a> (CC BY 4.0), à partir des modèles de Météo-France et d'autres services météo.</li>
+      <li>Alertes officielles : Météo-France et les services météo nationaux, relayés par <a href="https://meteoalarm.org/" target="_blank" rel="noopener" translate="no">MeteoAlarm</a>.</li>
+      <li>Radar de pluie : <a href="https://www.rainviewer.com/" target="_blank" rel="noopener" translate="no">RainViewer</a>.</li>
+      <li>Relief et photos aériennes : <a href="https://geoservices.ign.fr/" target="_blank" rel="noopener" translate="no">IGN</a> en France. Ailleurs, les auteurs sont nommés sous la vue 3D.</li>
+      <li>Cartes, routes et revêtements : <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener" translate="no">© OpenStreetMap</a> et ses contributeurs (ODbL).</li>
+      <li>Calendrier et parcours du club : <a href="https://vcve.fr/" target="_blank" rel="noopener" translate="no">Vélo Club Val d'Europe</a>.</li>
+    </ul>
+  </div>
+</section>
+
+<section id="confidentialite" aria-labelledby="h-conf">
+  <div class="sh"><span class="borne" aria-hidden="true"><b>2</b></span><div><h2 id="h-conf">Confidentialité</h2><p>Le site n'enregistre rien sur vous, sauf si vous demandez une alerte pour une sortie.</p></div></div>
+
+  <div class="bloc">
+    <h3>Votre GPX</h3>
+    <p>Le fichier lui-même n'est pas envoyé : il est lu dans votre navigateur. Pour l'analyser, le site demande la météo de quelques points du parcours, et envoie un tracé simplifié aux serveurs OpenStreetMap pour connaître le revêtement.</p>
+    <p>Ces demandes ne contiennent pas votre nom. Mais si le parcours part de chez vous, ce point de départ y figure : coupez le début du GPX si cela vous gêne.</p>
+  </div>
+
+  <div class="bloc">
+    <h3>Ce qui reste sur votre appareil</h3>
+    <p>Pour vous éviter de tout ressaisir, votre navigateur garde :</p>
+    <ul>
+      <li>la langue, le thème et vos réglages ;</li>
+      <li>le dernier lieu choisi ;</li>
+      <li>les sorties surveillées et leur tracé, jusqu'au départ ;</li>
+      <li>le revêtement des derniers parcours analysés, réutilisé pendant 30 jours ;</li>
+      <li>le nombre de jours de visite, pour proposer l'installation de l'appli ;</li>
+      <li>des pages, des cartes et des prévisions, pour l'usage hors ligne.</li>
+    </ul>
+    <p>Pour tout effacer, supprimez les données de ce site dans les réglages du navigateur. Arrêtez d'abord vos alertes.</p>
+  </div>
+
+  <div class="bloc">
+    <h3>Les alertes de sortie</h3>
+    <p>Si vous touchez « Me prévenir », ces informations sont enregistrées pour surveiller la météo de la sortie :</p>
+    <ul>
+      <li>le nom du parcours, le jour, l'heure et la durée ;</li>
+      <li>six points du parcours au plus, à 1 km près ;</li>
+      <li>la langue et l'adresse de notification de l'appareil.</li>
+    </ul>
+    <p>Elles reposent sur votre accord et sont effacées au plus tard une dizaine de minutes après l'heure de départ, ou tout de suite si vous touchez « Arrêter ». Sans alerte, le reste du site fonctionne pareil.</p>
+    <p>La base de données est à Paris, chez Supabase, une société américaine. La notification passe, chiffrée, par le service de votre appareil : Apple, Google, Mozilla ou Microsoft.</p>
+  </div>
+
+  <div class="bloc">
+    <h3>Les services que votre navigateur interroge</h3>
+    <p>La météo et les cartes viennent directement de ces services. Comme tout site web, ils voient votre adresse IP, en plus de ce qui est indiqué ici.</p>
+    <dl class="serv">
+      <div><dt translate="no">Open-Meteo</dt><dd>Le lieu choisi ou des points du parcours, pour la prévision.</dd></div>
+      <div><dt translate="no">IGN</dt><dd>La commune cherchée, votre position si vous la donnez, et les endroits traversés, pour les noms de lieux et la 3D.</dd></div>
+      <div><dt translate="no">OpenStreetMap</dt><dd>La zone de carte affichée.</dd></div>
+      <div><dt translate="no">Overpass : overpass-api.de, overpass.private.coffee, maps.mail.ru</dt><dd>Le tracé simplifié, pour le revêtement, et les abords du parcours en 3D.</dd></div>
+      <div><dt translate="no">RainViewer</dt><dd>La zone affichée, pour le radar de pluie.</dd></div>
+      <div><dt translate="no">Amazon, EOX, OpenFreeMap</dt><dd>La zone traversée, pour la vue 3D. À l'étranger, aussi le service national de cartographie du pays.</dd></div>
+      <div><dt translate="no">Google Fonts, Cloudflare</dt><dd>Aucune donnée de sortie : ils fournissent les polices et l'outil de carte.</dd></div>
+      <div><dt translate="no">WhatsApp</dt><dd>Le résumé de la sortie, seulement si vous touchez le bouton de partage.</dd></div>
+    </dl>
+    <p>Certains sont hors de l'Union européenne, notamment aux États-Unis et en Russie (maps.mail.ru). Ces échanges reposent sur l'intérêt légitime : sans eux, le site ne peut pas afficher la météo ni les cartes. Votre position n'est lue qu'avec votre accord.</p>
+  </div>
+
+  <div class="bloc">
+    <h3>Journaux techniques</h3>
+    <p>Comme tous les hébergeurs, OVH et Supabase notent les connexions (adresse IP, heure, page demandée) pour la sécurité et les pannes, pendant la durée qu'ils fixent. L'éditeur du site ne s'en sert pas pour vous identifier.</p>
+  </div>
+
+  <div class="bloc">
+    <h3>Vos droits</h3>
+    <p>Vous pouvez demander à voir, corriger, récupérer ou effacer vos données, en limiter l'usage, vous y opposer ou retirer votre accord. Écrivez à l'adresse en haut de cette page. Pour une alerte, donnez le nom, le jour et l'heure de la sortie : aucun nom de personne n'y est attaché.</p>
+    <p>Si la réponse ne vous convient pas, vous pouvez saisir la CNIL : <a href="https://www.cnil.fr/fr/plaintes" target="_blank" rel="noopener" translate="no">cnil.fr/fr/plaintes</a></p>
+  </div>
+
+  <p class="note">Mis à jour le 25 décembre 2026</p>
+</section>
+
+</div>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <div><div class="big">Bonne <span>route.</span></div><p>La météo du cyclo · fait par et pour les cyclotouristes, depuis Serris.</p><p class="legal"><a href="mentions-legales.html#mentions">Mentions légales</a><a href="mentions-legales.html#confidentialite">Confidentialité</a></p></div>
+    <div><h3>OUTILS</h3><ul><li><a href="./#express">Quand rouler</a></li><li><a href="analyse.html">Analyser un GPX</a></li><li><a href="comparer.html">Comparer des parcours</a></li><li><a href="./#relief">Sortie du club en 3D</a></li><li><a href="https://pbp2027.lameteoducyclo.fr/">Paris-Brest-Paris 2027</a></li></ul></div>
+    <div><h3>DONNÉES</h3><ul><li><a href="https://open-meteo.com/" target="_blank" rel="noopener">Météo-France via Open-Meteo</a></li><li><a href="https://vcve.fr/" target="_blank" rel="noopener">Parcours du VCVE</a></li><li><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">Fond de carte © OpenStreetMap</a></li></ul></div>
+  </div>
+</footer>
+
+<!-- <inclus js/site.js> --><script>
+/* Commun aux pages : thème clair/sombre, menu mobile, apparitions au défilement. */
+(function(){
+  const root=document.documentElement;
+  const btn=document.getElementById("themeBtn");
+  const sys=matchMedia("(prefers-color-scheme: dark)");
+  const cur=()=>root.dataset.theme||(sys.matches?"dark":"light");
+  const label=()=>{if(btn){const d=cur()==="dark";btn.setAttribute("aria-label",d?"Passer en thème clair":"Passer en thème sombre");btn.setAttribute("aria-pressed",String(d))}};
+  if(btn){btn.addEventListener("click",()=>{const n=cur()==="dark"?"light":"dark";root.dataset.theme=n;try{localStorage.setItem("theme",n)}catch(e){}label();document.dispatchEvent(new CustomEvent("themechange"))});label()}
+
+  const mb=document.getElementById("menuBtn"),nav=document.getElementById("mainNav");
+  if(mb&&nav){
+    const set=o=>{nav.classList.toggle("open",o);mb.setAttribute("aria-expanded",String(o))};
+    mb.addEventListener("click",()=>set(!nav.classList.contains("open")));
+    nav.addEventListener("click",e=>{if(e.target.closest("a"))set(false)});
+    document.addEventListener("keydown",e=>{if(e.key==="Escape")set(false)});
+  }
+
+  const els=document.querySelectorAll(".reveal");
+  if("IntersectionObserver" in window&&!matchMedia("(prefers-reduced-motion: reduce)").matches){
+    const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add("in");io.unobserve(e.target)}}),{rootMargin:"0px 0px -8% 0px"});
+    els.forEach(el=>io.observe(el));
+  }else els.forEach(el=>el.classList.add("in"));
+})();
+
+/* Application installée (PWA) : service worker hors ligne, barre d'onglets en mode appli,
+   invitation à « Ajouter à l'écran d'accueil » (iPhone) ou bouton « Installer » (Android, ordinateur),
+   bandeau quand le réseau manque. Le style est dans css/site.css (section « application »). */
+(function(){
+  const root=document.documentElement;
+  const app=matchMedia("(display-mode: standalone)").matches||navigator.standalone===true;
+  root.classList.toggle("app",app);
+  if("serviceWorker" in navigator&&location.protocol!=="file:")
+    // première visite : on laisse d'abord la page finir ses téléchargements
+    addEventListener("load",()=>setTimeout(()=>navigator.serviceWorker.register("/sw.js",{scope:"/"}).catch(()=>{}),navigator.serviceWorker.controller?0:10000));
+
+  const ico={
+    meteo:'<path d="M7 18a4 4 0 0 1-.6-8A5.5 5.5 0 0 1 17 9a4.5 4.5 0 0 1 0 9z"/>',
+    radar:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/><path d="M12 12l6-6"/>',
+    club:'<circle cx="6" cy="16" r="3.5"/><circle cx="18" cy="16" r="3.5"/><path d="M6 16l3.5-6h5L18 16M9.5 10l-1.3-2.5H6.5M14.5 10l.7-2"/>',
+    gpx:'<path d="M3 17l5-6 4 4 4-7 5 9"/><path d="M3 21h18"/>',
+    comp:'<path d="M4 6h10M4 12h16M4 18h7"/>',
+    share:'<path d="M12 3v12M7.5 7.5L12 3l4.5 4.5"/><path d="M5 11v9h14v-9"/>',
+    plus:'<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8.5v7M8.5 12h7"/>'
+  };
+  const svg=k=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+ico[k]+'</svg>';
+
+  // Barre d'onglets (affichée par le CSS seulement dans l'appli, sur téléphone).
+  const tabs=[["/","meteo","Météo"],["/#radar","radar","Radar"],["/#relief","club","Club"],["/analyse.html","gpx","Analyser"],["/comparer.html","comp","Comparer"]];
+  const bar=document.createElement("nav");
+  bar.className="tabbar";bar.setAttribute("aria-label","Onglets de l'application");
+  bar.innerHTML=tabs.map(([h,k,t])=>'<a href="'+h+'" data-tab="'+h+'">'+svg(k)+'<span>'+t+'</span></a>').join("");
+  document.body.appendChild(bar);
+  const mark=()=>{
+    const p=location.pathname.replace(/index\.html$/,""),hs=location.hash;
+    const cur=p!=="/"?p:(hs==="#radar"||hs==="#relief"?"/"+hs:"/");
+    bar.querySelectorAll("a").forEach(a=>a.toggleAttribute("aria-current",a.dataset.tab===cur));
+  };
+  mark();addEventListener("hashchange",mark);
+  bar.addEventListener("click",e=>{const a=e.target.closest("a");if(a&&a.dataset.tab==="/"&&location.pathname.replace(/index\.html$/,"")==="/"){e.preventDefault();history.replaceState(null,"","/");scrollTo({top:0,behavior:"smooth"});mark()}});
+
+  // Bandeau hors ligne.
+  const off=document.createElement("div");
+  off.className="offline-strip";off.setAttribute("role","status");
+  off.textContent="Hors ligne · dernières prévisions enregistrées";
+  document.body.appendChild(off);
+  const net=()=>root.classList.toggle("is-offline",!navigator.onLine);
+  net();addEventListener("online",net);addEventListener("offline",net);
+
+  // Invitation à installer.
+  if(app)return;
+  const ua=navigator.userAgent;
+  const ios=/iPhone|iPad|iPod/.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1);
+  let deferred=null;
+  const sheet=document.createElement("div");
+  sheet.className="install-sheet";sheet.setAttribute("role","dialog");sheet.setAttribute("aria-labelledby","installTitre");sheet.hidden=true;
+  const iosSteps='<ol><li>Touchez '+svg("share")+' <b>Partager</b> (sur iOS 26, il est dans le menu <b>•••</b> de la barre d\'adresse).</li><li>Choisissez '+svg("plus")+' <b>Sur l\'écran d\'accueil</b>.</li><li>Laissez « Ouvrir comme app web » activé, puis touchez <b>Ajouter</b>.</li></ol>';
+  const otherSteps='<p class="install-alt">Sur Android avec Chrome : menu <b>⋮</b> puis <b>Installer l\'application</b>. Sur ordinateur, avec Chrome ou Edge : l\'icône d\'installation à droite de la barre d\'adresse.</p>';
+  sheet.innerHTML='<div class="install-card"><button class="icon-btn install-x" type="button" aria-label="Fermer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>'+
+    '<div class="install-head"><img src="/icones/icone-192.png" alt="" width="56" height="56"><div><div class="install-k">APPLICATION</div><h2 id="installTitre">La météo du cyclo sur votre écran d\'accueil</h2></div></div>'+
+    '<p>Elle s\'ouvre en plein écran comme une appli, se lance en une touche avant la sortie et garde les dernières prévisions quand le réseau manque.</p>'+
+    '<div class="install-body"></div></div>';
+  document.body.appendChild(sheet);
+  const body=sheet.querySelector(".install-body");
+  const KEY="installVu";
+  const open=()=>{
+    body.innerHTML=deferred?'<button class="btn primary install-go" type="button">Installer l\'application</button>':(ios?iosSteps:otherSteps);
+    const go=body.querySelector(".install-go");
+    if(go)go.addEventListener("click",async()=>{deferred.prompt();const r=await deferred.userChoice.catch(()=>null);deferred=null;close()});
+    sheet.hidden=false;requestAnimationFrame(()=>sheet.classList.add("on"));
+  };
+  const close=()=>{sheet.classList.remove("on");setTimeout(()=>sheet.hidden=true,250);try{localStorage.setItem(KEY,String(Date.now()))}catch(e){}};
+  sheet.querySelector(".install-x").addEventListener("click",close);
+  sheet.addEventListener("click",e=>{if(e.target===sheet)close()});
+  document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!sheet.hidden)close()});
+  addEventListener("beforeinstallprompt",e=>{e.preventDefault();deferred=e});
+  addEventListener("appinstalled",()=>{deferred=null;close()});
+
+  // Lien permanent dans le pied de page.
+  const ul=document.querySelector(".foot ul");
+  if(ul){const li=document.createElement("li");li.innerHTML='<a href="#installer" data-install>Installer l\'appli</a>';ul.appendChild(li)}
+  document.addEventListener("click",e=>{const a=e.target.closest("[data-install]");if(a){e.preventDefault();open()}});
+  if(location.hash==="#installer")open();
+
+  // Proposée d'elle-même à quelqu'un qui revient (deuxième jour de visite au moins), sur téléphone,
+  // une fois par mois au plus et sans couper une saisie : à la première visite, on vient lire la météo.
+  let vu=0;try{vu=+localStorage.getItem(KEY)||0}catch(e){}
+  const tel=matchMedia("(max-width: 900px) and (pointer: coarse)").matches;
+  let jours=1;try{const j=new Date().toDateString(),v=JSON.parse(localStorage.getItem("visites")||"{}");jours=v.j===j?v.n:(v.n||0)+1;localStorage.setItem("visites",JSON.stringify({j,n:jours}))}catch(e){}
+  if(tel&&jours>=2&&Date.now()-vu>30*864e5)setTimeout(()=>{if((ios||deferred)&&!document.hidden&&!/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.nodeName))open()},25000);
+})();
+</script><!-- </inclus> -->
+</body>
+</html>
