@@ -36,7 +36,7 @@
 (function(){
   "use strict";
   // <dict-v>
-  const DICT_V = {"en":"4942c28d64","es":"73e7a46ac9"};
+  const DICT_V = {"en":"bbff17fa32","es":"29680130af"};
   // </dict-v>
   const LANGS = ["fr","en","es"];
   const NAMES = {fr:"Français",en:"English",es:"Español"};
@@ -596,7 +596,7 @@ main{padding-block:56px 80px}
 
   <div class="bloc">
     <h3>Votre GPX</h3>
-    <p>Le fichier lui-même n'est pas envoyé : il est lu dans votre navigateur. Pour l'analyser, le site demande la météo de quelques points du parcours, et envoie un tracé simplifié aux serveurs OpenStreetMap pour connaître le revêtement.</p>
+    <p>Le fichier lui-même n'est pas envoyé : il est lu dans votre navigateur. Pour l'analyser, le site demande la météo de quelques points du parcours, et envoie un tracé simplifié à des serveurs OpenStreetMap pour savoir ce qui se trouve sur la route et à côté.</p>
     <p>Ces demandes ne contiennent pas votre nom. Mais si le parcours part de chez vous, ce point de départ y figure : coupez le début du GPX si cela vous gêne.</p>
   </div>
 
@@ -607,7 +607,7 @@ main{padding-block:56px 80px}
       <li>la langue, le thème et vos réglages ;</li>
       <li>le dernier lieu choisi ;</li>
       <li>les sorties surveillées et leur tracé, jusqu'au départ ;</li>
-      <li>le revêtement des derniers parcours analysés, réutilisé pendant 30 jours ;</li>
+      <li>ce qui a été lu sur OpenStreetMap le long des derniers parcours, réutilisé 30 jours au plus ;</li>
       <li>le nombre de jours de visite, pour proposer l'installation de l'appli ;</li>
       <li>des pages, des cartes et des prévisions, pour l'usage hors ligne.</li>
     </ul>
@@ -633,13 +633,13 @@ main{padding-block:56px 80px}
       <div><dt translate="no">Open-Meteo</dt><dd>Le lieu choisi ou des points du parcours, pour la prévision.</dd></div>
       <div><dt translate="no">IGN</dt><dd>La commune cherchée, votre position si vous la donnez, et les endroits traversés, pour les noms de lieux et la 3D.</dd></div>
       <div><dt translate="no">OpenStreetMap</dt><dd>La zone de carte affichée.</dd></div>
-      <div><dt translate="no">Overpass : overpass-api.de, overpass.private.coffee, maps.mail.ru</dt><dd>Le tracé simplifié, pour le revêtement, et les abords du parcours en 3D.</dd></div>
+      <div><dt translate="no">Overpass : overpass-api.de, overpass.private.coffee</dt><dd>Le tracé simplifié, pour le revêtement et ce qui se trouve près du parcours, aussi en 3D.</dd></div>
       <div><dt translate="no">RainViewer</dt><dd>La zone affichée, pour le radar de pluie.</dd></div>
       <div><dt translate="no">Amazon, EOX, OpenFreeMap</dt><dd>La zone traversée, pour la vue 3D. À l'étranger, aussi le service national de cartographie du pays.</dd></div>
       <div><dt translate="no">Google Fonts, Cloudflare</dt><dd>Aucune donnée de sortie : ils fournissent les polices et l'outil de carte.</dd></div>
       <div><dt translate="no">WhatsApp</dt><dd>Le résumé de la sortie, seulement si vous touchez le bouton de partage.</dd></div>
     </dl>
-    <p>Certains sont hors de l'Union européenne, notamment aux États-Unis et en Russie (maps.mail.ru). Ces échanges reposent sur l'intérêt légitime : sans eux, le site ne peut pas afficher la météo ni les cartes. Votre position n'est lue qu'avec votre accord.</p>
+    <p>Certains sont hors de l'Union européenne, notamment aux États-Unis. Ces échanges reposent sur l'intérêt légitime : sans eux, le site ne peut pas afficher la météo ni les cartes. Votre position n'est lue qu'avec votre accord.</p>
   </div>
 
   <div class="bloc">

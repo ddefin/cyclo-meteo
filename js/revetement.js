@@ -12,7 +12,7 @@
    et le résultat complet 30 jours dans le navigateur. Un morceau illisible (serveurs saturés) laisse des points « non lus ». */
 window.Revetement=(function(){
   "use strict";
-  const SERVEURS=["https://overpass-api.de/api/interpreter","https://overpass.private.coffee/api/interpreter","https://maps.mail.ru/osm/tools/overpass/api/interpreter"];
+  const SERVEURS=["https://overpass-api.de/api/interpreter","https://overpass.private.coffee/api/interpreter"];
   const CATS={
     bitume:{nom:"Bitume",court:"bitume",coul:"#7d8794"},
     paves:{nom:"Pavés",court:"pavés",coul:"#9b6fd0"},
