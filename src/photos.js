@@ -8,10 +8,10 @@ const R0 = 20037508.342789, wms = (base, couche) => (z, x, y) => { const s = 2 *
 // boîtes : ouest, sud, est, nord
 const PAYS = [
   { nom: "ch", b: [5.95, 45.8, 10.5, 47.82], u: (z, x, y) => `https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.swissimage/default/current/3857/${z}/${x}/${y}.jpeg`, lien: ["https://www.swisstopo.admin.ch/", "swisstopo"] },
+  { nom: "bz", min: 15, b: [10.38, 46.21, 12.48, 47.1], u: wms("https://geoservices.buergernetz.bz.it/mapproxy/ows", "p_bz-Orthoimagery:Aerial-2023-RGB"), lien: ["https://geokatalog.buergernetz.bz.it/", "Province de Bolzano"] },
   { nom: "at", b: [9.5, 46.35, 17.2, 49.05], u: (z, x, y) => `https://mapsneu.wien.gv.at/basemap/bmaporthofoto30cm/normal/google3857/${z}/${y}/${x}.jpeg`, lien: ["https://basemap.at/", "basemap.at"] },
   { nom: "nl", b: [3.3, 50.72, 7.25, 53.6], u: (z, x, y) => `https://service.pdok.nl/hwh/luchtfotorgb/wmts/v1_0/Actueel_orthoHR/EPSG:3857/${z}/${x}/${y}.jpeg`, lien: ["https://www.pdok.nl/", "PDOK (Beeldmateriaal.nl)"] },
   { nom: "es", b: [-9.4, 35.9, 4.4, 43.85], u: (z, x, y) => `${PNOA}${z}/${x}/${2 ** z - 1 - y}.jpeg`, lien: ["https://www.scne.es/", "PNOA (SCNE)"] },
-  { nom: "bz", min: 15, b: [10.38, 46.21, 12.48, 47.1], u: wms("https://geoservices.buergernetz.bz.it/mapproxy/ows", "p_bz-Orthoimagery:Aerial-2023-RGB"), lien: ["https://geokatalog.buergernetz.bz.it/", "Province de Bolzano"] },
   { nom: "pi", min: 15, b: [6.6, 44.05, 9.22, 46.47], u: wms("https://opengis.csi.it/mp/regp_agea_2018", "regp_agea_2018"), lien: ["https://www.geoportale.piemonte.it/", "Regione Piemonte, AGEA 2018"] },
   { nom: "vl", min: 15, b: [2.54, 50.68, 5.92, 51.51], u: (z, x, y) => `https://geo.api.vlaanderen.be/OMWRGBMRVL/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=omwrgbmrvl&STYLE=&TILEMATRIXSET=GoogleMapsVL&TILEMATRIX=${z}&TILEROW=${y}&TILECOL=${x}&FORMAT=image/png`, lien: ["https://www.vlaanderen.be/digitaal-vlaanderen", "Digitaal Vlaanderen"] },
   { nom: "wa", min: 15, b: [2.84, 49.49, 6.41, 50.82], u: wms("https://geoservices.wallonie.be/arcgis/services/IMAGERIE/ORTHO_LAST/MapServer/WMSServer", "0"), lien: ["https://geoportail.wallonie.be/", "SPW Wallonie"] },

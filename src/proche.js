@@ -333,6 +333,13 @@ export function makeProche(E) {
     });
     const bat = wfs("batiment", c, "geometrie,hauteur,usage_1,nombre_d_etages,altitude_minimale_toit,altitude_maximale_toit");
     const chm = hors ? Promise.reject(new Error("hauteurs absentes")) : canopy(c, CN);          // sans hauteurs mesurées : arbres semés dans les bois
+    // les arbres semés dans les bois laissent la route dégagée
+    if (hors) c.rues.then(fs => {
+      const cv = document.createElement("canvas"); cv.width = cv.height = 512; const g = cv.getContext("2d", { willReadFrequently: true }), mpp = CLA * 111200 / 512; g.lineJoin = g.lineCap = "round";
+      for (const f of fs) { const p = f.properties; if (!f.geometry || /^-/.test(p.position_par_rapport_au_sol || "")) continue; g.lineWidth = ((p.largeur_de_chaussee || 4) + (/Sentier|Chemin/.test(p.nature) ? 2 : 8)) / mpp; g.beginPath();
+        for (const l of f.geometry.type === "LineString" ? [f.geometry.coordinates] : f.geometry.coordinates) l.forEach((q, k) => g[k ? "lineTo" : "moveTo"]((q[0] - c.lo0) / CLO * 512, (c.la1 - q[1]) / CLA * 512)); g.stroke(); }
+      const d = g.getImageData(0, 0, 512, 512).data; c.voies = new Uint8Array(512 * 512); for (let i = 0; i < c.voies.length; i++) c.voies[i] = d[i * 4 + 3]; popAt = null;
+    }).catch(() => {});
     const [rp, rv, rb, , rc] = await Promise.allSettled([photo, veg, bat, wat, chm]);
     if (rb.status === "fulfilled") c.feats = rb.value;
     c.ok = rp.status === "fulfilled" || rv.status === "fulfilled" || rb.status === "fulfilled";
@@ -748,16 +755,21 @@ export function makeProche(E) {
       // plus loin, moins dense : un arbre sur deux au-delà des deux tiers du rayon
       if (d2 > r2 * 0.45 && hA > 0.6) continue;
       const lon = E.toLon(x), lat = E.toLat(z), s = sampleCell(lon, lat); if (!s || s.c.trees) continue;
-      const { c, k } = s;
+      const { c, k } = s, etr = zone(c) !== "fr";
       let cls = vegClass(c, k);
+      if (etr) {
+        // ni sur la route ni sur une maison ; et plus clairsemé, faute de savoir où sont les clairières
+        if (d2 > r2 * 0.12 ? hB > 0.5 : hB > 0.75) continue;
+        const m = Math.min(511, (c.la1 - lat) / CLA * 512 | 0) * 512 + Math.min(511, (lon - c.lo0) / CLO * 512 | 0); if (c.voies && c.voies[m] > 90 || c.toits && c.toits[m]) continue;
+      }
       if (c.watPx && c.watPx[(Math.min(WS - 1, Math.floor((lon - c.lo0) / CLO * WS)) + Math.min(WS - 1, Math.floor((c.la1 - lat) / CLA * WS)) * WS) * 4] > 128) continue;
       let r = 0.3, g = 0.4, b = 0.25;
       if (c.px) { r = c.px[k] / 255; g = c.px[k + 1] / 255; b = c.px[k + 2] / 255; }
       const lum = (r + g + b) / 3, sur = E.surAt(lon, lat);
       if (!cls) {
         // arbre isolé (jardin, alignement) : sombre et vert sur la photo, et du sursol
-        if (!(g > r * 1.06 && g > b * 1.02 && (zone(c) === "fr" ? lum < 0.36 && sur > 3 && hB < 0.55 : lum < 0.27 && hB < 0.4))) continue;
-        cls = 9;
+        if (!(g > r * 1.06 && g > b * 1.02 && (zone(c) === "fr" ? lum < 0.36 && sur > 3 && hB < 0.55 : lum < 0.27 && hB < 0.35))) continue;
+        cls = etr && hA < 0.9 && E.elevXZ(x, z) > 1250 ? 2 : 9;
       }
       if (cls === 5 && hB > 0.75) continue;
       if (cls === 7 && hB > 0.5) continue;
