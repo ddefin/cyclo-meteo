@@ -226,10 +226,17 @@ export function makeDecor(E, VS) {
         if (i && i < pts.length - 1) { const d1 = Math.hypot(q.x - a.x, q.z - a.z) || 1e-9, co = ((q.x - a.x) * (b.x - a.x) + (q.z - a.z) * (b.z - a.z)) / (d1 * d); k = Math.min(1.6, 1 / Math.max(0.5, co)); }
         const nx = -(b.z - a.z) / d * w * M * k, nz = (b.x - a.x) / d * w * M * k, dj = Math.min(c0 ? q.s : 99, c1 ? S - q.s : 99, 99);
         if (!pont && chemin < 3) q.mur = surMur(q.x, q.z, b.x - a.x, b.z - a.z);
+        // le sol entre les deux bords peut être plus haut qu'eux (relief étranger, talus d'une route voisine) : la chaussée passe dessus
+        let sup = 0;
+        if (!pont && chemin < 3 && q.mur == null) {
+          const yb = (sol(q.x + nx, q.z + nz) + sol(q.x - nx, q.z - nz)) / 2, f = b === q ? 0 : 0.5, xm = q.x + (b.x - q.x) * f, zm = q.z + (b.z - q.z) * f;
+          for (const t of [-0.5, 0, 0.5]) sup = Math.max(sup, sol(q.x + nx * t, q.z + nz * t) - yb, sol(xm + nx * t, zm + nz * t) - (yb + (sol(b.x + nx, b.z + nz) + sol(b.x - nx, b.z - nz)) / 2) / 2);
+          sup = Math.min(0.7 * VS, sup);
+        }
         for (const e of [-1, 1]) {
           const x = q.x + nx * e, z = q.z + nz * e;
           axe.push(q.x, q.z, b.x - a.x, b.z - a.z);
-          pos.push(x, (pont ? q.y : q.mur ?? sol(x, z)) + haut, z); haut_.push(pont ? NaN : haut); nor.push(0, 1, 0); rue.push(q.s, w * e, w, genre); bout.push(dj, zebre);
+          pos.push(x, (pont ? q.y : q.mur ?? sol(x, z)) + haut + sup, z); haut_.push(pont ? NaN : haut + sup); nor.push(0, 1, 0); rue.push(q.s, w * e, w, genre); bout.push(dj, zebre);
         }
         if (i) { const j = o + i * 2; idx.push(j - 2, j - 1, j, j - 1, j + 1, j); }
       });

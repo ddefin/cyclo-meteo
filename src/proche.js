@@ -173,6 +173,7 @@ function cardsGeometry(nb) {
   return g;
 }
 import { makeDecor } from "./decor.js";
+import { makeTapis } from "./tapis.js";
 const _v = new Vector3();
 
 export function makeProche(E) {
@@ -386,7 +387,8 @@ export function makeProche(E) {
     // le relief de toutes les cases d'abord : c'est lui qui se voit le plus, et tout le reste se pose dessus
     for (const c of list) {
       c.rues = wfs("troncon_de_route", { __proto__: c, lo0: c.lo0 - 0.0008, lo1: c.lo1 + 0.0008, la0: c.la0 - 0.0005, la1: c.la1 + 0.0005 }, "geometrie,nature,importance,largeur_de_chaussee,position_par_rapport_au_sol,sens_de_circulation,urbain");
-      c.relief = E.terrain.charger(c, c.rues).then(() => { if (c.dead) return; decor.reposer(c, cells.values()); popAt = null; decor.charger(c, wfs, c.rues); });   // la route d'abord, sans attendre les maisons ni les arbres
+      c.rues.then(f => { c.axes = f; }, () => { c.axes = []; });
+      c.relief = E.terrain.charger(c, c.rues).then(() => { if (c.dead) return; c.solPret = true; reposes++; decor.reposer(c, cells.values()); popAt = null; decor.charger(c, wfs, c.rues); });   // la route d'abord, sans attendre les maisons ni les arbres
     }
     queue.unshift(...list); pump();
   }
@@ -674,6 +676,7 @@ export function makeProche(E) {
     cards.material.positionNode = b.add(vec3(f, f.mul(0.6), f.negate()));
   }
   for (const m of [leaves, cards, cones, bare]) m.setColorAt(0, _c.set(0x557744));
+  let reposes = 0; const tapis = makeTapis({ ...E, reposes: () => reposes }, { VS, cells, CLO, CLA, arbre: bareGeo, branches: bTex, ESP });
   const all = [trunks, leaves, cards, cones, bare];
   const _o = new Object3D(), tc = new Color(), green = new Color(0x4f6b35), dark = new Color(0x2c4430), barec = new Color(0x6c6055);
 
@@ -853,6 +856,7 @@ export function makeProche(E) {
     const ci = Math.floor(E.toLon(p.x) / CLO), cj = Math.floor(E.toLat(p.z) / CLA);
     if (!centre || centre.ci !== ci || centre.cj !== cj) { centre = { ci, cj }; want(lon, lat, 1.8); forget(lon, lat); drawPatch(); }
     if (!popAt || Math.hypot(ax - popAt.x, az - popAt.z) > (light ? 0.22 : 0.3)) populate(ax, az, p.x + dir.x * 0.22, p.z + dir.z * 0.22);
+    tapis.update(p, dir);
     foret.c.value.set(ax, az); foret.r.value = R - (light ? 0.2 : 0.28);
     const av = light ? 0.12 : 0.09; detail(E.toLon(p.x + dir.x * av), E.toLat(p.z + dir.z * av));
   }
@@ -862,7 +866,7 @@ export function makeProche(E) {
     for (const m of all) m.visible = on;
     for (const r of PELOTON) { r.g.visible = on; r.lastP = null; }
     for (const c of cells.values()) { if (c.mesh) c.mesh.visible = on; if (c.decor) c.decor.visible = on; }
-    decor.setOn(on);
+    decor.setOn(on); tapis.setOn(on);
     if (!on) { centre = null; popAt = null; queue.length = 0; }
     E.kick();
   }
