@@ -168,11 +168,12 @@ export function makeTerrain(E) {
       // la contrainte se propage le long des routes qui partent du pont, et se relâche passé une cinquantaine de mètres :
       // une route de montagne, plus raide que PENTE, doit retrouver son relief
       for (let n = 0; n < 6; n++) for (const r of L) if (!r.pont) {
-        const P = r.pts, tirer = (q, p) => { const d = Math.abs(q.s - p.s) * (PENTE + lisse(50, 120, Math.max(q.d, p.d))); q.lo = Math.max(q.lo, p.lo - d); q.hi = Math.min(q.hi, p.hi + d); };
+        const P = r.pts, A = P[0], B = P[P.length - 1], pn = c.doux && B.s > 12 && A.g === A.g && B.g === B.g ? Math.min(0.3, Math.abs(B.g - A.g) / B.s) : 0;       // pente naturelle de la rue
+        const tirer = (q, p) => { const d = Math.abs(q.s - p.s) * (PENTE + pn + lisse(50, 120, Math.max(q.d, p.d))); q.lo = Math.max(q.lo, p.lo - d); q.hi = Math.min(q.hi, p.hi + d); };
         for (const q of [P[0], P[P.length - 1]]) { const v = N0.get(q.k); if (v) { q.lo = Math.max(q.lo, v[0]); q.hi = Math.min(q.hi, v[1]); } }
         for (let i = 1; i < P.length; i++) tirer(P[i], P[i - 1]);
         for (let i = P.length - 2; i >= 0; i--) tirer(P[i], P[i + 1]);
-        for (const q of [P[0], P[P.length - 1]]) if (q.lo > -1e8) { const v = N0.get(q.k); N0.set(q.k, v ? [Math.max(v[0], q.lo), Math.min(v[1], q.hi)] : [q.lo, q.hi]); }
+        for (const q of [A, B]) if (q.lo > -1e8 && Dp.get(q.k)) {       // un bout de pont, lui, ne bouge plus const v = N0.get(q.k); N0.set(q.k, v ? [Math.max(v[0], q.lo), Math.min(v[1], q.hi)] : [q.lo, q.hi]); }
       }
     }
     // autres routes : l'altitude du relief, lissée en long ; les bouts communs gardent la même altitude
