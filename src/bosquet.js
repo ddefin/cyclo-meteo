@@ -1,7 +1,7 @@
 // Arbres modelés dans Blender (modeles.js), pour les plus proches du cycliste : vraies branches en volume, feuilles ou ramilles.
 // Plus loin, proche.js garde ses arbres simples ; entre les deux, l'un se fond dans l'autre selon la distance.
 import { InstancedMesh, InstancedBufferAttribute, MeshStandardNodeMaterial, DoubleSide, Object3D, Color, Vector2, DynamicDrawUsage } from "three/webgpu";
-import { attribute, uniform, texture, texture3D, uv, vec3, vec4, float, mix, max, min, pow, dot, clamp, step, smoothstep, length, sin, fwidth, normalize, normalViewGeometry, normalWorldGeometry, transformNormalToView, positionGeometry, positionLocal, positionWorld, cameraPosition, diffuseColor, interleavedGradientNoise, screenCoordinate } from "three/tsl";
+import { attribute, uniform, texture, texture3D, uv, vec3, vec4, float, mix, max, min, pow, dot, clamp, step, smoothstep, length, sin, fwidth, normalize, normalViewGeometry, normalWorldGeometry, transformDirection, cameraViewMatrix, positionGeometry, positionLocal, positionWorld, cameraPosition, diffuseColor, interleavedGradientNoise, screenCoordinate } from "three/tsl";
 
 const PAS = 11, MARGE = 0.03;                      // valeurs par arbre dans la liste ; avance (km) préparée à chaque tri
 export function makeBosquet(E) {
@@ -37,7 +37,7 @@ export function makeBosquet(E) {
     // feuilles traversées par le soleil : elles rayonnent à contre-jour
     feuille.emissiveNode = diffuseColor.rgb.mul(E.uSoleil).mul(pow(max(contre, 0), 3).mul(0.8).add(0.1)).mul(vec3(0.3, 0.33, 0.1)).div(Math.PI);
     // ramilles : lumière diffuse d'un houppier transparent, sans face noire ; les ombres reçues sont adoucies
-    nue.normalNode = normalize(normalize(normalViewGeometry).mul(0.7).add(transformNormalToView(vec3(0, 1, 0))));
+    nue.normalNode = normalize(normalize(normalViewGeometry).mul(0.5).add(transformDirection(normalize(vec3(0, 0.7, 0).add(E.sunDir)), cameraViewMatrix)));
     if (CS) nue.receivedShadowNode = o => o.mul(0.6).add(0.4);
     const poser = (nom, mat, branches) => {
       const g = M.maille(nom, {}); g.setAttribute("centre", new InstancedBufferAttribute(new Float32Array(MAX * 3), 3));
