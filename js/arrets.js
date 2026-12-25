@@ -1,0 +1,206 @@
+/* Arrêts utiles le long d'un parcours, d'après OpenStreetMap (API Overpass, mêmes serveurs que js/revetement.js) :
+   eau potable, boulangeries, cafés, toilettes, réparateurs vélo et gares.
+   Arrets.charger(route, suivi) renvoie {L, rates} : L = lieux bruts {id, cat, type, nom, lat, lon, oh, …},
+   rates = kilomètres [d0, d1] non lus (serveurs saturés).
+   Arrets.placer(route, L) les pose sur le parcours : un arrêt par passage, avec d (m depuis le départ),
+   ecart (m entre la route et le lieu, à vol d'oiseau) et cote ("gauche" ou "droite").
+   Arrets.ouvert(horaires, date, minutes, ferie) lit la partie courante de la syntaxe opening_hours ;
+   tout ce qui n'est pas compris donne null (« horaires inconnus »), jamais une supposition.
+   Arrets.choisir(A) garde les arrêts les plus pratiques, espacés le long du parcours. */
+window.Arrets=(function(){
+  "use strict";
+  // rayon : distance au tracé (m) ; pas : écart mini (m, le long du parcours) entre deux arrêts de la sélection
+  const CATS={
+    eau:{nom:"Eau",rayon:250,pas:4000,coul:"#1d6bd0"},
+    pain:{nom:"Boulangeries",rayon:250,pas:4000,coul:"#a4590c"},
+    cafe:{nom:"Cafés",rayon:250,pas:4000,coul:"#7a4a2e"},
+    wc:{nom:"Toilettes",rayon:250,pas:6000,coul:"#5b5f97"},
+    velo:{nom:"Réparateurs vélo",rayon:1000,pas:3000,coul:"#0e7140"},
+    gare:{nom:"Gares",rayon:3000,pas:3000,coul:"#b52e10"}
+  };
+  const ORDRE=["eau","pain","cafe","wc","velo","gare"];
+  const MAX_KM=1300,MORCEAU=400; // 40 km par requête
+  const non=v=>v==="no"||v==="private";
+
+  // ---------- tri des objets OpenStreetMap ----------
+  function classer(t){
+    const potable=t.drinking_water;
+    if(non(t.access)&&!t.railway)return null;
+    if(t.amenity==="drinking_water")return potable==="no"?null:{cat:"eau",type:"Eau potable"};
+    if(t.amenity==="fountain"||t.natural==="spring")return potable==="yes"?{cat:"eau",type:t.natural?"Source potable":"Fontaine potable"}:null;
+    if(t.man_made==="water_tap")return potable==="no"?null:potable==="yes"?{cat:"eau",type:"Eau potable"}:{cat:"eau",type:"Robinet",doute:1};
+    // en France, presque tous les cimetières ont un robinet : une solution de secours connue des cyclistes
+    if(t.landuse==="cemetery"||t.amenity==="grave_yard")return potable==="no"?null:{cat:"eau",type:"Cimetière",doute:2};
+    if(t.shop==="bakery"||t.shop==="pastry")return {cat:"pain",type:t.shop==="bakery"?"Boulangerie":"Pâtisserie"};
+    if(t.amenity==="cafe"||t.amenity==="bar")return {cat:"cafe",type:t.amenity==="bar"?"Bar":"Café"};
+    if(t.amenity==="toilets")return t.access==="customers"||t.access==="permit"?null:{cat:"wc",type:"Toilettes",payant:t.fee==="yes"};
+    if(t.amenity==="bicycle_repair_station")return {cat:"velo",type:"Borne de réparation"};
+    if(t.shop==="bicycle")return t["service:bicycle:repair"]==="no"?null:{cat:"velo",type:"Magasin de vélos"};
+    if(t.railway==="station"||t.railway==="halt"){
+      if(/^(subway|light_rail|monorail|funicular|miniature)$/.test(t.station||"")&&t.train!=="yes")return null;
+      if(t.usage==="tourism"||t["railway:preserved"]==="yes"||t.disused==="yes"||t.abandoned==="yes"||t.train==="no")return null;
+      return {cat:"gare",type:"Gare"};
+    }
+    return null;
+  }
+  function lieu(e){
+    const t=e.tags||{},c=classer(t),lat=e.lat??e.center?.lat,lon=e.lon??e.center?.lon;
+    if(!c||lat==null||lon==null)return null;
+    const o={id:e.type[0]+e.id,cat:c.cat,type:c.type,nom:(t.name||(c.cat==="cafe"||c.cat==="velo"||c.cat==="pain"?t.brand:"")||"").trim(),lat:+lat.toFixed(5),lon:+lon.toFixed(5)};
+    if(t.opening_hours)o.oh=t.opening_hours;
+    if(c.doute)o.doute=c.doute;if(c.payant)o.payant=1;
+    return o;
+  }
+
+  // ---------- lecture Overpass ----------
+  const memoire=new Map();
+  function question(pts){
+    const ll=m=>Revetement.simplifier(pts,m).map(p=>p.lat.toFixed(4)+","+p.lon.toFixed(4)).join(","),pres="(around:250,"+ll(25)+")",moyen="(around:1000,"+ll(100)+")",loin="(around:3000,"+ll(300)+")";
+    return `[out:json][timeout:25];(nwr["amenity"~"^(drinking_water|cafe|bar|toilets|grave_yard)$"]${pres};nwr["amenity"="fountain"]["drinking_water"="yes"]${pres};nwr["shop"~"^(bakery|pastry)$"]${pres};node["man_made"="water_tap"]${pres};node["natural"="spring"]["drinking_water"="yes"]${pres};way["landuse"="cemetery"]${pres};nwr["amenity"="bicycle_repair_station"]${moyen};nwr["shop"="bicycle"]${moyen};nwr["railway"~"^(station|halt)$"]${loin};);out center qt;`;
+  }
+  const cle=r=>{const e=[r.pts[0],r.pts.at(-1)].map(p=>p.lat.toFixed(4)+","+p.lon.toFixed(4)).sort().join("|");
+    // le milieu distingue deux boucles de même départ et de même longueur ; il ne change pas avec le sens
+    const m=r.pts[Math.floor(r.pts.length/2)];return e+"|"+Math.round(r.total/100)+"|"+m.lat.toFixed(2)+","+m.lon.toFixed(2)};
+  const PREF="arrets:";
+  function lire(k){try{const v=JSON.parse(localStorage.getItem(PREF+k)||"null");return v&&v.v===1&&Date.now()-v.t<14*864e5?v.L:null}catch(e){return null}}
+  function ecrire(k,L){try{
+    localStorage.setItem(PREF+k,JSON.stringify({v:1,t:Date.now(),L}));
+    const ks=[];for(let i=0;i<localStorage.length;i++){const c=localStorage.key(i);if(c&&c.startsWith(PREF))ks.push(c)}
+    if(ks.length>8)ks.map(c=>{let t=0;try{t=JSON.parse(localStorage.getItem(c)).t||0}catch(e){}return [t,c]}).sort((a,b)=>a[0]-b[0]).slice(0,ks.length-8).forEach(x=>localStorage.removeItem(x[1]));
+  }catch(e){}}
+  async function charger(r,suivi){
+    const k=cle(r);let m=memoire.get(k);
+    if(!m){const L=lire(k);if(L){m={L,rates:[]};memoire.set(k,m)}}
+    if(m)return m;
+    const P=r.pts,M=[];for(let i=0;i<P.length-1;i+=MORCEAU)M.push([i,Math.min(P.length-1,i+MORCEAU)]);
+    const vus=new Map(),rates=[];let n=0,fait=0;
+    const ouvrier=async()=>{while(n<M.length){const j=n++,[a,b]=M[j];
+      // on commence par un autre serveur que le revêtement, lu au même moment
+      try{for(const e of await Revetement.requete(question(P.slice(a,b+1)),j+1)){const o=lieu(e);if(o)vus.set(o.id,o)}}
+      catch(e){rates.push([P[a].d,P[b].d])}
+      if(suivi)suivi(++fait,M.length)}};
+    await Promise.all([ouvrier(),ouvrier()]);
+    if(rates.length===M.length)throw new Error("Overpass indisponible");
+    m={L:doublons([...vus.values()]),rates:rates.sort((a,b)=>a[0]-b[0])};
+    if(!rates.length){memoire.set(k,m);ecrire(k,m.L)}
+    return m;
+  }
+  // un même lieu est parfois dessiné deux fois (point et bâtiment, gare SNCF et RER)
+  const norme=s=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/^gare (de |du |des |d')?/,"").replace(/[^a-z0-9]+/g," ").trim();
+  function doublons(L){
+    const out=[];
+    for(const o of L){const max=o.cat==="gare"?800:60;
+      const j=out.findIndex(q=>q.cat===o.cat&&(norme(q.nom)===norme(o.nom)||o.cat!=="gare"&&(!q.nom||!o.nom)&&q.type===o.type)&&metres(q,o)<(q.nom&&o.nom?max:25));
+      if(j<0)out.push(o);else if(!out[j].nom&&o.nom||!out[j].oh&&o.oh)out[j]=o}
+    return out;
+  }
+  const metres=(a,b)=>Math.hypot((a.lat-b.lat)*110540,(a.lon-b.lon)*111320*Math.cos(a.lat*Math.PI/180));
+
+  // ---------- position sur le parcours ----------
+  function placer(r,L){
+    const P=r.pts,out=[];
+    for(const o of L){
+      const R=CATS[o.cat].rayon+(o.doute===2?100:30),kx=111320*Math.cos(o.lat*Math.PI/180),ky=110540;
+      const X=i=>[(P[i].lon-o.lon)*kx,(P[i].lat-o.lat)*ky];
+      const passages=[];
+      for(let i=1;i<P.length;){
+        const a=X(i-1),b=X(i),dx=b[0]-a[0],dy=b[1]-a[1],L2=dx*dx+dy*dy,t=L2?Math.max(0,Math.min(1,-(a[0]*dx+a[1]*dy)/L2)):0;
+        const D=Math.hypot(a[0]+t*dx,a[1]+t*dy);
+        if(D<=R){const d=P[i-1].d+t*(P[i].d-P[i-1].d),p=passages.at(-1);
+          const n={d,ecart:Math.round(D),cote:dx*-a[1]-dy*-a[0]>0?"gauche":"droite",fin:d};
+          // même passage tant qu'on ne s'est pas éloigné de plus de 2 km sur le parcours
+          if(p&&d-p.fin<2000){if(D<p.ecart)Object.assign(p,n);else p.fin=d}else passages.push(n)}
+        i+=Math.max(1,Math.floor((D-R)/100)); // le parcours avance de 100 m au plus par point
+      }
+      if(!passages.length)continue;
+      // une gare ne compte qu'une fois, là où la route en passe le plus près
+      const g=o.cat==="gare"?[passages.reduce((a,b)=>b.ecart<a.ecart?b:a)]:passages;
+      for(const p of g)out.push({...o,d:p.d,ecart:p.ecart,cote:p.cote,cle:o.id+"@"+Math.round(p.d/1000)});
+    }
+    return out.sort((a,b)=>a.d-b.d);
+  }
+  // Les plus pratiques d'abord (près de la route, ouverts au passage), puis on écarte ceux qui sont trop proches d'un arrêt déjà gardé.
+  function choisir(A){
+    const note=a=>a.ecart+(a.etat===false?1500:a.etat==null&&/pain|cafe|velo/.test(a.cat)?120:0)+(a.doute===2?3000:a.doute?200:0)+(a.nom?0:30);
+    const garde=[];
+    for(const a of [...A].sort((x,y)=>note(x)-note(y))){const pas=CATS[a.cat].pas;
+      if(garde.every(g=>g.cat!==a.cat||Math.abs(g.d-a.d)>=pas))garde.push(a)}
+    return garde.sort((a,b)=>a.d-b.d);
+  }
+  // Plus long tronçon sans arrêt de la liste (départ et arrivée compris) : {d0, d1}
+  function vide(A,total){
+    let der=0,best={d0:0,d1:0};
+    for(const d of [...A.map(a=>a.d).sort((a,b)=>a-b),total]){if(d-der>best.d1-best.d0)best={d0:der,d1:d};der=d}
+    return best;
+  }
+
+  // ---------- horaires d'ouverture ----------
+  const J=["Su","Mo","Tu","We","Th","Fr","Sa"],MOIS=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+  const RJ="(?:Mo|Tu|We|Th|Fr|Sa|Su|PH)",RM="(?:"+MOIS.join("|")+")",RH="\\d{1,2}:\\d{2}\\s*-\\s*\\d{1,2}:\\d{2}";
+  const REGLE=new RegExp(`^(?:(${RM}(?:-${RM})?(?:,\\s*${RM}(?:-${RM})?)*):?\\s*)?(?:(${RJ}(?:\\s*-\\s*${RJ})?(?:\\s*,\\s*${RJ}(?:\\s*-\\s*${RJ})?)*):?\\s*)?(${RH}(?:\\s*,\\s*${RH})*|24/7|24:00|off|closed)?$`);
+  const lus=new Map();
+  // Renvoie les règles [{mois, jours, ph, plages, plus}] ou null si une partie n'est pas comprise.
+  function regles(s){
+    if(lus.has(s))return lus.get(s);
+    let out=[];
+    // « Mo-Fr 08:00-12:00, Sa 09:00-12:00 » : la virgule après une heure, suivie d'un jour, ajoute une règle
+    const txt=s.replace(new RegExp(`(\\d{1,2}:\\d{2}|off|closed)\\s*,\\s*(?=${RJ})`,"g"),"$1;+");
+    for(let p of txt.split(";")){
+      p=p.trim();if(!p)continue;let plus=false;if(p[0]==="+"){plus=true;p=p.slice(1).trim()}
+      const m=REGLE.exec(p);if(!m||!m[1]&&!m[2]&&!m[3]){out=null;break}
+      const suite=(t,N)=>{const E=new Set();for(const x of t.split(",")){const [a,b]=x.trim().split(/\s*-\s*/);const i=N.indexOf(a);if(i<0)continue;
+        const f=b?N.indexOf(b):i;for(let k=i;;k=(k+1)%N.length){E.add(k);if(k===f||f<0)break}}return E};
+      const jours=m[2]?suite(m[2],J):null,ph=!!m[2]&&/PH/.test(m[2]);
+      const h=m[3];let plages;
+      if(h==="off"||h==="closed")plages=[];
+      else if(!h||h==="24/7")plages=[[0,1440]];
+      else plages=h.split(",").map(x=>{const [a,b]=x.split("-").map(y=>{const [H,M]=y.trim().split(":").map(Number);return H*60+M});return [a,b<=a?b+1440:b]});
+      out.push({mois:m[1]?suite(m[1],MOIS):null,jours,ph,plages,plus});
+    }
+    if(out&&!out.length)out=null;
+    lus.set(s,out);return out;
+  }
+  // Plages [début, fin] (minutes) du jour ; null si on ne sait pas (jour férié non précisé).
+  function plagesDu(R,date,ferie){
+    const j=date.getDay(),m=date.getMonth();
+    if(ferie){const p=R.filter(x=>x.ph&&(!x.mois||x.mois.has(m)));if(p.length)return p.at(-1).plages;
+      return R.length===1&&!R[0].jours&&!R[0].mois&&R[0].plages.length===1&&R[0].plages[0][1]-R[0].plages[0][0]===1440?R[0].plages:null}
+    let P=[];
+    for(const x of R){if(x.mois&&!x.mois.has(m))continue;if(x.jours&&!x.jours.has(j))continue;
+      P=x.plus?P.concat(x.plages):x.plages}
+    return [...P].sort((a,b)=>a[0]-b[0]);
+  }
+  // Ouvert à la minute t (comptée depuis 0 h de « date », peut dépasser 24 h) ?
+  // {etat: true|false|null, fin, reprise, ferie, toujours} ; fin et reprise en minutes du jour de passage.
+  function ouvert(oh,date,t,fr){
+    const inconnu={etat:null};
+    if(!oh)return inconnu;
+    const R=regles(oh.trim());if(!R)return inconnu;
+    const n=Math.floor(t/1440),x=t-n*1440,jour=k=>new Date(date.getFullYear(),date.getMonth(),date.getDate()+n+k);
+    const hui=jour(0),hier=jour(-1),f=fr&&ferie(hui),P=plagesDu(R,hui,f);
+    if(!P)return {etat:null,ferie:true};
+    const V=(plagesDu(R,hier,fr&&ferie(hier))||[]).filter(p=>p[1]>1440).map(p=>[p[0]-1440,p[1]-1440]);
+    const T=V.concat(P),dans=T.find(p=>x>=p[0]&&x<p[1]);
+    if(dans)return {etat:true,fin:dans[1],toujours:dans[1]-dans[0]===1440};
+    const s=P.find(p=>p[0]>x);return {etat:false,reprise:s?s[0]:null};
+  }
+  // Jours fériés français
+  function ferie(d){
+    const a=d.getFullYear(),k=(d.getMonth()+1)*100+d.getDate();
+    if([101,501,508,714,815,1101,1111,1225].includes(k))return true;
+    const g=a%19,c=Math.floor(a/100),h=(c-Math.floor(c/4)-Math.floor((8*c+13)/25)+19*g+15)%30,i=h-Math.floor(h/28)*(1-Math.floor(29/(h+1))*Math.floor((21-g)/11)),
+      j=(a+Math.floor(a/4)+i+2-c+Math.floor(c/4))%7,l=i-j,mo=3+Math.floor((l+40)/44),jo=l+28-31*Math.floor(mo/4);
+    return [1,39,50].some(n=>{const q=new Date(a,mo-1,jo+n);return q.getMonth()===d.getMonth()&&q.getDate()===d.getDate()});
+  }
+
+  // ---------- GPX avec les arrêts en points de passage ----------
+  const SYM={eau:"Water Source",pain:"Restaurant",cafe:"Restaurant",wc:"Restroom",velo:"Bike Trail",gare:"Ground Transportation"};
+  const x=s=>String(s).replace(/[<>&"']/g,c=>({"<":"&lt;",">":"&gt;","&":"&amp;",'"':"&quot;","'":"&apos;"})[c]).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,"");
+  function gpx(r,nom,A,desc){
+    const T=r.trace||r.pts;
+    return `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="La météo du cyclo" xmlns="http://www.topografix.com/GPX/1/1">\n<metadata><name>${x(nom)}</name></metadata>\n`+
+      A.map(a=>{const d=desc(a);return `<wpt lat="${a.lat}" lon="${a.lon}"><name>${x(d.nom)}</name><desc>${x(d.texte)}</desc><sym>${SYM[a.cat]}</sym></wpt>`}).join("\n")+
+      `\n<trk><name>${x(nom)}</name><trkseg>\n`+T.map(p=>`<trkpt lat="${+p.lat.toFixed(6)}" lon="${+p.lon.toFixed(6)}">${r.hasEle&&isFinite(p.ele)?`<ele>${+p.ele.toFixed(1)}</ele>`:""}</trkpt>`).join("\n")+`\n</trkseg></trk>\n</gpx>\n`;
+  }
+  return {CATS,ORDRE,MAX_KM,classer,lieu,question,charger,placer,choisir,vide,ouvert,ferie,doublons,gpx};
+})();

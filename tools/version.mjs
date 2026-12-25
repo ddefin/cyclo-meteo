@@ -45,7 +45,7 @@ writeFileSync("js/i18n.js",i18n);
 // et la page restait noire. On modifie css/ et js/, jamais les blocs <inclus> des pages.
 const PAGES={
   "index.html":["js/i18n.js","css/site.css","js/site.js","js/vigilance.js","js/scenarios.js","js/chaussee.js","js/previsions.js"],
-  "analyse.html":["js/i18n.js","css/site.css","js/site.js","js/vigilance.js","js/scenarios.js","js/chaussee.js","js/previsions.js","js/parcours.js","js/revetement.js","js/alertes.js"],
+  "analyse.html":["js/i18n.js","css/site.css","js/site.js","js/vigilance.js","js/scenarios.js","js/chaussee.js","js/previsions.js","js/parcours.js","js/revetement.js","js/arrets.js","js/alertes.js"],
   "comparer.html":["js/i18n.js","css/site.css","js/site.js","js/chaussee.js","js/previsions.js","js/parcours.js"],
   "hors-ligne.html":["js/i18n.js","css/site.css"]
 };

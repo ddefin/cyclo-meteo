@@ -378,7 +378,7 @@ Du modèle AROME de Météo-France (maille de # km, mis à jour chaque heure), c
 Jusqu'à quand la prévision est-elle fiable ?	How far ahead is the forecast reliable?	¿Hasta cuándo es fiable la previsión?
 AROME couvre environ deux jours. Au-delà, les modèles sont moins précis. Pour une sortie, revérifiez la veille au soir et le matin même.	AROME covers about two days. Beyond that, models are less precise. For a ride, check again the evening before and that morning.	AROME cubre unos dos días. Más allá, los modelos son menos precisos. Para una salida, vuelve a mirar la víspera por la noche y esa misma mañana.
 Faut-il un compte ?	Do I need an account?	¿Hace falta una cuenta?
-Non. Tout fonctionne dans votre navigateur, sans inscription. Votre GPX n'est envoyé nulle part : seuls quelques points du tracé servent à demander la météo.	No. Everything runs in your browser, no sign-up. Your GPX is not sent anywhere: only a few points of the track are used to request the weather.	No. Todo funciona en tu navegador, sin registro. Tu GPX no se envía a ningún sitio: solo unos pocos puntos del trazado sirven para pedir el tiempo.
+Non. Tout fonctionne dans votre navigateur, sans inscription. Votre fichier GPX n'est pas envoyé : seuls des points du tracé servent à demander la météo et l'état des routes.	No. Everything runs in your browser, no sign-up. Your GPX file is not sent: only points of the track are used to request the weather and road conditions.	No. Todo funciona en tu navegador, sin registro. Tu archivo GPX no se envía: solo se usan puntos del trazado para pedir el tiempo y el estado de las carreteras.
 . Les calculs du site (vent par tronçon, horaires, tenue) sont des estimations, signalées comme telles.	. The site's calculations (wind per section, times, clothing) are estimates, flagged as such.	. Los cálculos de la web (viento por tramo, horarios, ropa) son estimaciones, indicadas como tales.
 . Vos fichiers GPX restent dans votre navigateur.	. Your GPX files stay in your browser.	. Tus archivos GPX se quedan en tu navegador.
 , la pluie heure par heure, le	, hourly rain, the	, la lluvia hora a hora, el
@@ -1085,3 +1085,67 @@ une heure inconnue	an unknown time	una hora desconocida
 Prévision Météo-France (AROME, ARPEGE) via Open-Meteo, consultée à # h #. Les notes et la tenue sont des estimations.	Météo-France forecast (AROME, ARPEGE) via Open-Meteo, retrieved at # h #. Scores and clothing advice are estimates.	Previsión de Météo-France (AROME, ARPEGE) vía Open-Meteo, consultada a las # h #. Las notas y la ropa son estimaciones.
 Prévision du meilleur modèle disponible via Open-Meteo, consultée à # h #. Les notes et la tenue sont des estimations.	Forecast from the best available model via Open-Meteo, retrieved at # h #. Scores and clothing advice are estimates.	Previsión del mejor modelo disponible vía Open-Meteo, consultada a las # h #. Las notas y la ropa son estimaciones.
 Le service météo ne répond pas : comparaison faite avec une prévision enregistrée plus tôt.	The weather service is not responding: comparison made with a forecast saved earlier.	El servicio meteorológico no responde: comparación hecha con una previsión guardada antes.
+# --- analyse : arrêts utiles (OpenStreetMap) ---
+Arrêts utiles	Useful stops	Paradas útiles
+Arrêts	Stops	Paradas
+Arrêts…	Stops…	Paradas…
+Types d'arrêts	Types of stops	Tipos de paradas
+Lecture des arrêts sur OpenStreetMap…	Reading the stops from OpenStreetMap…	Leyendo las paradas en OpenStreetMap…
+Lecture des arrêts sur OpenStreetMap… # %	Reading the stops from OpenStreetMap… # %	Leyendo las paradas en OpenStreetMap… # %
+Afficher les arrêts utiles sur la carte	Show the useful stops on the map	Mostrar las paradas útiles en el mapa
+Voir sur la carte	See on the map	Ver en el mapa
+Voir la suite	See more	Ver más
+Voir la suite (#)	See more (#)	Ver más (#)
+Montrer tous les arrêts	Show all stops	Mostrar todas las paradas
+Montrer tous les arrêts (#)	Show all stops (#)	Mostrar todas las paradas (#)
+Revenir à la sélection	Back to the selection	Volver a la selección
+Télécharger le GPX avec ces arrêts	Download the GPX with these stops	Descargar el GPX con estas paradas
+Eau	Water	Agua
+Boulangeries	Bakeries	Panaderías
+Cafés	Cafés	Bares y cafés
+Toilettes	Toilets	Aseos
+Réparateurs vélo	Bike repair	Reparación de bicis
+Gares	Railway stations	Estaciones de tren
+Eau potable	Drinking water	Agua potable
+Fontaine potable	Drinking fountain	Fuente potable
+Source potable	Drinkable spring	Manantial potable
+Robinet	Tap	Grifo
+Cimetière	Cemetery	Cementerio
+Boulangerie	Bakery	Panadería
+Pâtisserie	Pastry shop	Pastelería
+Café	Café	Café
+Bar	Bar	Bar
+Borne de réparation	Repair stand	Punto de reparación
+Magasin de vélos	Bike shop	Tienda de bicicletas
+Gare	Railway station	Estación de tren
+sur la route	on the route	en la ruta
+à # m, à gauche	# m away, on the left	a # m, a la izquierda
+à # m, à droite	# m away, on the right	a # m, a la derecha
+à # km, à gauche	# km away, on the left	a # km, a la izquierda
+à # km, à droite	# km away, on the right	a # km, a la derecha
+payant	fee	de pago
+robinet probable, à vérifier	probably has a tap, check first	probable grifo, compruébalo
+eau potable à vérifier	check that the water is drinkable	comprueba que el agua sea potable
+Ouvert	Open	Abierto
+Fermé	Closed	Cerrado
+Jour férié	Public holiday	Festivo
+horaires à vérifier	check opening hours	consulta el horario
+horaires inconnus	opening hours unknown	horario desconocido
+ferme à # h	closes at #:00	cierra a las #:00
+ferme à # h #	closes at #:#	cierra a las #:#
+ouvre à # h	opens at #:00	abre a las #:00
+ouvre à # h #	opens at #:#	abre a las #:#
+sens inverse	reverse direction	sentido inverso
+Parcours trop long pour chercher les arrêts (# km au plus).	Route too long to look for stops (# km at most).	Recorrido demasiado largo para buscar paradas (# km como máximo).
+Les arrêts n'ont pas pu être lus sur OpenStreetMap (service saturé ou hors ligne). Réessayez dans quelques minutes.	The stops could not be read from OpenStreetMap (service busy or offline). Try again in a few minutes.	No se han podido leer las paradas en OpenStreetMap (servicio saturado o sin conexión). Inténtalo de nuevo dentro de unos minutos.
+Aucun arrêt connu d'OpenStreetMap près du tracé : partez avec toute l'eau et la nourriture nécessaires.	No stop known to OpenStreetMap near the route: leave with all the water and food you need.	Ninguna parada conocida por OpenStreetMap cerca del recorrido: sal con toda el agua y la comida necesarias.
+Aucun point d'eau potable signalé sur le parcours : comptez sur les cafés et les cimetières.	No drinking water point recorded on the route: rely on cafés and cemeteries.	Ningún punto de agua potable señalado en el recorrido: cuenta con los bares y los cementerios.
+Plus long tronçon sans point d'eau potable : du km # au km #.	Longest stretch without a drinking water point: from km # to km #.	Tramo más largo sin punto de agua potable: del km # al km #.
+Ni boulangerie ni café ouvert à votre passage : emportez de quoi manger.	No bakery or café open when you pass: carry food with you.	Ni panadería ni bar abierto a tu paso: lleva comida.
+Plus long tronçon sans boulangerie ni café : du km # au km #, en écartant ceux qui seront fermés.	Longest stretch without a bakery or café: from km # to km #, leaving out those that will be closed.	Tramo más largo sin panadería ni bar: del km # al km #, sin contar los que estarán cerrados.
+Voici les arrêts les plus pratiques, espacés le long du parcours.	Here are the handiest stops, spaced out along the route.	Estas son las paradas más prácticas, repartidas a lo largo del recorrido.
+# km n'ont pas pu être lus (serveurs OpenStreetMap saturés) : réessayez plus tard pour compléter.	# km could not be read (OpenStreetMap servers busy): try again later to complete them.	No se han podido leer # km (servidores de OpenStreetMap saturados): inténtalo más tarde para completarlo.
+Eau, boulangeries, cafés et toilettes à moins de # m du tracé, réparateurs à moins de # km, gares à moins de # km, à vol d'oiseau, tels que renseignés dans	Water, bakeries, cafés and toilets within # m of the route, bike repair within # km, railway stations within # km, as the crow flies, as recorded in	Agua, panaderías, bares y aseos a menos de # m del recorrido, reparación a menos de # km, estaciones a menos de # km, en línea recta, tal como figuran en
+par ses contributeurs. Un commerce peut avoir fermé ou changé d'horaires, et l'eau des fontaines est souvent coupée l'hiver : gardez une réserve. Pour cette recherche, le tracé simplifié est envoyé aux serveurs d'OpenStreetMap, sans votre nom ni la date.	by its contributors. A shop may have closed or changed its hours, and fountains are often turned off in winter: keep some water in reserve. For this search, the simplified route is sent to OpenStreetMap servers, without your name or the date.	por sus colaboradores. Un comercio puede haber cerrado o cambiado de horario, y el agua de las fuentes suele cortarse en invierno: guarda una reserva. Para esta búsqueda, el trazado simplificado se envía a los servidores de OpenStreetMap, sin tu nombre ni la fecha.
+# cimetières sur ce tronçon ont sans doute un robinet.	# cemeteries on this stretch probably have a tap.	# cementerios de este tramo probablemente tienen un grifo.
+Un cimetière sur ce tronçon a sans doute un robinet.	One cemetery on this stretch probably has a tap.	Un cementerio de este tramo probablemente tiene un grifo.

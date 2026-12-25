@@ -235,5 +235,5 @@ window.Vigi=(function(){
     if(!e||e.l<2)return "";
     return '<ul class="vg-list">'+e.risques.map(r=>`<li class="l${r.l}"><b>${esc(r.nom)}</b> <span>${NIV[r.l]}${avecFin&&r.ex?" · "+jusqua(r.ex):""}</span>${r.l>=3&&r.c?`<small translate="no" lang="fr">${esc(r.c)}</small>`:""}</li>`).join("")+"</ul>";
   }
-  return {charger,dept,zone,regrouper,libelle,service,nomPays,etat,pire,niveauVelo,pastille,liste,NIV,TYPES,OFFICIEL,esc,cle};
+  return {charger,dept,pays:paysDe,zone,regrouper,libelle,service,nomPays,etat,pire,niveauVelo,pastille,liste,NIV,TYPES,OFFICIEL,esc,cle};
 })();
