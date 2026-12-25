@@ -23,7 +23,7 @@ import {
 } from "three/webgpu";
 import {
   uniform, uniformArray, texture, uv, positionWorld, positionLocal, positionViewDirection, normalView, cameraViewMatrix,
-  vec2, vec3, vec4, float, Fn, Loop, If, mix, smoothstep, clamp, max, min, exp, sin, sqrt, pow, dot, normalize, select,
+  vec2, vec3, vec4, float, Fn, Loop, If, mix, step, smoothstep, clamp, max, min, exp, sin, sqrt, pow, dot, normalize, select,
   instancedBufferAttribute, interleavedGradientNoise, texture3D, attribute, vertexColor, varying, cross, floor, fract, abs, mod, renderOutput, convertToTexture, luminance, modelWorldMatrixInverse, cameraPosition,
   screenCoordinate, cameraProjectionMatrix, modelViewMatrix, Break, length, pass, mrt, output, screenUV, builtinAOContext, dFdx, dFdy
 , normalWorldGeometry } from "three/tsl";
