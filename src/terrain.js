@@ -7,6 +7,7 @@ import { ign } from "./ign.js";
 import { BufferGeometry, BufferAttribute, Mesh, Sphere, Vector3, DataTexture, RedFormat, NearestFilter } from "three/webgpu";
 import { texture, vec2, positionWorld } from "three/tsl";
 import { altitudes } from "./mnt.js";
+import { altitudesMonde, zone } from "./osm.js";
 
 const CLO = 0.02, CLA = 0.0135;          // mêmes cases que proche.js
 const PENTE = 0.06;                                // près d'un pont, la route ne s'écarte pas de son tablier plus vite que ça
@@ -125,6 +126,11 @@ export function makeTerrain(E) {
         if (d > 15 && d < 70 && Math.abs(q.g - q.t) < 2.5) ec.push(q.g - q.t);
       }
       const b = ec.length ? mediane(ec) : 0, A = P[0], B = P[P.length - 1];
+      // un pont qui dépasse du relevé de la case : la case voisine si elle est là, sinon le relief grossier recalé sur le relevé
+      if (P.some(q => q.g !== q.g)) {
+        const s = P.filter(q => q.g === q.g), rec = s.length ? mediane(s.map(q => q.g - E.brut(q.x, q.z))) : 0;
+        for (const q of P) if (q.g !== q.g) q.g = at(q.x, q.z) ?? E.brut(q.x, q.z) + rec;
+      }
       for (const q of P) { q.h = q.t + b; if (!(Math.abs(q.h) < 5000)) q.h = NaN; }
       if (P.some(q => Number.isNaN(q.h))) { const a = Number.isNaN(A.h) ? A.g : A.h, e = Number.isNaN(B.h) ? B.g : B.h; for (const q of P) q.h = a + (e - a) * q.s / (B.s || 1); }
       for (const q of P) if (q.g + 0.2 > q.h) q.h = q.g + 0.2;
@@ -159,7 +165,7 @@ export function makeTerrain(E) {
     for (const r of L) if (!r.pont) {
       const P = r.pts, n = P.length - 1;
       for (const q of [P[0], P[n]]) { const v = bouts.get(q.k), f = N0.get(q.k); if (f && f[0] === f[1]) q.h = f[0]; else if (v) q.h = v[0] / v[1]; }
-      for (let it = 0; it < 4; it++) { const H = P.map(q => q.h); for (let i = 1; i < n; i++) if (H[i - 1] === H[i - 1] && H[i + 1] === H[i + 1]) P[i].h = (H[i - 1] + 2 * H[i] + H[i + 1]) / 4; }
+      for (let it = 0; it < (c.doux ? 24 : 4); it++) { const H = P.map(q => q.h); for (let i = 1; i < n; i++) if (H[i - 1] === H[i - 1] && H[i + 1] === H[i + 1]) P[i].h = (H[i - 1] + 2 * H[i] + H[i + 1]) / 4; }
     }
     return L;
   }
@@ -177,7 +183,7 @@ export function makeTerrain(E) {
         voir: for (let u = -1; u <= 1; u++) for (let v = -1; v <= 1; v++) for (const [o, t] of G.get(no(ci + u, cj + v)) || []) {
           if (o === r && Math.abs(t.s - q.s) < 25) continue;
           const x = t.x - q.x, z = t.z - q.z, d = Math.hypot(x, z);
-          if (d * 1000 > r.w + o.w + 1.5 * PM || Math.abs(t.h - q.h) < 0.5 || Math.abs(x * ux + z * uz) > 0.6 * d) continue;
+          if (d * 1000 > r.w + o.w + 1.5 * PM || Math.abs(t.h - q.h) < (c.doux ? 1.6 : 0.5) || Math.abs(x * ux + z * uz) > 0.6 * d) continue;
           for (let k = Math.max(0, i - 2); k <= Math.min(n - 1, i + 2); k++) M[k] = 1; un = true; break voir;
         }
       }
@@ -310,8 +316,11 @@ export function makeTerrain(E) {
       catch (x) { if (essai > 3 || c.dead) throw x; await new Promise(ok => setTimeout(ok, [900, 4e3, 1e4, 2e4][essai])); return releve(essai + 1); }   // le serveur de l'IGN se tait parfois une minute
     };
     try {
-      const [Z, feats] = await Promise.all([releve(), rues.catch(() => [])]); if (c.dead) return;
+      // hors de France, le relevé mondial, moins fin : les routes y sont davantage lissées en long
+      const zn = zone(c), b = { la0: c.la0 - my, la1: c.la1 + my, lo0: c.lo0 - mx, lo1: c.lo1 + mx };
+      const [Z, W, feats] = await Promise.all([zn === "hors" ? new Float32Array(NX * NX).fill(-99999) : releve(), zn === "fr" ? null : altitudesMonde(b, NX, NX).catch(() => null), rues.catch(() => [])]); if (c.dead) return;
       const pas = DX / N, pz = DZ / N;
+      if (W) { let n = 0; for (let k = 0; k < Z.length; k++) if (!valide(Z[k])) { Z[k] = W[k]; n++; } e.doux = n > Z.length / 2; }
       for (let k = 0; k < Z.length; k++) if (!valide(Z[k])) Z[k] = E.brut(e.x0 + (k % NX - MG) * pas, e.z0 + (Math.floor(k / NX) - MG) * pz);
       const souffle = souffleur(); e.z = Z;
       const L = tracerRoutes(e, feats); await souffle();

@@ -2,6 +2,7 @@
 // herbeux), bien plus nettes que la photo aérienne, et repères du paysage à leur vraie place et à leur vraie hauteur
 // (clochers, châteaux d'eau, pylônes et lignes électriques, antennes, cheminées). Le tracé de la sortie est un ruban
 // posé sur la route, avec des chevrons qui avancent dans le sens de la marche.
+import { zone } from "./osm.js";
 import {
   BufferGeometry, BufferAttribute, Mesh, MeshStandardNodeMaterial, MeshBasicNodeMaterial, LineSegments, LineBasicNodeMaterial, Group, InstancedBufferGeometry, InstancedBufferAttribute, Box3, Sphere,
   Color, Vector3, BoxGeometry, ConeGeometry, CylinderGeometry, LatheGeometry, Vector2, DoubleSide, Matrix4, Quaternion
@@ -332,12 +333,13 @@ export function makeDecor(E, VS) {
     const [ponct, res, pyl, lig] = await Promise.all([wfs("construction_ponctuelle", b, "geometrie,nature,hauteur"), wfs("reservoir", b, "geometrie,nature,hauteur"), wfs("pylone", b, "geometrie,hauteur"), wfs("ligne_electrique", b, "geometrie")].map(p => p.catch(vide)));
     return { ponct, res, pyl, lig };
   }
-  // charge le décor d'une case ; wfs(couche, case, champs) → liste d'objets
+  // charge le décor d'une case ; wfs.ign ou wfs.osm(couche, case, champs) → liste d'objets
   async function charger(c, wfs, rues) {
     c.decor = new Group(); c.decor.visible = E.actif(); E.scene.add(c.decor);
     await Promise.all([
       rues.then(f => { if (c.dead) return; for (const m of routes(c, f)) c.decor.add(m); E.kick(); }),
-      (tous ||= liste(wfs)).then(t => { if (c.dead) return; for (const m of reperes(c, t)) c.decor.add(m); E.kick(); })
+      zone(c) === "fr" ? null : wfs.osm("construction_ponctuelle", c).then(ponct => { if (c.dead) return; for (const m of reperes(c, { ponct, res: [], pyl: [], lig: [] })) c.decor.add(m); E.kick(); }),
+      (tous ||= liste(wfs.ign)).then(t => { if (c.dead) return; for (const m of reperes(c, t)) c.decor.add(m); E.kick(); })
     ]).catch(x => { if (!c.dead) console.warn("Routes ou repères absents", c.ci, c.cj, x); });
   }
   function oublier(c) { if (!c.decor) return; E.scene.remove(c.decor); c.decor.traverse(o => { if (o.geometry) o.geometry.dispose(); }); c.decor = null; }

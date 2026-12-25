@@ -4,7 +4,9 @@
 // peupleraies, haies, vergers). Tout est chargé à la volée par cases d'environ 1,5 km depuis la
 // Géoplateforme (WMS et WFS, CORS ouvert), puis oublié quand le cycliste s'éloigne.
 import { ign } from "./ign.js";
-import { photo as photoMonde } from "./photos.js";
+import { photo as photoMonde, merX, merY } from "./photos.js";
+import { osm, zone, milieu } from "./osm.js";
+import { altitudes } from "./mnt.js";
 import {
   BufferGeometry, BufferAttribute, Mesh, MeshStandardMaterial, MeshStandardNodeMaterial, MeshBasicNodeMaterial, InstancedMesh,
   IcosahedronGeometry, CylinderGeometry, PlaneGeometry, InstancedBufferAttribute, Matrix4, CanvasTexture, SRGBColorSpace, DoubleSide,
@@ -261,7 +263,7 @@ export function makeProche(E) {
   }
 
   // --- chargement d'une case : photo, bâtiments, végétation ---
-  const wfs = async (type, c, props) => {
+  const wfsIgn = async (type, c, props) => {
     const out = [];
     for (let start = 0; start < 30000; start += 5000) {
       const u = `${GEO}/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=BDTOPO_V3:${type}&OUTPUTFORMAT=application/json` +
@@ -272,10 +274,28 @@ export function makeProche(E) {
     }
     return out;
   };
+  // près d'une frontière, le relief de l'IGN dit de quel côté on est : il s'arrête net au pays voisin
+  const bornes = altitudes(async u => (await ign(u, { rang: 0, essais: 2, delai: 12000 })).arrayBuffer(), 8);
+  const enIgn = c => c.enIgn ||= bornes(c, 48, 48, 12).then(Z => (lo, la) => Z[MathUtils.clamp(Math.floor((c.la1 - la) / (c.la1 - c.la0) * 48), 0, 47) * 48 + MathUtils.clamp(Math.floor((lo - c.lo0) / (c.lo1 - c.lo0) * 48), 0, 47)] > -50, () => () => true);
+  const wfsOsm = async (type, c) => {
+    const alt = E.elevXZ(E.toX((c.lo0 + c.lo1) / 2), E.toZ((c.la0 + c.la1) / 2)) || 0;
+    if (zone(c) === "hors") return osm(type, c, alt);
+    const [l, fr] = await Promise.all([osm(type, c, alt), enIgn(c)]); return l.filter(f => !fr(...milieu(f)));
+  };
+  // en France la BD TOPO, ailleurs OpenStreetMap, à la frontière les deux
+  const wfs = (type, c, props) => { const z = zone(c); return z === "fr" ? wfsIgn(type, c, props) : z === "hors" ? wfsOsm(type, c) : Promise.all([wfsIgn(type, c, props), wfsOsm(type, c).catch(() => [])]).then(l => l.flat()); };
+  wfs.ign = E.route.some(p => zone({ lo0: p[1], lo1: p[1], la0: p[0], la1: p[0] }) !== "hors") ? wfsIgn : async () => []; wfs.osm = wfsOsm;
+  // photo d'une case hors de France : les tuiles qui la couvrent, à moins de 2 m par point
+  async function photoTuiles(c) {
+    const z = 16, x0 = merX(c.lo0, z), x1 = merX(c.lo1, z), y0 = merY(c.la1, z), y1 = merY(c.la0, z), cv = document.createElement("canvas"); cv.width = cv.height = S; const g = cv.getContext("2d"), l = []; let n = 0;
+    for (let x = Math.floor(x0); x <= x1; x++) for (let y = Math.floor(y0); y <= y1; y++) l.push(photoMonde(z, x, y, async u => { const r = await (u.startsWith(GEO) ? ign(u, { rang: 1, mort: () => c.dead }) : fetch(u, { signal: AbortSignal.timeout ? AbortSignal.timeout(15000) : undefined })); if (!r.ok) throw r.status; return r.blob(); })
+      .then(im => { if (!im) return; const a = Math.round((x - x0) / (x1 - x0) * S), b = Math.round((y - y0) / (y1 - y0) * S); g.drawImage(im, a, b, Math.round((x + 1 - x0) / (x1 - x0) * S) - a, Math.round((y + 1 - y0) / (y1 - y0) * S) - b); im.close(); n++; }).catch(() => {}));
+    await Promise.all(l); if (!n) throw new Error("photo absente"); return createImageBitmap(cv);
+  }
   async function load(c) {
-    const box = `${c.la0},${c.lo0},${c.la1},${c.lo1}`;
-    const photo = ign(`${GEO}/wms-r?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=ORTHOIMAGERY.ORTHOPHOTOS&STYLES=&CRS=EPSG:4326&BBOX=${box}&WIDTH=${S}&HEIGHT=${S}&FORMAT=image/jpeg`, { rang: 1, mort: () => c.dead })
-      .then(r => { if (!r.ok) throw r.status; return r.blob(); }).then(createImageBitmap).then(img => {
+    const box = `${c.la0},${c.lo0},${c.la1},${c.lo1}`, hors = zone(c) !== "fr";
+    const photo = (hors ? photoTuiles(c) : ign(`${GEO}/wms-r?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=ORTHOIMAGERY.ORTHOPHOTOS&STYLES=&CRS=EPSG:4326&BBOX=${box}&WIDTH=${S}&HEIGHT=${S}&FORMAT=image/jpeg`, { rang: 1, mort: () => c.dead })
+      .then(r => { if (!r.ok) throw r.status; return r.blob(); }).then(createImageBitmap)).then(img => {
         if (c.dead) { img.close(); return; }
         c.img = img;
         const cv = document.createElement("canvas"); cv.width = cv.height = MS;
@@ -312,7 +332,14 @@ export function makeProche(E) {
       if (n) { c.wat = cv; c.watPx = g.getImageData(0, 0, WS, WS).data; if (on && centre && Math.abs(c.ci - centre.ci) <= 1 && Math.abs(c.cj - centre.cj) <= 1) drawPatch(); }
     });
     const bat = wfs("batiment", c, "geometrie,hauteur,usage_1,nombre_d_etages,altitude_minimale_toit,altitude_maximale_toit");
-    const chm = canopy(c, CN);
+    const chm = hors ? Promise.reject(new Error("hauteurs absentes")) : canopy(c, CN);          // sans hauteurs mesurées : arbres semés dans les bois
+    // les arbres semés dans les bois laissent la route dégagée
+    if (hors) c.rues.then(fs => {
+      const cv = document.createElement("canvas"); cv.width = cv.height = 512; const g = cv.getContext("2d", { willReadFrequently: true }), mpp = CLA * 111200 / 512; g.lineJoin = g.lineCap = "round";
+      for (const f of fs) { const p = f.properties; if (!f.geometry || /^-/.test(p.position_par_rapport_au_sol || "")) continue; g.lineWidth = ((p.largeur_de_chaussee || 4) + (/Sentier|Chemin/.test(p.nature) ? 2 : 8)) / mpp; g.beginPath();
+        for (const l of f.geometry.type === "LineString" ? [f.geometry.coordinates] : f.geometry.coordinates) l.forEach((q, k) => g[k ? "lineTo" : "moveTo"]((q[0] - c.lo0) / CLO * 512, (c.la1 - q[1]) / CLA * 512)); g.stroke(); }
+      const d = g.getImageData(0, 0, 512, 512).data; c.voies = new Uint8Array(512 * 512); for (let i = 0; i < c.voies.length; i++) c.voies[i] = d[i * 4 + 3]; popAt = null;
+    }).catch(() => {});
     const [rp, rv, rb, , rc] = await Promise.allSettled([photo, veg, bat, wat, chm]);
     if (rb.status === "fulfilled") c.feats = rb.value;
     c.ok = rp.status === "fulfilled" || rv.status === "fulfilled" || rb.status === "fulfilled";
@@ -728,16 +755,21 @@ export function makeProche(E) {
       // plus loin, moins dense : un arbre sur deux au-delà des deux tiers du rayon
       if (d2 > r2 * 0.45 && hA > 0.6) continue;
       const lon = E.toLon(x), lat = E.toLat(z), s = sampleCell(lon, lat); if (!s || s.c.trees) continue;
-      const { c, k } = s;
+      const { c, k } = s, etr = zone(c) !== "fr";
       let cls = vegClass(c, k);
+      if (etr) {
+        // ni sur la route ni sur une maison ; et plus clairsemé, faute de savoir où sont les clairières
+        if (hash(gxI * 1.7 + 3, gzI * 2.3) > (d2 > r2 * 0.12 ? 0.42 : 0.7)) continue;
+        const m = Math.min(511, (c.la1 - lat) / CLA * 512 | 0) * 512 + Math.min(511, (lon - c.lo0) / CLO * 512 | 0); if (c.voies && c.voies[m] > 90 || c.toits && c.toits[m]) continue;
+      }
       if (c.watPx && c.watPx[(Math.min(WS - 1, Math.floor((lon - c.lo0) / CLO * WS)) + Math.min(WS - 1, Math.floor((c.la1 - lat) / CLA * WS)) * WS) * 4] > 128) continue;
       let r = 0.3, g = 0.4, b = 0.25;
       if (c.px) { r = c.px[k] / 255; g = c.px[k + 1] / 255; b = c.px[k + 2] / 255; }
       const lum = (r + g + b) / 3, sur = E.surAt(lon, lat);
       if (!cls) {
         // arbre isolé (jardin, alignement) : sombre et vert sur la photo, et du sursol
-        if (!(g > r * 1.06 && g > b * 1.02 && lum < 0.36 && sur > 3 && hB < 0.55)) continue;
-        cls = 9;
+        if (!(g > r * 1.06 && g > b * 1.02 && (zone(c) === "fr" ? lum < 0.36 && sur > 3 && hB < 0.55 : lum < 0.27 && hB < 0.35))) continue;
+        cls = etr && hA < 0.9 && E.elevXZ(x, z) > 1250 ? 2 : 9;
       }
       if (cls === 5 && hB > 0.75) continue;
       if (cls === 7 && hB > 0.5) continue;

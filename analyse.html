@@ -640,7 +640,7 @@ td.num{font-family:var(--f-mono);font-variant-numeric:tabular-nums;white-space:n
 .v3-src a{color:inherit}
 .v3.plein .v3-bar{bottom:calc(26px + env(safe-area-inset-bottom))}.v3.plein .v3-info{bottom:calc(96px + env(safe-area-inset-bottom))}.v3.plein .v3-cote{top:calc(10px + env(safe-area-inset-top))}
 .carte:has(.v3.plein) .v3-choix{display:none}
-@media (max-width:600px){.v3-choix{left:10px;transform:none}.carte:not(.en3d) .v3-choix{top:auto;bottom:24px}.v3-choix button{padding:10px 11px}.v3-info{font-size:.76rem;bottom:106px}.v3-src{white-space:normal;text-align:left}.v3-bar{bottom:36px}.v3.suivi .v3-bar{flex-wrap:wrap;row-gap:6px;padding:8px}.v3.suivi .v3-bar{column-gap:6px}.v3.suivi .v3-go{padding:0 9px;font-size:.78rem}.v3.suivi .v3-pres{padding:0 7px;font-size:.74rem}.v3.suivi .v3-ligne{order:-1;flex-basis:100%}.v3.suivi .v3-vit{margin-left:auto}.v3.suivi .v3-info{bottom:158px}.v3.plein .v3-bar{bottom:calc(36px + env(safe-area-inset-bottom))}.v3.plein .v3-info{bottom:calc(106px + env(safe-area-inset-bottom))}.v3.plein.suivi .v3-info{bottom:calc(158px + env(safe-area-inset-bottom))}}
+@media (max-width:600px){.v3-choix{left:10px;transform:none}.carte:not(.en3d) .v3-choix{top:auto;bottom:24px}.v3-choix button{padding:10px 11px}.v3-info{font-size:.76rem;bottom:106px}.v3-src{white-space:normal;text-align:left}.v3-info,.v3-bar{translate:0 calc(-1*var(--sup,0px))}.v3-bar{bottom:36px}.v3.suivi .v3-bar{flex-wrap:wrap;row-gap:6px;padding:8px}.v3.suivi .v3-bar{column-gap:6px}.v3.suivi .v3-go{padding:0 9px;font-size:.78rem}.v3.suivi .v3-pres{padding:0 7px;font-size:.74rem}.v3.suivi .v3-ligne{order:-1;flex-basis:100%}.v3.suivi .v3-vit{margin-left:auto}.v3.suivi .v3-info{bottom:158px}.v3.plein .v3-bar{bottom:calc(36px + env(safe-area-inset-bottom))}.v3.plein .v3-info{bottom:calc(106px + env(safe-area-inset-bottom))}.v3.plein.suivi .v3-info{bottom:calc(158px + env(safe-area-inset-bottom))}}
 @media (max-width:400px){.v3.suivi .v3-bar{gap:6px}.v3.suivi .v3-go{padding:0 10px 0 6px;font-size:.74rem;gap:4px}.v3.suivi .v3-pres{padding:0 8px;font-size:.72rem}.v3.suivi .v3-vit{min-width:40px;font-size:.76rem}}
 #map .leaflet-surf-pane svg{max-width:none!important;max-height:none!important}
 .alerte{margin-top:14px;padding:14px 16px;border-radius:var(--r-m);background:var(--surface-2);display:grid;gap:10px;justify-items:start}
@@ -1907,7 +1907,7 @@ function render(r,T,W,model,best,cands,sun,date,alt){
 const vue3d=(()=>{
   const JS="js/carte3d.js?v=6494469812",CALCUL="js/carte3d-calcul.js?v=9e41cee315";
   // moteur de l'accueil, données IGN ou du pays traversé ; s'il ne peut pas s'afficher : vue légère (JS)
-  const IGN={vue:"js/parcours3d.js?v=c80987996f",calcul:"js/parcours3d-calcul.js?v=cdad8295e7",moteur:"js/relief3d.js?v=adf35ce0ed"},abs=u=>new URL(u,location.href).href;
+  const IGN={vue:"js/parcours3d.js?v=604ef6f81c",calcul:"js/parcours3d-calcul.js?v=2bc693e2a9",moteur:"js/relief3d.js?v=f41fbb2381"},abs=u=>new URL(u,location.href).href;
   const CIEL=c=>c===0?5:c===1?20:c===2?55:c>=95?100:c>=80&&c<=82?75:90; // nébulosité (%) d'après le code du temps
   const TEMPS=(w,nuit)=>{const c=w.code,n=c>=71&&c<=77||c===85||c===86;return c>=95?"⛈ Orage":n?"🌨 Neige":w.rain>=.1?"🌧 Pluie":c===45||c===48?"🌫 Brouillard":c===0?(nuit?"🌙":"☀️")+" Dégagé":c===1?(nuit?"🌙":"🌤")+" Peu nuageux":c===2?"⛅ Nuageux":"☁️ Couvert"};
   let D=null,vue=null,aJour=false,actif=false,encours=null,essai=0,seq=0,ignOk=true;
