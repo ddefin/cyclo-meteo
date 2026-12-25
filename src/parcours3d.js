@@ -54,10 +54,13 @@ export async function ouvrir(el, adresses, donnees, dire = () => { }) {
   const moteur = import(adresses.moteur);
   const alleger = (l, m) => { const o = []; for (const p of l) { const q = o[o.length - 1]; if (!q || Math.hypot((p.lat - q[0]) * KM, (p.lon - q[1]) * KM * Math.cos(p.lat / 57.3)) > m) o.push([p.lat, p.lon]); } const f = l[l.length - 1]; o.push([f.lat, f.lon]); return o; };
   const FR = '<a href="https://geoservices.ign.fr/" target="_blank" rel="noopener">IGN</a> (BD ORTHO, RGE ALTI, BD TOPO, RPG)';
+  // sur téléphone, des mentions sur trois lignes ou plus poussent les commandes vers le haut
+  const remonter = () => el.style.setProperty("--sup", Math.max(0, $(".v3-src").offsetHeight - 26) + "px");
   function sourcer(route, monde) {
     const c = credits(route); if (monde && !c.some(([u]) => /s2maps/.test(u))) c.push(["https://s2maps.eu/", "Sentinel-2 cloudless 2016, EOX (Copernicus)"]);
     const l = c.map(([u, n]) => `<a href="${u}" target="_blank" rel="noopener">${n}</a>`); if (!l.length) return;
     const s = $(".v3-src"); s.innerHTML = s.innerHTML.replace(/^© .*?RPG\)/, "© " + [...(route.some(p => enFrance(p[1], p[0])) ? [FR] : []), ...l, '<a href="https://www.geonames.org/" target="_blank" rel="noopener">GeoNames</a>', '<a href="https://openfreemap.org/" target="_blank" rel="noopener">OpenFreeMap</a>', '<a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a>', '<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'].join(" · "));
+    remonter();
   }
   // vue d'ensemble : le temps à mi-parcours ; s'il y fait nuit, celui du passage le plus proche du milieu de la journée
   const ensemble = () => {
@@ -194,7 +197,7 @@ export async function ouvrir(el, adresses, donnees, dire = () => { }) {
   document.addEventListener("keydown", e => { if (e.key === "Escape" && el.classList.contains("plein")) plein(false); }, S);
   scene.addEventListener("pointerdown", () => setTimeout(boutons, 0), S);
   const io = new IntersectionObserver(([e]) => { visible = e.isIntersecting; if (!visible && enVol() && !arrete()) { vue.pauseFly(true); boutons(); } }); io.observe(el);
-  const ro = new ResizeObserver(() => profil()); ro.observe($(".v3-ligne"));
+  const ro = new ResizeObserver(() => { profil(); remonter(); }); ro.observe($(".v3-ligne"));
 
   function fermer() { fini = true; abandon.abort(); io.disconnect(); ro.disconnect(); T.finir(); if (vue) try { vue.destroy(); } catch (e) { } vue = null; if (el.classList.contains("plein")) document.documentElement.classList.remove("v3-bloque"); el.classList.remove("plein", "vol", "suivi"); el.innerHTML = ""; }
   try { await monter(); } catch (e) { fermer(); throw e; }
