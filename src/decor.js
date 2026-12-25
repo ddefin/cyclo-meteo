@@ -8,7 +8,7 @@ import {
   BufferGeometry, BufferAttribute, Mesh, MeshStandardNodeMaterial, MeshBasicNodeMaterial, LineSegments, LineBasicNodeMaterial, Group, InstancedBufferGeometry, InstancedBufferAttribute, Box3, Sphere,
   Color, Vector3, BoxGeometry, ConeGeometry, CylinderGeometry, LatheGeometry, Vector2, DoubleSide, Matrix4, Quaternion
 } from "three/webgpu";
-import { attribute, vec3, vec4, float, uniform, mix, smoothstep, clamp, abs, max, fract, step, fwidth, pow, dot, length, texture3D, positionWorld, positionLocal, positionGeometry, transformNormalToView, cameraPosition, normalView, positionViewDirection, vertexColor, varying } from "three/tsl";
+import { attribute, vec2, vec3, vec4, float, Fn, If, floor, sin, uniform, mix, smoothstep, clamp, abs, max, fract, step, fwidth, pow, dot, length, texture3D, positionWorld, positionLocal, positionGeometry, transformNormalToView, cameraPosition, normalView, positionViewDirection, vertexColor, varying } from "three/tsl";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 const V = (x, y, z) => new Vector3(x, y, z);
@@ -48,8 +48,21 @@ export function makeDecor(E, VS) {
     // flaques : creux du bruit, lisses, où le ciel se reflète
     const flaque = smoothstep(0.52, 0.64, n2).mul(E.uWet).mul(dur);
     rueMat.roughnessNode = mix(mix(float(0.92), 0.42, E.uWet.mul(dur)), 0.06, flaque);
+    // la pluie frappe la chaussée : à chaque impact, une couronne claire qui s'élargit et s'éteint en un huitième de seconde
+    const gouttes = q0 => Fn(() => {
+      const e = float(0).toVar();
+      If(E.uPluie.greaterThan(0.05).and(loin.greaterThan(0.01)), () => {
+        for (const [c, d] of [[0.42, 0], [0.31, 7.7]]) {
+          const q = q0.div(c).add(d), k = floor(q), h = fract(sin(dot(k, vec2(127.1, 311.7))).mul(43758.55)), tps = E.vent.t.mul(1.6).add(h.mul(9)), n = floor(tps), f = fract(tps).mul(4.5);
+          const h2 = fract(sin(dot(k.add(n.mul(0.37)), vec2(269.5, 183.3))).mul(43758.55)), h3 = fract(h2.mul(57.3)), h4 = fract(h2.mul(913.7));
+          const r = length(fract(q).sub(vec2(h2, h3).mul(0.6).add(0.2))).mul(c), R = f.mul(0.05).add(0.015);
+          e.addAssign(smoothstep(0.035, 0.008, abs(r.sub(R))).mul(smoothstep(1, 0.2, f)).mul(step(h4, E.uPluie.mul(0.22).add(0.12).min(0.95))));
+        }
+      });
+      return e.mul(loin).mul(dur).mul(0.42);
+    })();
     const fres = pow(clamp(dot(normalView, positionViewDirection), 0, 1).oneMinus(), 3);
-    rueMat.emissiveNode = E.ciel.mul(fres.mul(0.7).add(0.04)).mul(flaque.mul(loin.mul(0.6).add(0.1)).add(E.uWet.mul(dur).mul(0.07)));
+    rueMat.emissiveNode = E.ciel.mul(fres.mul(0.7).add(0.04)).mul(flaque.mul(loin.mul(0.6).add(0.1)).add(E.uWet.mul(dur).mul(0.07))).add(E.ciel.mul(gouttes(vec2(u, v))));
     // le bord est mangé par l'herbe
     const bord = w.sub(abs(v)).sub(n1.mul(0.5)).add(0.1);
     // au loin, le relief est simplifié : la route se soulève un peu pour ne pas passer dessous

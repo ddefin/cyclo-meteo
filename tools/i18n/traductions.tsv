@@ -314,7 +314,7 @@ Le vent du moment sur la boucle du dimanche	Current wind on the Sunday loop	El v
 En direct · secteur de Serris	Live · Serris area	En directo · zona de Serris
 Sortie du VCVE · secteur de Serris	VCVE ride · Serris area	Salida del VCVE · zona de Serris
 Sortie du VCVE ·	VCVE ride ·	Salida del VCVE ·
-La prochaine sortie du calendrier du Vélo Club Val d'Europe, sur le relief et la photo aérienne de l'IGN. Le tracé, les flèches, les nuages et la pluie suivent la prévision à l'heure du départ : les tronçons rouges sont face au vent, et la couleur des flèches donne la force du vent, rafales comprises.	The next ride on the Vélo Club Val d'Europe calendar, on IGN terrain and aerial imagery. The track, arrows, clouds and rain follow the forecast at the start time: red sections face the wind, and the arrow colour shows wind strength, gusts included.	La próxima salida del calendario del Vélo Club Val d'Europe, sobre el relieve y la foto aérea del IGN. El trazado, las flechas, las nubes y la lluvia siguen la previsión a la hora de salida: los tramos rojos van contra el viento, y el color de las flechas indica la fuerza del viento, rachas incluidas.
+La prochaine sortie du calendrier du Vélo Club Val d'Europe, sur le relief et la photo aérienne de l'IGN. Le tracé, les flèches et les nuages suivent la prévision à l'heure du départ, la pluie celle de l'heure de passage à chaque endroit : les tronçons rouges sont face au vent, et la couleur des flèches donne la force du vent, rafales comprises.	The next ride on the Vélo Club Val d'Europe calendar, on IGN terrain and aerial imagery. The track, arrows and clouds follow the forecast at the start time, the rain follows the time the group passes each spot: red sections face the wind, and the arrow colour shows wind strength, gusts included.	La próxima salida del calendario del Vélo Club Val d'Europe, sobre el relieve y la foto aérea del IGN. El trazado, las flechas y las nubes siguen la previsión a la hora de salida, la lluvia la de la hora de paso por cada lugar: los tramos rojos van contra el viento, y el color de las flechas indica la fuerza del viento, rachas incluidas.
 Le relief entre la Marne et le Grand Morin, vu d'avion, avec la boucle de # km de l'exemple. Le tracé, les flèches, les nuages et la pluie suivent la météo actuelle relevée à Serris : les tronçons rouges sont face au vent, et la couleur des flèches donne la force du vent, rafales comprises.	The terrain between the Marne and the Grand Morin, seen from the air, with the #-km sample loop. The track, arrows, clouds and rain follow the current weather at Serris: red sections face the wind, and the arrow colour shows wind strength, gusts included.	El relieve entre el Marne y el Grand Morin, visto desde el aire, con la vuelta de # km del ejemplo. El trazado, las flechas, las nubes y la lluvia siguen el tiempo actual en Serris: los tramos rojos van contra el viento, y el color de las flechas indica la fuerza del viento, rachas incluidas.
 Voir le rendez-vous sur vcve.fr	See the meeting point on vcve.fr	Ver la cita en vcve.fr
 Groupe	Group	Grupo
@@ -1054,3 +1054,14 @@ Verglas possible dans # km, vers # h #	Ice possible in # km, around #:#	Posible 
 Verglas possible dans # km, vers # h	Ice possible in # km, around #:00	Posible hielo en # km, hacia las #:00
 Fortes rafales dans # km, vers # h #	Strong gusts in # km, around #:#	Fuertes rachas en # km, hacia las #:#
 Fortes rafales dans # km, vers # h	Strong gusts in # km, around #:00	Fuertes rachas en # km, hacia las #:00
+Pluie prévue sur le parcours	Rain forecast along the route	Lluvia prevista en el recorrido
+Pas de pluie prévue sur le parcours	No rain forecast along the route	Sin lluvia prevista en el recorrido
+Neige prévue, pas de pluie	Snow forecast, no rain	Nieve prevista, sin lluvia
+Pluie modérée	Moderate rain	Lluvia moderada
+Pluie forte	Heavy rain	Lluvia fuerte
+du km # au km #	from km # to km #	del km # al km #
+au plus fort # mm/h	# mm/h at its heaviest	# mm/h en el momento más fuerte
+Pluie # mm/h	Rain # mm/h	Lluvia # mm/h
+de # h # à # h #	from #:# to #:#	de #:# a #:#
+de # h à # h #	from #:00 to #:#	de # h a #:#
+de # h # à # h	from #:# to #:00	de #:# a # h

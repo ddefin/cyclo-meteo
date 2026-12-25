@@ -15,7 +15,7 @@ import {
   WebGPURenderer, RenderPipeline, MeshStandardNodeMaterial, MeshBasicNodeMaterial, PointsNodeMaterial, InstancedBufferAttribute,
   Scene, PerspectiveCamera, Color, Mesh, MeshBasicMaterial,
   CatmullRomCurve3, TubeGeometry, Vector3, SphereGeometry, Group, Shape, ShapeGeometry, BufferAttribute,
-  InstancedMesh, Object3D, BufferGeometry, LineSegments, LineBasicMaterial, Sprite, SpriteMaterial,
+  InstancedMesh, Object3D, BufferGeometry, Sprite, SpriteMaterial,
   CanvasTexture, SRGBColorSpace, CylinderGeometry, DoubleSide, MathUtils, BackSide, NeutralToneMapping,
  Texture, DataTexture, Data3DTexture, DirectionalLight, HemisphereLight, PCFShadowMap,
   RenderTarget, QuadMesh, NodeMaterial, RedFormat, HalfFloatType, DataUtils, LinearFilter, ClampToEdgeWrapping,
@@ -41,6 +41,7 @@ import { makeMatieres } from "./matieres.js";
 import { decoder, makeSurface } from "./surface.js";
 import { makeVillages } from "./villages.js";
 import { makeLibre } from "./libre.js";
+import { makePluie } from "./pluie.js";
 
 const KM_LAT = 111.2;
 const rad = d => d * Math.PI / 180;
@@ -210,7 +211,7 @@ export async function start(host, opts) {
   const radTex = new CanvasTexture(radCv); radTex.colorSpace = SRGBColorSpace;
   const radarU = { uRadarK: uniform(0), uRadBox: uniform(new Vector4()) };
   const filU = { adv: uniform(new Vector2()), dir: uniform(new Vector2(0, 1)), v: uniform(12), g: uniform(20), t: uniform(0), k: uniform(1), o: uniform(0.7), ctr: uniform(new Vector2()), R: uniform(new Vector2(W, D)) };
-  const roadU = { uWet: uniform(0), uFrost: uniform(0), uNuit: uniform(0), uHiver: uniform(0), uSkyCol: uniform(new Color(0xcfe2f2)) };
+  const roadU = { uWet: uniform(0), uPluie: uniform(0), uFrost: uniform(0), uNuit: uniform(0), uHiver: uniform(0), uSkyCol: uniform(new Color(0xcfe2f2)) };
   // neige au sol : rien sous l'altitude « bas », tout est blanc au-dessus de « haut » (bords irréguliers, versants sud
   // dégagés plus haut, pentes raides à nu). ny : part verticale de la normale, nz : vers le sud
   const neigeU = { bas: uniform(1e3), haut: uniform(1e3 + 1) };
@@ -295,6 +296,9 @@ export async function start(host, opts) {
   // ciel clair calculé d'après la physique (ciel.js), mêlé au gris des nuages ou au bleu nuit ; dy : hauteur sur l'horizon
   const ciel = makeCiel(), uSoleil = uniform(new Color());                     // lumière directe du soleil (teinte × force)
   const cielDe = (d, dy) => mix(ciel.lire(d, dy, skyU.sunDir), mix(skyU.horizon, skyU.top, pow(smoothstep(0, 0.5, dy), 0.62)), skyU.gris);
+  // pluie prévue le long du parcours, à l'heure de passage (pluie.js)
+  const pluie = makePluie({ light, scene, bruit, W, D, toX, toZ, skyU, uT: hiU.uTime, haut: (x, z) => hy(elevXZ(x, z)),
+    altitude: xz => texture(altTex, vec2(xz.x.add(cx).div(kx).add(M.lonc).sub(A.lo0).div(A.dx).add(0.5).div(A.nx), float(A.la1 - M.latc).add(xz.y.add(cz).div(KM_LAT)).div(A.dy).add(0.5).div(A.ny))).level(0).r });
   // rides de l'eau, poussées par le temps ; elles s'effacent au loin au lieu de scintiller
   const rides = (wp, kEau) => Fn(() => { const r = vec3(0).toVar(); If(kEau.greaterThan(0.01), () => { r.assign(vagues(wp).mul(kEau)); }); return r; })();
   const vagues = wp => {
@@ -309,7 +313,7 @@ export async function start(host, opts) {
   const reflets = (nW, wp, kEau, kBois) => Fn(() => {
     const v = normalize(cameraPosition.sub(wp)), f = pow(clamp(dot(nW, v), 0, 1).oneMinus(), 5), r = vec3(0).toVar();
     If(kEau.greaterThan(0.01), () => { const d = v.negate().add(nW.mul(dot(nW, v).mul(2))); r.assign(cielDe(d, max(d.y, 0.02)).mul(kEau).mul(f.mul(0.95).add(0.025))); });
-    return r.add(roadU.uSkyCol.mul(roadU.uWet.mul(f).mul(kBois.oneMinus()).mul(0.3)));
+    return r.add(roadU.uSkyCol.mul(pluie.mouille(wp, roadU.uWet).mul(f).mul(kBois.oneMinus()).mul(0.3)));
   })();
   // la nuit, les villes s'allument : des lampadaires semés sans régularité, orange ou blancs. De loin, quand ils deviennent
   // plus petits qu'un pixel, il n'en reste que la lueur
@@ -329,7 +333,7 @@ export async function start(host, opts) {
     if (!shadows) return col.mul(mix(1, soleil, sunU.uShare));
     m.receivedShadowNode = o => haut ? vec3(soleil) : o.mul(soleil); return col;
   };
-  const surface = makeSurface({ direct, montagne: direct && z16.reduce((a, b) => Math.max(a, b), 0) * M.scale > 250, light, scene, M, A, W, D, kx, EXAG, altTex, bruit, photo, saison, tiles, toX, toZ, hy, elevXZ, sunU, roadU, uBord, lointain: loin.couleurSi, finesse, nuees, radar, rides, reflets, lampes, ensoleiller, neige, gel });
+  const surface = makeSurface({ pluie, direct, montagne: direct && z16.reduce((a, b) => Math.max(a, b), 0) * M.scale > 250, light, scene, M, A, W, D, kx, EXAG, altTex, bruit, photo, saison, tiles, toX, toZ, hy, elevXZ, sunU, roadU, uBord, lointain: loin.couleurSi, finesse, nuees, radar, rides, reflets, lampes, ensoleiller, neige, gel });
   const sols = surface.sols;                       // une entrée par tuile : textures calculées, matériau de la vue rapprochée
   // terrain nu au maillage de la grille d'altitude : sol de la vue rapprochée, caché vu d'avion
   const matOmbre = new MeshBasicNodeMaterial();
@@ -532,8 +536,8 @@ export async function start(host, opts) {
     });
     scene.fogNode = Fn(() => vec4(mix(nappe(), brume(v), k), output.a))();
   }
-  let fogK = 1, fogBase = 30, snow = false;
-  const applyFog = () => { uBrume.value = (near ? 0.85 : fly ? 0.55 : 1) / (fogBase * 3.4 * fogK) + (near ? fogAmt * 0.25 : 0);
+  let fogK = 1, fogBase = 30, snow = false, nuit = false;
+  const applyFog = () => { uBrume.value = (near ? 0.85 : fly ? 0.55 : 1) / (fogBase * 3.4 * fogK) + (near ? fogAmt * 0.25 : 0) + (fly && !snow ? (near ? 0.11 : 0.012) * Math.pow(Math.max(0, wx.rain), 0.63) : 0);
     if (near) uNap.value.set(fogAmt * 4.5, 0.05, 0.25, 1e4); else uNap.value.set(fogAmt * 85, hy(M.min + 8 + 47 * fogAmt), 0.03, fly ? 5 : 3);
   };
   let fly = null, near = false, proche = null, speedK = 1;
@@ -618,6 +622,9 @@ export async function start(host, opts) {
       rc.setXYZ(s * 2, ...m); rc.setXYZ(s * 2 + 1, ...m);
     } rc.needsUpdate = true; };
   }
+  // sous l'averse, le tracé reste lisible à travers les voiles de pluie
+  const voileMat = new MeshBasicNodeMaterial({ fog: false, transparent: true, depthWrite: false }); voileMat.colorNode = vertexColor().rgb.mul(uSig); voileMat.opacity = 0.45;
+  const sousPluie = new Mesh(mainR.tube, voileMat); sousPluie.renderOrder = 6.8; sousPluie.layers.set(1); sousPluie.visible = false; tubeMesh.add(sousPluie);
   const others = extra.map((e, k) => buildRoute(e.pts, light ? 0.06 : 0.045, 0.07 + 0.03 * (k + 1)));
   // tracé fin pour le survol, vu de près (mêmes couleurs)
   const thin = new TubeGeometry(curve, tubSeg, 0.014, radSeg, mainR.loop); thin.setAttribute("color", mainR.tube.attributes.color);
@@ -635,9 +642,9 @@ export async function start(host, opts) {
   rider.add(halo); scene.add(rider);
 
   const KIND = { ville: ["rgba(8,14,18,.62)", "#f4f7f4", 0.75], cote: ["rgba(122,24,24,.88)", "#fff1ec", 0.6], cafe: ["rgba(86,52,24,.9)", "#fff4e6", 0.6],
-    col: ["rgba(70,44,120,.9)", "#f4eeff", 0.7], km: ["rgba(240,244,236,.9)", "#111", 0.4], groupe: ["rgba(215,255,61,.95)", "#111", 0.7] };
+    col: ["rgba(70,44,120,.9)", "#f4eeff", 0.7], pluie: ["rgba(18,74,140,.92)", "#eaf5ff", 0.85], km: ["rgba(240,244,236,.9)", "#111", 0.4], groupe: ["rgba(215,255,61,.95)", "#111", 0.7] };
   const markers = [], allLabels = [];
-  const PRIO = { groupe: 1, col: 1.5, cote: 2, cafe: 3, ville: 4, km: 5 };
+  const PRIO = { groupe: 1, pluie: 1.2, col: 1.5, cote: 2, cafe: 3, ville: 4, km: 5 };
   // étiquettes qui se chevauchent à l'écran : on garde les plus utiles (départ, groupes, côtes, cafés, villes, bornes)
   const _v = new Vector3();
   function declutter() {
@@ -781,7 +788,7 @@ export async function start(host, opts) {
   const vol = fsr;
   const cloudU = { uLit: uniform(new Color(1, 1, 1)), uShade: uniform(new Color(0.55, 0.6, 0.68)), uDens: uniform(7), uTime: uniform(0) };
   const cloudBox = new BoxGeometry(1, 1, 1);
-  function cloudMaterial(seed, sc, uK) {
+  function cloudMaterial(seed, sc, uK, uPl) {
     const m = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: BackSide, fog: false });
     const { uLit, uShade, uDens, uTime } = cloudU, NS = light ? 14 : 24;
     // densité au point p (repère de la boîte, -0,5…0,5) : un cumulus à base plate, creusé par le bruit 3D précalculé
@@ -814,8 +821,8 @@ export async function start(host, opts) {
         const d = dens(p);
         If(d.greaterThan(0.01), () => {
           const lit = exp(densL(p.add(sl.mul(0.09))).add(densL(p.add(sl.mul(0.22)))).mul(-2.6));   // lumière qui traverse vers le soleil
-          const col = mix(uShade, uLit.mul(phase), clamp(lit.mul(0.9).add(p.y.add(0.5).mul(0.22)), 0, 1));
-          const a = float(1).sub(exp(d.mul(dt).mul(uDens).negate()));
+          const col = mix(uShade, uLit.mul(phase).mul(uPl.mul(0.55).oneMinus()), clamp(lit.mul(0.9).add(p.y.add(0.5).mul(0.22)), 0, 1));
+          const a = float(1).sub(exp(d.mul(dt).mul(uDens).mul(uPl.mul(0.8).add(1)).negate()));
           C.addAssign(col.mul(a).mul(Tr)); Tr.mulAssign(a.oneMinus());
         });
         t.addAssign(dt);
@@ -827,18 +834,17 @@ export async function start(host, opts) {
     return m;
   }
   const puff = puffTexture();
-  const cloudMats = [];
   const CW = W * 1.7, CD = D * 1.5;                 // ils débordent du relief, vers l'horizon
   const maxClouds = light ? 8 : 18, clouds = [];
   for (let i = 0; i < maxClouds; i++) {
-    const g = new Group(), n = vol ? 0 : light ? 7 : 12; g.uK = uniform(1); g.flocons = [];
+    const g = new Group(), n = vol ? 0 : light ? 7 : 12; g.uK = uniform(1); g.uPl = uniform(0); g.flocons = [];
     if (vol) {
       const sc = new Vector3(3.8 + Math.random() * 2.4, 1.5 + Math.random() * 0.9, 2.8 + Math.random() * 1.6);
-      const b = new Mesh(cloudBox, cloudMaterial(i * 7.31, sc, g.uK)); b.scale.copy(sc); b.frustumCulled = false; g.add(b);
+      const b = new Mesh(cloudBox, cloudMaterial(i * 7.31, sc, g.uK, g.uPl)); b.scale.copy(sc); b.frustumCulled = false; g.add(b);
     }
     for (let k = 0; k < n; k++) {
       const m = new SpriteMaterial({ map: puff, transparent: true, depthWrite: false, opacity: 0.6, fog: false });
-      cloudMats.push(m); g.flocons.push(m);
+      g.flocons.push(m);
       const sp = new Sprite(m), s = 0.7 + Math.random() * 1.1;
       sp.scale.set(s * 1.5, s, 1);
       sp.position.set((Math.random() - 0.5) * 2.6, (Math.random() - 0.3) * 0.45, (Math.random() - 0.5) * 1.4);
@@ -848,12 +854,8 @@ export async function start(host, opts) {
     g.visible = false; scene.add(g); clouds.push(g);
   }
 
-  // --- pluie ---
+  // --- neige ---
   const nDrops = light ? 350 : 1400;
-  const dropPos = new Float32Array(nDrops * 6);
-  const dropGeo = new BufferGeometry(); dropGeo.setAttribute("position", new BufferAttribute(dropPos, 3));
-  const rain = new LineSegments(dropGeo, new LineBasicMaterial({ color: 0xc4d6ef, transparent: true, opacity: 0.5, fog: false }));
-  rain.visible = false; scene.add(rain);
   // neige : des points dessinés en sprites instanciés (WebGPU ne trace que des points d'un pixel)
   const snowArr = new InstancedBufferAttribute(new Float32Array(nDrops * 3), 3);
   const snowMat = new PointsNodeMaterial({ color: 0xffffff, sizeAttenuation: false, transparent: true, opacity: 0.9, fog: false, depthWrite: false });
@@ -870,17 +872,39 @@ export async function start(host, opts) {
   const reglage = { expo: 1 };
   // --- météo : ciel, lumière du sol, nuages ---
   const wx = { from: 215, speed: 12, gust: 20, cloud: 40, rain: 0, day: 1 };
-  const wind = new Vector3(); let activeClouds = 0;
+  const wind = new Vector3(); let activeClouds = 0, opNuage = 0.6;
+  // nuages de pluie : posés au-dessus des endroits du parcours où il pleuvra, un peu au vent ; les autres filent
+  let ancres = 0;
+  function ancrer() {
+    const l = (pluie.points() || []).filter(p => p.mm >= 0.1).sort((a, b) => b.mm - a.mm), pris = [];
+    for (const p of l) if (pris.length < (light ? 5 : 11) && pris.every(q => Math.hypot(p.x - q.x, p.z - q.z) > 4.2)) pris.push(p);
+    clouds.forEach((c, i) => {
+      const p = pris[i]; c.uPl.value = p ? MathUtils.clamp(0.35 + p.mm / 5, 0, 1) : 0; c.scale.setScalar(p ? 1.45 + Math.min(p.mm, 6) * 0.07 : 1);
+      if (p) c.position.set(p.x - wind.x * 1.2, 7.1 + (i % 3) * 0.25, p.z - wind.z * 1.2);
+    });
+    ancres = pris.length;
+  }
+  // prévision le long du parcours : [{ lat, lon, mm, wet, neige }], ou null ; étiquettes facultatives
+  let etiqPluie = [];
+  function setPluie(liste, etiquettes) {
+    for (const L of etiqPluie) { scene.remove(L.sp, L.pin); L.sp.material.map.dispose(); L.sp.material.dispose(); L.pin.geometry.dispose(); L.pin.material.dispose(); allLabels.splice(allLabels.indexOf(L), 1); }
+    etiqPluie = []; pluie.champ(liste); ancrer();
+    if (etiquettes) { const n = allLabels.length; addMarkers(etiquettes.map(e => ({ kind: "pluie", ...e }))); etiqPluie = allLabels.slice(n); }
+    setWeather({}); kick();
+  }
   function setWeather(w) {
     Object.assign(wx, w);
+    snow = (wx.code >= 71 && wx.code <= 77) || wx.code === 85 || wx.code === 86;
     const to = rad(wx.from + 180);
     wind.set(Math.sin(to), 0, -Math.cos(to));
     colorRoute(wx.from);
     filU.dir.value.set(wind.x, wind.z); filU.v.value = wx.speed; filU.g.value = Math.min(65, wx.gust);
-    activeClouds = Math.round(MathUtils.clamp(wx.cloud, 0, 100) / 100 * maxClouds);
+    activeClouds = Math.max(ancres, Math.round(MathUtils.clamp(wx.cloud, 0, 100) / 100 * maxClouds));
+    // part de pluie dans la lumière : en vue d'ensemble, celle du parcours sous la pluie ; en route, la pluie du moment
+    const pl = !fly && pluie.actif() ? Math.sqrt(pluie.part()) : MathUtils.clamp(wx.rain / 0.4, 0, 1);
     clouds.forEach((c, i) => { c.visible = i < activeClouds; });
     const sun = sunPos(wx.time ? new Date(wx.time) : new Date(), M.latc, M.lonc);
-    const night = !wx.day || sun.el < rad(-6), grey = MathUtils.clamp((wx.cloud - 50) / 50, 0, 1) * 0.6 + (wx.rain > 0 ? 0.4 : 0);
+    const night = !wx.day || sun.el < rad(-6), grey = MathUtils.clamp((wx.cloud - 50) / 50, 0, 1) * 0.6 + pl * 0.4;
     const sd = new Vector3(Math.sin(sun.az) * Math.cos(sun.el), Math.sin(sun.el), -Math.cos(sun.az) * Math.cos(sun.el));
     sunDir.copy(sd); if (proche) proche.setNight(night || sun.el < rad(-2) ? 1 : MathUtils.clamp(1 - sun.el / rad(6), 0, 1) * 0.6);
     // part du soleil cachée : vues d'avion, des taches d'ombre nettes passent sur le sol (voir couvert) et le soleil
@@ -888,7 +912,7 @@ export async function start(host, opts) {
     const ens = near ? 0 : 1, bouche = MathUtils.clamp((wx.cloud - 80) / 20, 0, 1);
     // au ras de l'horizon, les rayons traversent la couche de nuages en longueur : il en passe bien moins
     const rasant = MathUtils.clamp(1 - sun.el / rad(13), 0, 1), biais = rasant * MathUtils.clamp(wx.cloud / 75, 0, 1) * 0.95;
-    const veil = Math.max(ens ? bouche : MathUtils.clamp((wx.cloud - 25) / 70, 0, 1), biais) * 0.85 + (wx.rain > 0 ? 0.13 : 0);
+    const veil = Math.max(ens ? bouche : MathUtils.clamp((wx.cloud - 25) / 70, 0, 1), biais) * 0.85 + pl * 0.13;
     tacheU.k.value = night || !ens || wx.cloud < 8 ? 0 : 0.88 - bouche * 0.45;
     tacheU.seuil.value = tirages[Math.round((1 - MathUtils.clamp(wx.cloud / 100, 0.05, 0.9) * 0.85) * (tirages.length - 1))];
     // ciel clair d'après la physique : couleur du soleil à travers l'air, éclairement du ciel, horizon. L'air est plus
@@ -907,7 +931,7 @@ export async function start(host, opts) {
     // lumière : soleil filtré par l'air, voilé par les nuages ; ciel bleu ou gris ; nuit bleue et faible
     const fort = Math.max(air.soleil.r, air.soleil.g, air.soleil.b, 1e-3), sunCol = air.soleil.clone().multiplyScalar(1 / fort);
     sunCol.lerp(new Color(1, 1, 1).multiplyScalar(lum(sunCol)), rasant * 0.3);      // l'œil voit l'aube moins orange qu'un capteur
-    sunL.color.copy(sunCol); sunL.intensity = night || sun.el < 0 ? 0 : E0 * fort * Math.max(0, 1 - veil) * (wx.rain > 0 && ens ? 0.4 : 1);
+    sunL.color.copy(sunCol); sunL.intensity = night || sun.el < 0 ? 0 : E0 * fort * Math.max(0, 1 - veil) * (ens ? 1 - pl * 0.6 : 1);
     hemi.color.copy(air.ciel).multiplyScalar(E0 * 1.15).lerp(new Color(0.94, 1, 1.08).multiplyScalar(gris0 * 1.25), 0.42 + 0.45 * Math.max(grey, veil));
     if (night) hemi.color.lerp(new Color(0x34466a).multiplyScalar(4.6), Math.max(0.5, crep));
     hemi.intensity = 1;
@@ -935,12 +959,13 @@ export async function start(host, opts) {
     }
     const hl = Math.hypot(sd.x, sd.z) || 1; sunU.uSunH.value.set(sd.x / hl, sd.z / hl); sunU.uSunTan.value = Math.tan(Math.max(sun.el, rad(3)));
     const cc = night ? 0.22 : 1 - grey * 0.35;
-    cloudMats.forEach(m => { m.color.setScalar(cc); m.opacity = wx.rain > 0 ? 0.75 : 0.6; });
+    for (const c of clouds) for (const m of c.flocons) { m.color.setScalar(cc * (1 - c.uPl.value * 0.45)); m.opacity = 0.6 + pl * 0.15; }
+    opNuage = 0.6 + pl * 0.15;
     // nuages en volume : face au soleil, sa couleur ; côté ombre, la teinte du ciel ; plus épais et gris s'il pleut
     cloudU.uLit.value.copy(air.soleil).multiplyScalar(E0 * 0.27 * (1 - grey * 0.45)).add(new Color().copy(hemi.color).multiplyScalar(0.25));
     if (night) cloudU.uLit.value.setRGB(0.05, 0.065, 0.095);
     cloudU.uShade.value.copy(hemi.color).lerp(new Color(1, 1, 1).multiplyScalar(lum(hemi.color)), 0.55).multiplyScalar(night ? 0.06 : 0.36);
-    cloudU.uDens.value = wx.rain > 0 ? 11 : 6 + grey * 4;
+    cloudU.uDens.value = MathUtils.lerp(6 + grey * 4, 11, pl);
     { const l = cloudU.uLit.value; l.lerp(new Color(1, 1, 1.02).multiplyScalar(lum(l)), Math.min(1, Math.max(grey * 1.1, rasant * 0.35))); }
     skyU.lit.value.copy(cloudU.uLit.value).multiplyScalar(0.8); skyU.ombre.value.copy(cloudU.uShade.value).multiplyScalar(1.15);
     // brouillard : code météo 45/48, ou visibilité réduite
@@ -950,7 +975,7 @@ export async function start(host, opts) {
     // état du sol : mouillé (reflets, plus sombre, moins rugueux) ; givre, verglas ou neige (blanchi)
     if (saison.setDate(wx.time || Date.now()) && !premiere) reteindre();
     roadU.uHiver.value = saison.uHiver.value * 0.75;
-    roadU.uWet.value = MathUtils.clamp(wx.wet || 0, 0, 1); roadU.uFrost.value = MathUtils.clamp(wx.frost || 0, 0, 1);
+    roadU.uWet.value = MathUtils.clamp(Math.max(wx.wet || 0, snow ? 0 : wx.rain / 0.3), 0, 1); roadU.uPluie.value = snow ? 0 : wx.rain; roadU.uFrost.value = MathUtils.clamp(wx.frost || 0, 0, 1);
     roadU.uSkyCol.value.copy(night ? hor : air.horizon).multiplyScalar(night ? 0.5 : E0).lerp(hor, night ? 0 : grey);
     const brumeC = hor.clone();
     if (fogAmt > 0) { if (!night) brumeC.multiplyScalar(1 + fogAmt * 0.25); skyU.gris.value = MathUtils.lerp(skyU.gris.value, 1, fogAmt * 0.95); }
@@ -959,11 +984,8 @@ export async function start(host, opts) {
     const clair = night || sun.el < rad(-1) ? 0 : (1 - veil) * (1 - fogAmt * 0.7) * MathUtils.clamp(sun.el / rad(3) + 0.35, 0, 1);
     skyU.disc.value.copy(sunCol).multiplyScalar(clair * 4);
     applyFog();
-    // neige : flocons blancs et lents à la place des traits de pluie
-    snow = (wx.code >= 71 && wx.code <= 77) || wx.code === 85 || wx.code === 86;
-    rain.visible = wx.rain > 0 && !snow; snowPts.visible = snow;
-    rain.material.color.set(snow ? 0xffffff : 0xc4d6ef);
-    rain.material.opacity = snow ? 0.9 : MathUtils.clamp(0.25 + wx.rain * 0.25, 0.25, 0.75);
+    snowPts.visible = snow;
+    nuit = night;
     rider.material.color.set(night ? 0xffe9a8 : 0xffffff);
     skyU.sunDir.value.copy(sd);
     // décalage horizontal de l'ombre par unité de hauteur (hauteurs exagérées ×EXAG, soleil bas limité à 10°)
@@ -985,7 +1007,7 @@ export async function start(host, opts) {
         if (_n.z < 1) for (const q of ecran) if (Math.abs(q.x - _n.x) < rx && Math.abs(q.y - _n.y) < ry) { but = 0; break; }
       }
       const k = c.uK.value += (but - c.uK.value) * (reduced ? 1 : pas); c.visible = k > 0.01;
-      for (const m of c.flocons) m.opacity = (wx.rain > 0 ? 0.75 : 0.6) * k;
+      for (const m of c.flocons) m.opacity = opNuage * k;
     }
   }
 
@@ -1105,7 +1127,7 @@ export async function start(host, opts) {
         occ.assign(max(occ, exp(dot(dd, dd).negate())));
       });
     });
-    const o = float(1).sub(occ.mul(shadowU.uShadow).oneMinus().mul(couvert(w).mul(tacheU.k).oneMinus()));
+    const o = float(1).sub(occ.mul(shadowU.uShadow).oneMinus().mul(couvert(w).mul(tacheU.k).oneMinus()).mul(pluie.ombre(w).oneMinus()));
     return vec4(o, o, o, 1);
   })();
   function preparer() {
@@ -1113,7 +1135,7 @@ export async function start(host, opts) {
     renderer.toneMapping = NoToneMapping; renderer.outputColorSpace = renderer.workingColorSpace || "srgb-linear";
     const rendre = (mat, rt) => { quad.material = mat; renderer.setRenderTarget(rt); quad.render(renderer); };
     surface.calculer(rendre, premiere);
-    if (shadowU.uShadow.value > 0 || tacheU.k.value > 0 || nueesVues) { rendre(ombreNuages, cloudRT); nueesVues = shadowU.uShadow.value > 0 || tacheU.k.value > 0; }
+    { const o = shadowU.uShadow.value > 0 || tacheU.k.value > 0 || pluie.part() > 0; if (o || nueesVues) rendre(ombreNuages, cloudRT); nueesVues = o; }
     renderer.setRenderTarget(null); renderer.toneMapping = tm; renderer.outputColorSpace = cs; premiere = false;
   }
   function frame(now) {
@@ -1219,7 +1241,7 @@ export async function start(host, opts) {
     arrows.instanceMatrix.needsUpdate = true; arrows.instanceColor.needsUpdate = true;
 
     const cv2 = (0.15 + wx.speed / 40) * anim;
-    for (let i = 0; i < activeClouds; i++) {
+    for (let i = ancres; i < activeClouds; i++) {
       const c = clouds[i];
       c.position.x += wind.x * cv2; c.position.z += wind.z * cv2;
       if (c.position.x > CW / 2) c.position.x -= CW; if (c.position.x < -CW / 2) c.position.x += CW;
@@ -1231,9 +1253,10 @@ export async function start(host, opts) {
       if (i < activeClouds) u3.copy(clouds[i].position); else u3.y = -99;
     }
 
-    if (rain.visible || snowPts.visible) {
+    pluie.maj(wx, { camera, dt: anim, wind, fly, near, neige: snow, radar: radarU.uRadarK.value > 0, night: nuit }); sousPluie.visible = pluie.part() > 0;
+    if (snowPts.visible) {
       uFlocon.value = (fly ? light ? 2.5 : 3 : 1.1) * Math.min(devicePixelRatio || 1, 2);      // vue d'ensemble : une poudre, pas des boules
-      const fall = (snow ? 1.6 : 9) * anim * (fly ? 0.35 : 1), slant = (snow ? 0.3 : 0.08) + wx.speed / 120, len = snow ? 0.05 : fly ? 0.12 : 0.35;
+      const fall = 1.6 * anim * (fly ? 0.35 : 1), slant = 0.3 + wx.speed / 120;
       for (let i = 0; i < nDrops; i++) {
         const d = drops[i];
         d[1] -= fall; d[0] += wind.x * slant * fall; d[2] += wind.z * slant * fall;
@@ -1245,12 +1268,9 @@ export async function start(host, opts) {
           d[1] = c ? c.y - 0.5 : 5 + Math.random() * 2;
           d[0] = MathUtils.clamp(d[0], -W / 2, W / 2); d[2] = MathUtils.clamp(d[2], -D / 2, D / 2);
         }
-        const o = i * 6;
-        dropPos[o] = d[0]; dropPos[o + 1] = d[1]; dropPos[o + 2] = d[2];
         snowArr.array[i * 3] = d[0]; snowArr.array[i * 3 + 1] = d[1]; snowArr.array[i * 3 + 2] = d[2];
-        dropPos[o + 3] = d[0] - wind.x * slant * len; dropPos[o + 4] = d[1] + len; dropPos[o + 5] = d[2] - wind.z * slant * len;
       }
-      dropGeo.attributes.position.needsUpdate = true; snowArr.needsUpdate = true;
+      snowArr.needsUpdate = true;
     }
 
     declT -= dt; if (declT <= 0) { declT = 0.25; declutter(); }
@@ -1259,7 +1279,7 @@ export async function start(host, opts) {
     if (visible && !cachee && !document.hidden && !dead) raf = requestAnimationFrame(frame);
   }
   const kick = () => { if (!raf && visible && !cachee && !document.hidden && !dead) { last = performance.now(); raf = requestAnimationFrame(frame); } };
-  const io = new IntersectionObserver(es => { visible = es[0].isIntersecting; kick(); }); io.observe(host);
+  const io = new IntersectionObserver(es => { visible = es[es.length - 1].isIntersecting; kick(); }); io.observe(host);
   document.addEventListener("visibilitychange", kick);
   kick();
 
@@ -1331,7 +1351,7 @@ export async function start(host, opts) {
   }
   terrain = makeTerrain({ light, shadows, scene: world, toX, toZ, toLon: x => (x + cx) / kx + M.lonc, toLat: z => M.latc - (z + cz) / KM_LAT, kx, hy, EXAG, ext, brut, kick: () => kick(), dalles: () => sols,
     matiere: (s, bord) => s.pres[bord ? 1 : 0] ||= (matieres.dessiner(), solProche(s, true, bord)) });
-  proche = makeProche({ terrain, bruit, uSoleil, sunDir: skyU.sunDir, msaa: fsr, ciel: roadU.uSkyCol, uWet: roadU.uWet, uFrost: roadU.uFrost, neige, uHiver: roadU.uHiver, vent: filU, temps: () => t, scene, light, gpu, shadows, hiU, kx, toX, toZ, hy, elevXZ: elevMesh, surAt, kick: () => kick(), route: road, courbe: roadCurve, colors: C, teinte: opts.teinte, windFrom: () => wx.from,
+  proche = makeProche({ terrain, bruit, uSoleil, sunDir: skyU.sunDir, msaa: fsr, ciel: roadU.uSkyCol, uWet: roadU.uWet, uPluie: roadU.uPluie, uFrost: roadU.uFrost, neige, uHiver: roadU.uHiver, vent: filU, temps: () => t, scene, light, gpu, shadows, hiU, kx, toX, toZ, hy, elevXZ: elevMesh, surAt, kick: () => kick(), route: road, courbe: roadCurve, colors: C, teinte: opts.teinte, windFrom: () => wx.from,
     toLon: x => (x + cx) / kx + M.lonc, toLat: z => M.latc - (z + cz) / KM_LAT, time: () => wx.time || Date.now() });
   const villages = makeVillages({ direct, light, scene, kick: () => kick(), roadU, neige, gel, ensoleiller, nuees, lire, base, toX, toZ, hy, elevXZ });
 
@@ -1385,7 +1405,7 @@ export async function start(host, opts) {
     if (near) setNear(false);
     const f = fly; fly = null; idle = 0; mats(); proche.loin(null); resize();
     tubeMesh.visible = true; thinMesh.visible = false; rider.scale.setScalar(1); villages.montrer(false);
-    // les gouttes regagnent les nuages
+    // les flocons regagnent les nuages
     for (const d of drops) d[1] = -99;
     setWeather({});
     f.onEnd && f.onEnd(!!done);
@@ -1438,6 +1458,6 @@ export async function start(host, opts) {
   // altitudes (m) où la neige commence et où elle couvre tout ; rien : pas de neige
   const setNeige = l => { neigeU.bas.value = l ? hy(l.bas) : 1e3; neigeU.haut.value = l ? hy(l.haut) : 1e3 + 1; kick(); };
   const teindre = () => { teint = false; colorRoute(wx.from); if (proche) proche.routeChanged(); kick(); };
-  return { veille, setNeige, terrain: () => terrain, brut, allerA, rythme, ensemble, zoomer, teindre, majTuile, ou: () => fly ? fly.u : null, setWeather, destroy, flyover, stopFly, pauseFly, setSpeed, paused: () => !!(fly && fly.paused), flying: () => !!fly, setNear, near: () => near, addMarkers, setRadar, extent: () => ({ ...ext }),
-    interne: { tapis: () => proche.tapis, renderer, scene, camera, chaine, echelle, clouds, filets: filU.mesh, world, fines: () => fines, ech: () => ech, aller: u => { if (fly) { fly.u = u; fly.first = true; } }, plonge: v => { arrivee = v; }, cadre, surface, villages, hiU, hemi, sunL, ciel, reglage, setWeather: () => setWeather({}), ton: t => { ton = t; demonter(); chaine(near); }, effets: v => { effets = v; chaine(near); }, tourne: a => { az = a; idle = -1e9; }, resize, uBord, tacheU, roadU, skyU } };   // pour les tests
+  return { veille, setPluie, setNeige, terrain: () => terrain, brut, allerA, rythme, ensemble, zoomer, teindre, majTuile, ou: () => fly ? fly.u : null, setWeather, destroy, flyover, stopFly, pauseFly, setSpeed, paused: () => !!(fly && fly.paused), flying: () => !!fly, setNear, near: () => near, addMarkers, setRadar, extent: () => ({ ...ext }),
+    interne: { pluie, tapis: () => proche.tapis, renderer, scene, camera, chaine, echelle, clouds, filets: filU.mesh, world, fines: () => fines, ech: () => ech, aller: u => { if (fly) { fly.u = u; fly.first = true; } }, plonge: v => { arrivee = v; }, cadre, surface, villages, hiU, hemi, sunL, ciel, reglage, setWeather: () => setWeather({}), ton: t => { ton = t; demonter(); chaine(near); }, effets: v => { effets = v; chaine(near); }, tourne: a => { az = a; idle = -1e9; }, resize, uBord, tacheU, roadU, skyU } };   // pour les tests
 }
