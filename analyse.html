@@ -2525,7 +2525,7 @@ function arrEtat(a){
 }
 // adresse : celle d'OpenStreetMap, sinon la plus proche connue de l'IGN
 const arrAdr=a=>[a.rue,a.ville].filter(Boolean).join(", ");
-const arrAdrH=a=>arrAdr(a)?(a.approche?"<span>Adresse approchée :</span> ":"")+`<span translate="no">${arrTxt(arrAdr(a))}</span>`:"";
+const arrAdrH=a=>arrAdr(a)?(a.approche?"<span>Adresse approchée&nbsp;:</span> ":"")+`<span translate="no">${arrTxt(arrAdr(a))}</span>`:"";
 // horaires de la semaine, dans la langue du site : « lun. fermé · mar.–sam. 7 h–13 h, 15 h–19 h 30 »
 function arrHor(a){
   if(!a.oh)return "";
@@ -2537,7 +2537,7 @@ function arrHor(a){
   if(S.ferie)T.push(tr("jours fériés")+" "+P(S.ferie));
   return T.join(" · ");
 }
-const arrHorH=a=>a.oh?`<span>Horaires :</span> <span translate="no">${arrTxt(arrHor(a))}</span>`:"";
+const arrHorH=a=>a.oh?`<span>Horaires&nbsp;:</span> <span translate="no">${arrTxt(arrHor(a))}</span>`:"";
 const arrCommerce=a=>/pain|cafe|velo/.test(a.cat)&&a.type!=="Borne de réparation";
 function arrLiens(a){
   const L=[];
