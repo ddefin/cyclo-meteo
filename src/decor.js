@@ -3,6 +3,7 @@
 // (clochers, châteaux d'eau, pylônes et lignes électriques, antennes, cheminées). Le tracé de la sortie est un ruban
 // posé sur la route, avec des chevrons qui avancent dans le sens de la marche.
 import { zone } from "./osm.js";
+import { lignes, genreChemin } from "./terrain.js";
 import {
   BufferGeometry, BufferAttribute, Mesh, MeshStandardNodeMaterial, MeshBasicNodeMaterial, LineSegments, LineBasicNodeMaterial, Group, InstancedBufferGeometry, InstancedBufferAttribute, Box3, Sphere,
   Color, Vector3, BoxGeometry, ConeGeometry, CylinderGeometry, LatheGeometry, Vector2, DoubleSide, Matrix4, Quaternion
@@ -76,7 +77,7 @@ export function makeDecor(E, VS) {
   }
   let pres = null;                                  // mailles de 40 m proches du tracé
   const maille = (x, z) => Math.floor(x * 25) + "," + Math.floor(z * 25);
-  function herbes(L) {
+  function voisinage() {
     if (!pres) {
       pres = new Set(); let a = null;
       for (const p of E.route || []) {
@@ -85,6 +86,10 @@ export function makeDecor(E, VS) {
         a = b;
       }
     }
+    return pres;
+  }
+  function herbes(L) {
+    voisinage();
     const G = new Map(), kg = (x, z) => Math.floor(x * 100) + "," + Math.floor(z * 100), T = [], C = [];       // axes des routes rangés par 10 m
     L.forEach((r, id) => { for (const q of r.pts) { const k = kg(q.x, q.z); (G.get(k) || G.set(k, []).get(k)).push([q.x, q.z, r.w, id]); } });
     const libre = (x, z, id) => { for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const q of G.get(kg(x + i * 0.01, z + j * 0.01)) || []) if (q[3] !== id && Math.hypot(x - q[0], z - q[1]) * 1000 < Math.hypot(q[2] + 0.2, 2.5)) return false; return true; };
@@ -167,8 +172,8 @@ export function makeDecor(E, VS) {
   function reposer(c, cases) {
     const x0 = E.toX(c.lo0), x1 = E.toX(c.lo1), z0 = E.toZ(c.la1), z1 = E.toZ(c.la0), dans = (x, z) => x >= x0 && x <= x1 && z >= z0 && z <= z1;
     for (const v of cases) {
-      if (v === c || !v.decor || Math.abs(v.ci - c.ci) > 1 || Math.abs(v.cj - c.cj) > 1) continue;
-      for (const m of v.decor.children) {
+      if (v === c || !v.decor && !v.prov || Math.abs(v.ci - c.ci) > 1 || Math.abs(v.cj - c.cj) > 1) continue;
+      for (const m of [...(v.decor ? v.decor.children : []), ...(v.prov ? v.prov.children : [])]) {
         const H = m.userData.haut, t = m.geometry && m.geometry.attributes.touffe, a = H ? m.geometry.attributes.position : t; if (!a) continue;
         const e = a.itemSize, A = a.array; let n = 0;
         for (let i = 0, k = 0; i < A.length; i += e, k++) if (dans(A[i], A[i + 2]) && !(H && H[k] !== H[k])) { const x = m.userData.axe, y = x && surMur(x[k * 4], x[k * 4 + 1], x[k * 4 + 2], x[k * 4 + 3]); A[i + 1] = (y ?? sol(A[i], A[i + 2])) + (H ? H[k] : 0); n++; }
@@ -227,9 +232,9 @@ export function makeDecor(E, VS) {
         if (i && i < pts.length - 1) { const d1 = Math.hypot(q.x - a.x, q.z - a.z) || 1e-9, co = ((q.x - a.x) * (b.x - a.x) + (q.z - a.z) * (b.z - a.z)) / (d1 * d); k = Math.min(1.6, 1 / Math.max(0.5, co)); }
         const nx = -(b.z - a.z) / d * w * M * k, nz = (b.x - a.x) / d * w * M * k, dj = Math.min(c0 ? q.s : 99, c1 ? S - q.s : 99, 99);
         if (!pont && chemin < 3) q.mur = surMur(q.x, q.z, b.x - a.x, b.z - a.z);
-        // hors de France, le sol entre les deux bords peut être plus haut qu'eux (relief moins précis) : la chaussée passe dessus
+        // le sol entre les deux bords peut être plus haut qu'eux (relief moins précis hors de France, lacets serrés) : la chaussée passe dessus
         let sup = 0;
-        if (etr && !pont && chemin < 3 && q.mur == null) {
+        if (!pont && chemin < 3 && q.mur == null && (etr || voisinage().has(maille(q.x, q.z)))) {
           const yb = (sol(q.x + nx, q.z + nz) + sol(q.x - nx, q.z - nz)) / 2, f = b === q ? 0 : 0.5, xm = q.x + (b.x - q.x) * f, zm = q.z + (b.z - q.z) * f;
           for (const t of [-0.5, 0, 0.5]) sup = Math.max(sup, sol(q.x + nx * t, q.z + nz * t) - yb, sol(xm + nx * t, zm + nz * t) - (yb + (sol(b.x + nx, b.z + nz) + sol(b.x - nx, b.z - nz)) / 2) / 2);
           sup = Math.min(0.7 * VS, sup);
@@ -345,13 +350,13 @@ export function makeDecor(E, VS) {
   async function charger(c, wfs, rues) {
     c.decor = new Group(); c.decor.visible = E.actif(); E.scene.add(c.decor);
     await Promise.all([
-      rues.then(f => { if (c.dead) return; for (const m of routes(c, f)) c.decor.add(m); retirer(c); E.kick(); }),
+      rues.then(f => { if (c.dead) return; for (const m of routes(c, f)) c.decor.add(m); c.pose = true; retirer(c); E.kick(); }),
       zone(c) === "fr" ? null : wfs.osm("construction_ponctuelle", c).then(ponct => { if (c.dead) return; for (const m of reperes(c, { ponct, res: [], pyl: [], lig: [] })) c.decor.add(m); E.kick(); }),
       (tous ||= liste(wfs.ign)).then(t => { if (c.dead) return; for (const m of reperes(c, t)) c.decor.add(m); E.kick(); })
     ]).catch(x => { if (!c.dead) console.warn("Routes ou repères absents", c.ci, c.cj, x); });
   }
   // route tirée du tracé seul, le temps que la vraie carte des routes arrive
-  function provisoire(c, f) { if (c.prov || !f.length) return; c.prov = new Group(); c.prov.visible = E.actif(); E.scene.add(c.prov); for (const m of routes(c, f)) c.prov.add(m); E.kick(); }
+  function provisoire(c, f) { if (!f.length) return; retirer(c); c.prov = new Group(); c.prov.visible = E.actif(); E.scene.add(c.prov); for (const m of routes(c, f)) c.prov.add(m); E.kick(); }
   const jeter = g => { E.scene.remove(g); g.traverse(o => { if (o.geometry) o.geometry.dispose(); }); };
   function retirer(c) { if (c.prov) { jeter(c.prov); c.prov = null; } }
   function oublier(c) { retirer(c); if (!c.decor) return; jeter(c.decor); c.decor = null; }
@@ -384,12 +389,24 @@ export function makeDecor(E, VS) {
     a.needsUpdate = true;
   }
   function poserRuban(dans) {
-    if (!ruban) return; const { pts, g } = ruban, a = g.attributes.position; let n = 0;
+    if (!ruban) return; const { pts, g } = ruban, a = g.attributes.position, e = g.attributes.cote, C = E.courbe; let n = 0;
+    // le tracé a pu être calé sur la route depuis
+    if (C.caler) pts.forEach(q => { if (!dans(q.x, q.z)) return; const p = C.getPointAt(q.s / (C.L * 1000)); q.x = p.x; q.z = p.z; });
     pts.forEach((q, i) => {
-      if (!dans(q.x, q.z)) return; const p = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
+      if (!dans(q.x, q.z)) return; if (C.caler) { const p = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], d = Math.hypot(b.x - p.x, b.z - p.z) || 1e-9; for (const k of [0, 3]) { const v = k ? -1 : 1; a.array[i * 6 + k] = q.x; a.array[i * 6 + k + 2] = q.z; e.array[i * 6 + k] = v * (b.z - p.z) / d; e.array[i * 6 + k + 2] = -v * (b.x - p.x) / d; } e.needsUpdate = true; }
+      const p = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
       a.array[i * 6 + 1] = a.array[i * 6 + 4] = route(q.x, q.z, b.x - p.x, b.z - p.z); n++;
     });
+    // un point qui tomberait seul du tablier entre deux points posés dessus
+    for (let i = 1; n && i < pts.length - 1; i++) { if (!dans(pts[i].x, pts[i].z)) continue; const u = a.array[i * 6 - 5], v = a.array[i * 6 + 7]; if (a.array[i * 6 + 1] < Math.min(u, v) - 2 * VS) a.array[i * 6 + 1] = a.array[i * 6 + 4] = (u + v) / 2; }
     if (n) a.needsUpdate = true;
+  }
+  // cale le tracé sur les routes d'une case, dès qu'elles sont connues
+  function caler(c, feats) {
+    if (!E.courbe || !E.courbe.caler) return; const S = [];
+    for (const f of feats) for (const l of lignes(f)) { const p = f.properties, k = genreChemin(p), s = p.sens_de_circulation, u = /inverse/i.test(s) ? -1 : /direct/i.test(s) ? 1 : 0; for (let i = 1; i < l.length; i++) { const a = l[u < 0 ? i : i - 1], b = l[u < 0 ? i - 1 : i]; S.push([E.toX(a[0]), E.toZ(a[1]), E.toX(b[0]), E.toZ(b[1]), k === 4 ? 2 : k ? 0.8 : 0, u]); } }
+    const m = 0.03, b = [E.toX(c.lo0), E.toX(c.lo1), E.toZ(c.la1), E.toZ(c.la0)];
+    if (E.courbe.caler(S, b)) poserRuban((x, z) => x > b[0] - m && x < b[1] + m && z > b[2] - m && z < b[3] + m);
   }
   function tracer() {
     if (ruban || !E.courbe) return;
@@ -408,5 +425,5 @@ export function makeDecor(E, VS) {
     const m = new Mesh(g, rubMat); m.frustumCulled = false; m.renderOrder = 2; E.scene.add(m);
     ruban = { m, g, pts }; colorer();
   }
-  return { charger, provisoire, oublier, colorer, reposer, setOn(v) { if (v) tracer(); if (ruban) ruban.m.visible = v; }, temps(t) { uT.value = t; } };
+  return { charger, caler, provisoire, oublier, colorer, reposer, setOn(v) { if (v) tracer(); if (ruban) ruban.m.visible = v; }, temps(t) { uT.value = t; } };
 }

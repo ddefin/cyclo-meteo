@@ -74,20 +74,34 @@ export function makeTerrain(E) {
       const c = cases.get(no(ci + i, cj + j)); if (!c || !c.pret) continue;
       for (const P of c.ponts) {
         if (mur && !P.mur) continue;
+        // un pont à cheval sur deux cases y a deux profils, à un mètre près : seul compte celui de la case qui le dessine
+        if (P.pont) { const o = cases.get(P.cle ??= no(Math.floor(P.l[0][0] / CLO), Math.floor(P.l[0][1] / CLA))); if (o && o !== c && o.pret && o.profils.size) continue; }
         const m = mur ? 0.0012 : (P.w + 2.5) / 1000; if (x < P.b[0] - m || x > P.b[1] + m || z < P.b[2] - m || z > P.b[3] + m) continue;
         for (let q = 1; q < P.pts.length; q++) {
-          const a = P.pts[q - 1], b = P.pts[q], ux = b.x - a.x, uz = b.z - a.z, l2 = ux * ux + uz * uz || 1e-12, t = ((x - a.x) * ux + (z - a.z) * uz) / l2;
-          if (t < -0.02 || t > 1.02) continue;
-          const d = Math.hypot(a.x + ux * t - x, a.z + uz * t - z) / m; if (d > bd || Math.abs(ux * dx + uz * dz) < 0.6 * ld * Math.sqrt(l2)) continue;
-          bd = d; best = a.h + (b.h - a.h) * Math.min(1, Math.max(0, t));
+          const a = P.pts[q - 1], b = P.pts[q], ux = b.x - a.x, uz = b.z - a.z, l2 = ux * ux + uz * uz || 1e-12, t0 = ((x - a.x) * ux + (z - a.z) * uz) / l2, t = Math.min(1, Math.max(0, t0)), l = Math.sqrt(l2);
+          if (Math.abs(t0 - t) * l > 0.0015) continue;            // dans un virage, ou entre deux morceaux d'un même pont, il n'y a pas de trou
+          const d = Math.hypot(a.x + ux * t - x, a.z + uz * t - z) / m, co = Math.abs(ux * dx + uz * dz) / (ld * l || 1); if (d > bd || co < 0.6) continue;
+          const h = a.h + (b.h - a.h) * t; if (!mur && co < 0.8 && !(Math.abs(h - (at(x, z) ?? h)) < 2.5)) continue;       // on passe en biais sous ce pont
+          bd = d; best = h;
         }
       }
     }
     return best;
   }
 
+  // la chaussée qui prolonge un pont à l'un de ses bouts : [distance, altitude du relevé] une vingtaine de mètres plus loin
+  function abord(L, r, fin) {
+    const P = r.pts, n = P.length - 1, q = P[fin ? n : 0], t = P[fin ? Math.max(0, n - 2) : Math.min(n, 2)], ux = q.x - t.x, uz = q.z - t.z; let best = null, bc = 0.5;
+    for (const o of L) if (!o.pont && (o.chemin > 2) === (r.chemin > 2)) for (const e of [0, 1]) {
+      const O = o.pts, m = O.length - 1; if (O[e ? m : 0].k !== q.k) continue; let s = 0, h = 0, k = 0;
+      for (const w of O) { const d = e ? O[m].s - w.s : w.s; if (d >= 12 && d <= 32 && w.g === w.g) { s += d; h += w.g; k++; } } if (!k) continue;
+      const w = O[e ? Math.max(0, m - 3) : Math.min(m, 3)], x = w.x - q.x, z = w.z - q.z, co = (x * ux + z * uz) / (Math.hypot(x, z) * Math.hypot(ux, uz) || 1); if (co > bc) { bc = co; best = [s / k, h / k]; }
+    }
+    return best;
+  }
+
   // --- routes d'une case : altitude en long, ponts ---
-  function tracerRoutes(c, feats) {
+  function tracerRoutes(c, feats, loin) {
     const L = [], voisins = new Map(), Zt = new Map();
     for (const f of feats) for (const l of lignes(f)) if (l.length > 1) {
       const p = f.properties, chemin = genreChemin(p); L.push({ l, p, chemin, pont: etage(f) > 0, w: largeur(p, chemin) / 2 + (chemin ? 0 : 0.35) });
@@ -129,10 +143,16 @@ export function makeTerrain(E) {
       // un pont qui dépasse du relevé de la case : la case voisine si elle est là, sinon le relief grossier recalé sur le relevé
       if (P.some(q => q.g !== q.g)) {
         const s = P.filter(q => q.g === q.g), rec = s.length ? mediane(s.map(q => q.g - E.brut(q.x, q.z))) : 0;
-        for (const q of P) if (q.g !== q.g) q.g = at(q.x, q.z) ?? E.brut(q.x, q.z) + rec;
+        for (const q of P) if (q.g !== q.g) q.g = loin(r.l, q.x, q.z) ?? at(q.x, q.z) ?? E.brut(q.x, q.z) + rec;
       }
       for (const q of P) { q.h = q.t + b; if (!(Math.abs(q.h) < 5000)) q.h = NaN; }
-      if (P.some(q => Number.isNaN(q.h))) { const a = Number.isNaN(A.h) ? A.g : A.h, e = Number.isNaN(B.h) ? B.g : B.h; for (const q of P) q.h = a + (e - a) * q.s / (B.s || 1); }
+      if (P.some(q => Number.isNaN(q.h))) { 
+        // altitude inconnue : le relevé creuse souvent les abords du pont (ravin, ruisseau). Le tablier suit donc la droite qui
+        // joint la route une vingtaine de mètres avant et après lui
+        const u = Number.isNaN(A.h) && abord(L, r, 0), v = Number.isNaN(B.h) && abord(L, r, 1), S = B.s || 1; let a = Number.isNaN(A.h) ? A.g : A.h, e = Number.isNaN(B.h) ? B.g : B.h;
+        if (u && v) { const p = (v[1] - u[1]) / (S + u[0] + v[0]); a = Math.max(a, u[1] + p * u[0]); e = Math.max(e, u[1] + p * (u[0] + S)); }
+        for (const q of P) q.h = a + (e - a) * q.s / S;
+      }
       for (const q of P) if (q.g + 0.2 > q.h) q.h = q.g + 0.2;
       for (const q of [A, B]) { const v = N0.get(q.k); N0.set(q.k, v ? [(v[0] + q.h) / 2, (v[1] + q.h) / 2] : [q.h, q.h]); }
     }
@@ -149,23 +169,30 @@ export function makeTerrain(E) {
         for (const q of [P[0], B]) if (q.d < (Dp.get(q.k) ?? 1e9)) Dp.set(q.k, q.d);
       }
       // la contrainte se propage le long des routes qui partent du pont, et se relâche passé une cinquantaine de mètres :
-      // une route de montagne, plus raide que PENTE, doit retrouver son relief
+      // une route de montagne, plus raide que PENTE, doit retrouver son relief ; un bout de pont, lui, ne bouge plus
       for (let n = 0; n < 6; n++) for (const r of L) if (!r.pont) {
-        const P = r.pts, tirer = (q, p) => { const d = Math.abs(q.s - p.s) * (PENTE + lisse(50, 120, Math.max(q.d, p.d))); q.lo = Math.max(q.lo, p.lo - d); q.hi = Math.min(q.hi, p.hi + d); };
+        const P = r.pts, A = P[0], B = P[P.length - 1], pn = c.doux && B.s > 12 && A.g === A.g && B.g === B.g ? Math.min(0.3, Math.abs(B.g - A.g) / B.s) : 0;       // pente naturelle de la rue
+        const tirer = (q, p) => { const d = Math.abs(q.s - p.s) * (PENTE + pn + lisse(50, 120, Math.max(q.d, p.d))); q.lo = Math.max(q.lo, p.lo - d); q.hi = Math.min(q.hi, p.hi + d); };
         for (const q of [P[0], P[P.length - 1]]) { const v = N0.get(q.k); if (v) { q.lo = Math.max(q.lo, v[0]); q.hi = Math.min(q.hi, v[1]); } }
         for (let i = 1; i < P.length; i++) tirer(P[i], P[i - 1]);
         for (let i = P.length - 2; i >= 0; i--) tirer(P[i], P[i + 1]);
-        for (const q of [P[0], P[P.length - 1]]) if (q.lo > -1e8) { const v = N0.get(q.k); N0.set(q.k, v ? [Math.max(v[0], q.lo), Math.min(v[1], q.hi)] : [q.lo, q.hi]); }
+        for (const q of [A, B]) if (q.lo > -1e8 && Dp.get(q.k)) { const v = N0.get(q.k); N0.set(q.k, v ? [Math.max(v[0], q.lo), Math.min(v[1], q.hi)] : [q.lo, q.hi]); }
       }
     }
     // autres routes : l'altitude du relief, lissée en long ; les bouts communs gardent la même altitude
     const bouts = new Map();
     for (const r of L) if (!r.pont) for (const q of r.pts) q.h = q.lo > q.hi ? (q.lo + q.hi) / 2 : Math.min(q.hi, Math.max(q.lo, q.g));
     for (const r of L) if (!r.pont) for (const q of [r.pts[0], r.pts[r.pts.length - 1]]) if (q.h === q.h) { const v = bouts.get(q.k); if (v) { v[0] += q.h; v[1]++; } else bouts.set(q.k, [q.h, 1]); }
-    for (const r of L) if (!r.pont) {
-      const P = r.pts, n = P.length - 1;
-      for (const q of [P[0], P[n]]) { const v = bouts.get(q.k), f = N0.get(q.k); if (f && f[0] === f[1]) q.h = f[0]; else if (v) q.h = v[0] / v[1]; }
-      for (let it = 0; it < (c.doux ? 24 : 4); it++) { const H = P.map(q => q.h); for (let i = 1; i < n; i++) if (H[i - 1] === H[i - 1] && H[i + 1] === H[i + 1]) P[i].h = (H[i - 1] + 2 * H[i] + H[i + 1]) / 4; }
+    const R = L.filter(r => !r.pont), fixe = k => { const f = N0.get(k); return f && f[0] === f[1]; };
+    for (const r of R) { const P = r.pts; for (const q of [P[0], P[P.length - 1]]) { const v = bouts.get(q.k); if (fixe(q.k)) q.h = N0.get(q.k)[0]; else if (v) q.h = v[0] / v[1]; } }
+    // lissage en long, carrefours compris : sinon chacun d'eux garderait le creux ou la bosse du relevé
+    for (let it = 0; it < (c.doux ? 24 : 4); it++) {
+      const V = new Map();
+      for (const r of R) { const P = r.pts, n = P.length - 1; if (r.chemin < 3) for (const [q, v] of [[P[0], P[1]], [P[n], P[n - 1]]]) if (v.h === v.h) { const m = V.get(q.k); if (m) { m[0] += v.h; m[1]++; } else V.set(q.k, [v.h, 1]); } }
+      for (const r of R) {
+        const P = r.pts, n = P.length - 1, H = P.map(q => q.h); for (let i = 1; i < n; i++) if (H[i - 1] === H[i - 1] && H[i + 1] === H[i + 1]) P[i].h = (H[i - 1] + 2 * H[i] + H[i + 1]) / 4;
+        for (const q of [P[0], P[n]]) { const m = V.get(q.k); if (m && m[1] > 1 && !fixe(q.k) && q.h === q.h) q.h = (q.h + m[0] / m[1]) / 2; }
+      }
     }
     return L;
   }
@@ -311,19 +338,28 @@ export function makeTerrain(E) {
   async function charger(c, rues) {
     const e = c.sol = { ci: c.ci, cj: c.cj, x0: toX(c.lo0), z0: toZ(c.la1), z: null, ponts: [] }; cases.set(no(c.ci, c.cj), e);
     const mx = (MG + 0.5) * CLO / N, my = (MG + 0.5) * CLA / N;
-    const releve = async (essai = 0) => {
-      try { return await relief({ la0: c.la0 - my, la1: c.la1 + my, lo0: c.lo0 - mx, lo1: c.lo1 + mx }, NX, NX, 14); }
-      catch (x) { if (essai > 3 || c.dead) throw x; await new Promise(ok => setTimeout(ok, [900, 4e3, 1e4, 2e4][essai])); return releve(essai + 1); }   // le serveur de l'IGN se tait parfois une minute
+    const releve = async (essai, b, nx, ny) => {
+      try { return await relief(b, nx, ny, 14); }
+      catch (x) { if (essai > 3 || c.dead) throw x; await new Promise(ok => setTimeout(ok, [900, 4e3, 1e4, 2e4][essai])); return releve(essai + 1, b, nx, ny); }   // le serveur de l'IGN se tait parfois une minute
     };
     try {
       // hors de France, le relevé mondial, moins fin : les routes y sont davantage lissées en long
       const zn = zone(c), b = { la0: c.la0 - my, la1: c.la1 + my, lo0: c.lo0 - mx, lo1: c.lo1 + mx };
-      const [Z, W, feats] = await Promise.all([zn === "hors" ? new Float32Array(NX * NX).fill(-99999) : releve(), zn === "fr" ? null : altitudesMonde(b, NX, NX).catch(() => null), rues.catch(() => [])]); if (c.dead) return;
+      const deux = (b, nx, ny) => Promise.all([zn === "hors" ? new Float32Array(nx * ny).fill(-99999) : releve(0, b, nx, ny), zn === "fr" ? null : altitudesMonde(b, nx, ny).catch(() => null)]);
+      const [[Z, W], feats] = await Promise.all([deux(b, NX, NX), rues.catch(() => [])]); if (c.dead) return;
       const pas = DX / N, pz = DZ / N;
       if (W) { let n = 0; for (let k = 0; k < Z.length; k++) if (!valide(Z[k])) { Z[k] = W[k]; n++; } e.doux = n > Z.length / 2; }
       for (let k = 0; k < Z.length; k++) if (!valide(Z[k])) Z[k] = E.brut(e.x0 + (k % NX - MG) * pas, e.z0 + (Math.floor(k / NX) - MG) * pz);
       const souffle = souffleur(); e.z = Z;
-      const L = tracerRoutes(e, feats); await souffle();
+      // un pont qui déborde du relevé de la case a besoin du relief à son autre bout : un petit relevé rien que pour lui
+      const G = new Map();
+      await Promise.all(feats.filter(f => etage(f) > 0).flatMap(lignes).map(async l => {
+        const m = 0.0004, lo = l.map(p => p[0]), la = l.map(p => p[1]), g = { lo0: Math.min(...lo) - m, lo1: Math.max(...lo) + m, la0: Math.min(...la) - m, la1: Math.max(...la) + m };
+        if (g.lo0 + m > b.lo0 && g.lo1 - m < b.lo1 && g.la0 + m > b.la0 && g.la1 - m < b.la1) return;
+        const nx = Math.min(160, Math.ceil((g.lo1 - g.lo0) / CLO * N)), ny = Math.min(160, Math.ceil((g.la1 - g.la0) / CLA * N)), [A, B] = await deux(g, nx, ny).catch(() => []); if (!A) return;
+        G.set(l, (x, z) => { const i = Math.round((toLon(x) - g.lo0) / (g.lo1 - g.lo0) * nx - 0.5), j = Math.round((g.la1 - toLat(z)) / (g.la1 - g.la0) * ny - 0.5), k = Math.min(ny - 1, Math.max(0, j)) * nx + Math.min(nx - 1, Math.max(0, i)); return valide(A[k]) ? A[k] : B && valide(B[k]) ? B[k] : null; });
+      })); if (c.dead) return;
+      const L = tracerRoutes(e, feats, (l, x, z) => G.get(l)?.(x, z)); await souffle();
       await inscrire(e, L, souffle);
       e.ponts = L.filter(r => r.pont); e.profils = new Map(e.ponts.map(r => [r.l, r]));
       e.ponts.push(...serrer(e, L)); await souffle();
