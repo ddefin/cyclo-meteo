@@ -74,12 +74,14 @@ export function makeTerrain(E) {
       const c = cases.get(no(ci + i, cj + j)); if (!c || !c.pret) continue;
       for (const P of c.ponts) {
         if (mur && !P.mur) continue;
+        // un pont à cheval sur deux cases y a deux profils, à un mètre près : seul compte celui de la case qui le dessine
+        if (P.pont) { const o = cases.get(P.cle ??= no(Math.floor(P.l[0][0] / CLO), Math.floor(P.l[0][1] / CLA))); if (o && o !== c && o.pret && o.profils.size) continue; }
         const m = mur ? 0.0012 : (P.w + 2.5) / 1000; if (x < P.b[0] - m || x > P.b[1] + m || z < P.b[2] - m || z > P.b[3] + m) continue;
         for (let q = 1; q < P.pts.length; q++) {
           const a = P.pts[q - 1], b = P.pts[q], ux = b.x - a.x, uz = b.z - a.z, l2 = ux * ux + uz * uz || 1e-12, t0 = ((x - a.x) * ux + (z - a.z) * uz) / l2, t = Math.min(1, Math.max(0, t0)), l = Math.sqrt(l2);
           if (Math.abs(t0 - t) * l > 0.0015) continue;            // dans un virage, ou entre deux morceaux d'un même pont, il n'y a pas de trou
           const d = Math.hypot(a.x + ux * t - x, a.z + uz * t - z) / m, co = Math.abs(ux * dx + uz * dz) / (ld * l || 1); if (d > bd || co < 0.6) continue;
-          const h = a.h + (b.h - a.h) * t; if (!mur && co < 0.9 && !(Math.abs(h - (at(x, z) ?? h)) < 2.5)) continue;       // on passe en biais sous ce pont
+          const h = a.h + (b.h - a.h) * t; if (!mur && co < 0.8 && !(Math.abs(h - (at(x, z) ?? h)) < 2.5)) continue;       // on passe en biais sous ce pont
           bd = d; best = h;
         }
       }

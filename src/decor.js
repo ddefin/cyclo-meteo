@@ -397,6 +397,8 @@ export function makeDecor(E, VS) {
       const p = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
       a.array[i * 6 + 1] = a.array[i * 6 + 4] = route(q.x, q.z, b.x - p.x, b.z - p.z); n++;
     });
+    // un point qui tomberait seul du tablier entre deux points posés dessus
+    for (let i = 1; n && i < pts.length - 1; i++) { if (!dans(pts[i].x, pts[i].z)) continue; const u = a.array[i * 6 - 5], v = a.array[i * 6 + 7]; if (a.array[i * 6 + 1] < Math.min(u, v) - 2 * VS) a.array[i * 6 + 1] = a.array[i * 6 + 4] = (u + v) / 2; }
     if (n) a.needsUpdate = true;
   }
   // cale le tracé sur les routes d'une case, dès qu'elles sont connues
