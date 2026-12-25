@@ -23,7 +23,7 @@ import {
 } from "three/webgpu";
 import {
   uniform, uniformArray, texture, uv, positionWorld, positionLocal, positionViewDirection, normalView, cameraViewMatrix,
-  vec2, vec3, vec4, float, Fn, Loop, If, mix, smoothstep, clamp, max, min, exp, sin, sqrt, pow, dot, normalize, select,
+  vec2, vec3, vec4, float, Fn, Loop, If, mix, step, smoothstep, clamp, max, min, exp, sin, sqrt, pow, dot, normalize, select,
   instancedBufferAttribute, interleavedGradientNoise, texture3D, attribute, vertexColor, varying, cross, floor, fract, abs, mod, renderOutput, convertToTexture, luminance, modelWorldMatrixInverse, cameraPosition,
   screenCoordinate, cameraProjectionMatrix, modelViewMatrix, Break, length, pass, mrt, output, screenUV, builtinAOContext, dFdx, dFdy
 , normalWorldGeometry } from "three/tsl";
@@ -277,7 +277,8 @@ export async function start(host, opts) {
   const rapport = (nt, u, px, lod) => {            // px : taille de la texture, lod : niveau dont un point mesure ~12 m
     const d = max(length(u.dFdx()), length(u.dFdy())).mul(px), n = max(d, 1e-6).log2(), moy = nt.sample(u).level(max(n, lod));
     const r = photo(nt.sample(u).rgb).add(0.004).div(photo(moy.rgb).add(0.004)).clamp(0.25, 2.6);
-    return vec4(r, smoothstep(0.9, 1, moy.a));
+    // une tache claire de la photo (chaume, sable) ne doit pas devenir fluo sur un champ d'hiver
+    return vec4(min(r, r.sub(1).mul(0.55).add(1)), smoothstep(0.9, 1, moy.a));
   };
   const appliquer = (col, r, k, kBois) => col.mul(mix(vec3(1), mix(r.rgb, vec3(luminance(r.rgb)), kBois.mul(0.6).add(0.4)), k.mul(r.a)));
   // vue d'avion : deux nappes, ~13 km et ~6,5 km de côté
@@ -363,10 +364,12 @@ export async function start(host, opts) {
     const dvu = length(wp.sub(cameraPosition)), kBois = smoothstep(0.6, 0.9, fond.a), huv = boxUv(uHiBox), e = dansBoite(huv, 0.05).mul(uHiK), duv = boxUv(uDetBox), de = dansBoite(duv, 0.12).mul(uDetK);
     const n1 = texture3D(bruit, vec3(wp.x.mul(21), 0.4, wp.z.mul(21)), 0).r, n2 = texture3D(bruit, vec3(wp.z.mul(97), 0.7, wp.x.mul(97)), 0).r;
     const litiere = mix(mix(vec3(0.075, 0.05, 0.028), vec3(0.12, 0.078, 0.04), n2), vec3(0.04, 0.045, 0.018), smoothstep(0.35, 0.6, n1).mul(0.7));
+    // feuilles mortes, une à une près de la caméra
+    const n3 = texture3D(bruit, vec3(wp.x.mul(163).add(wp.z.mul(71)), 0.2, wp.z.mul(163).sub(wp.x.mul(71))), 0).r.mul(0.55).add(texture3D(bruit, vec3(wp.x.mul(257).sub(wp.z.mul(311)), 0.6, wp.z.mul(257).add(wp.x.mul(311))), 0).r.mul(0.45)), feuilles = mix(litiere, mix(vec3(0.135, 0.092, 0.052), vec3(0.03, 0.022, 0.014), step(n3, 0.42)), smoothstep(0.04, 0.12, abs(n3.sub(0.42))).mul(0.62).mul(smoothstep(0.3, 0.08, dvu)));
     const sousBois = kBois.mul(smoothstep(1.4, 0.7, dvu));
     col = appliquer(col, rapport(texture(hiTex), huv, 3 * HS, 3), e.mul(de.oneMinus()), kBois);
     col = appliquer(col, rapport(texture(detTex), duv, detCv.width, light ? 5 : 6), de, kBois);
-    col = mix(col, litiere, sousBois.mul(0.9));
+    col = mix(col, feuilles, sousBois.mul(0.9));
     // grain du sol vu de près (herbe, labours) : la photo seule est floue à quelques dizaines de mètres
     // deux trames tournées l'une par rapport à l'autre (aucun motif ne se répète à l'œil), lues seulement près de la caméra
     col = Fn(([c]) => {
@@ -1434,5 +1437,5 @@ export async function start(host, opts) {
   const setNeige = l => { neigeU.bas.value = l ? hy(l.bas) : 1e3; neigeU.haut.value = l ? hy(l.haut) : 1e3 + 1; kick(); };
   const teindre = () => { teint = false; colorRoute(wx.from); if (proche) proche.routeChanged(); kick(); };
   return { veille, setNeige, terrain: () => terrain, brut, allerA, rythme, ensemble, zoomer, teindre, majTuile, ou: () => fly ? fly.u : null, setWeather, destroy, flyover, stopFly, pauseFly, setSpeed, paused: () => !!(fly && fly.paused), flying: () => !!fly, setNear, near: () => near, addMarkers, setRadar, extent: () => ({ ...ext }),
-    interne: { renderer, scene, camera, chaine, echelle, clouds, filets: filU.mesh, world, fines: () => fines, ech: () => ech, aller: u => { if (fly) { fly.u = u; fly.first = true; } }, plonge: v => { arrivee = v; }, cadre, surface, villages, hiU, hemi, sunL, ciel, reglage, setWeather: () => setWeather({}), ton: t => { ton = t; demonter(); chaine(near); }, effets: v => { effets = v; chaine(near); }, tourne: a => { az = a; idle = -1e9; }, resize, uBord, tacheU, roadU, skyU } };   // pour les tests
+    interne: { tapis: () => proche.tapis, renderer, scene, camera, chaine, echelle, clouds, filets: filU.mesh, world, fines: () => fines, ech: () => ech, aller: u => { if (fly) { fly.u = u; fly.first = true; } }, plonge: v => { arrivee = v; }, cadre, surface, villages, hiU, hemi, sunL, ciel, reglage, setWeather: () => setWeather({}), ton: t => { ton = t; demonter(); chaine(near); }, effets: v => { effets = v; chaine(near); }, tourne: a => { az = a; idle = -1e9; }, resize, uBord, tacheU, roadU, skyU } };   // pour les tests
 }

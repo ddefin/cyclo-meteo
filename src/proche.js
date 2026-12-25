@@ -6,7 +6,6 @@
 import { ign } from "./ign.js";
 import { photo as photoMonde, merX, merY } from "./photos.js";
 import { osm, zone, milieu } from "./osm.js";
-import { altitudes } from "./mnt.js";
 import {
   BufferGeometry, BufferAttribute, Mesh, MeshStandardMaterial, MeshStandardNodeMaterial, MeshBasicNodeMaterial, InstancedMesh,
   IcosahedronGeometry, CylinderGeometry, PlaneGeometry, InstancedBufferAttribute, Matrix4, CanvasTexture, SRGBColorSpace, DoubleSide,
@@ -173,6 +172,7 @@ function cardsGeometry(nb) {
   return g;
 }
 import { makeDecor } from "./decor.js";
+import { makeTapis } from "./tapis.js";
 const _v = new Vector3();
 
 export function makeProche(E) {
@@ -274,16 +274,44 @@ export function makeProche(E) {
     }
     return out;
   };
-  // près d'une frontière, le relief de l'IGN dit de quel côté on est : il s'arrête net au pays voisin
-  const bornes = altitudes(async u => (await ign(u, { rang: 0, essais: 2, delai: 12000 })).arrayBuffer(), 8);
-  const enIgn = c => c.enIgn ||= bornes(c, 48, 48, 12).then(Z => (lo, la) => Z[MathUtils.clamp(Math.floor((c.la1 - la) / (c.la1 - c.la0) * 48), 0, 47) * 48 + MathUtils.clamp(Math.floor((lo - c.lo0) / (c.lo1 - c.lo0) * 48), 0, 47)] > -50, () => () => true);
-  const wfsOsm = async (type, c) => {
-    const alt = E.elevXZ(E.toX((c.lo0 + c.lo1) / 2), E.toZ((c.la0 + c.la1) / 2)) || 0;
-    if (zone(c) === "hors") return osm(type, c, alt);
-    const [l, fr] = await Promise.all([osm(type, c, alt), enIgn(c)]); return l.filter(f => !fr(...milieu(f)));
-  };
+  // objets d'une couche dessinés en grand sur une grille : couvert(lon, lat) dit si l'un d'eux passe à moins de m mètres
+  function trace(c, feats, m) {
+    const N = 512, a = 0.0009, lo = c.lo0 - a, la = c.la1 + a, kx = N / (c.lo1 - c.lo0 + 2 * a), ky = N / (c.la1 - c.la0 + 2 * a), cv = document.createElement("canvas"); cv.width = cv.height = N;
+    const g = cv.getContext("2d", { willReadFrequently: true }); g.lineJoin = g.lineCap = "round"; g.lineWidth = 2 * m * ky / 111200; g.beginPath();
+    const ligne = l => l.forEach((p, k) => g[k ? "lineTo" : "moveTo"]((p[0] - lo) * kx, (la - p[1]) * ky)); let plein = false;
+    for (const f of feats) { const G = f.geometry; if (!G) continue; const d = G.type === "LineString" ? [G.coordinates] : G.type === "MultiLineString" ? G.coordinates : (plein = true, G.type === "Polygon" ? G.coordinates : G.coordinates.flat()); d.forEach(ligne); }
+    if (plein) g.fill(); g.stroke(); const D = g.getImageData(0, 0, N, N).data;
+    return (x, y) => { const i = (x - lo) * kx | 0, j = (la - y) * ky | 0; return i >= 0 && j >= 0 && i < N && j < N && D[(j * N + i) * 4 + 3] > 100; };
+  }
+  // un point tous les pas mètres au plus le long d'une ligne
+  const semis = (l, pas) => { const o = [l[0]]; for (let i = 1; i < l.length; i++) { const a = l[i - 1], b = l[i], n = Math.ceil(Math.hypot((b[0] - a[0]) * E.kx, (b[1] - a[1]) * 111.2) * 1000 / pas); for (let k = 1; k <= n; k++) o.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]); } return o; };
+  const wfsOsm = (type, c) => osm(type, c, E.elevXZ(E.toX((c.lo0 + c.lo1) / 2), E.toZ((c.la0 + c.la1) / 2)) || 0);
+  // près d'une frontière : la BD TOPO, plus ce qu'OpenStreetMap montre là où elle n'a rien (le relief de l'IGN, lui,
+  // déborde de plus de dix kilomètres chez les voisins : il ne dit pas de quel côté on est)
+  async function wfsBord(type, c, props) {
+    const [a, b] = await Promise.allSettled([wfsIgn(type, c, props), wfsOsm(type, c)]), ign = a.value || [], l = b.value || []; if (!a.value && !b.value) throw a.reason;
+    if (!ign.length || !l.length) return ign.concat(l);
+    if (type === "troncon_de_route") {
+      const vu = trace(c, ign, 14), out = [];
+      for (const f of l) { let r = null; for (const q of semis(f.geometry.coordinates, 12)) { if (vu(...q)) r = null; else { if (!r) out.push({ geometry: { type: "LineString", coordinates: r = [] }, properties: f.properties }); r.push(q); } } }
+      return ign.concat(out.filter(f => f.geometry.coordinates.length > 1));
+    }
+    const vu = trace(c, ign, 1); return ign.concat(l.filter(f => !vu(...milieu(f))));
+  }
   // en France la BD TOPO, ailleurs OpenStreetMap, à la frontière les deux
-  const wfs = (type, c, props) => { const z = zone(c); return z === "fr" ? wfsIgn(type, c, props) : z === "hors" ? wfsOsm(type, c) : Promise.all([wfsIgn(type, c, props), wfsOsm(type, c).catch(() => [])]).then(l => l.flat()); };
+  const wfs = (type, c, props) => { const z = zone(c); return z === "fr" ? wfsIgn(type, c, props) : z === "hors" ? wfsOsm(type, c) : wfsBord(type, c, props); };
+  // là où aucune route connue ne passe sous le tracé (carte incomplète, serveur muet, tunnel), le tracé lui-même devient une route
+  let fil = null;
+  function completer(c, feats) {
+    fil ||= semis(E.route.map(p => [p[1], p[0]]), 8);
+    const a = 0.0008, dans = q => q[0] > c.lo0 - a && q[0] < c.lo1 + a && q[1] > c.la0 - a && q[1] < c.la1 + a, plus = []; let vu = null;
+    for (let i = 0; i < fil.length - 1; i += 10) {
+      const l = fil.slice(i, i + 11); if (l.length < 2 || !dans(l[0]) && !dans(l[l.length - 1])) continue;
+      vu ||= trace(c, feats.filter(f => !/^-/.test(f.properties.position_par_rapport_au_sol || "") && !/Escalier|Bac|Fictif/.test(f.properties.nature)), 16);
+      if (l.filter(q => !vu(...q)).length > l.length * 0.6) plus.push({ geometry: { type: "LineString", coordinates: l }, properties: { nature: "Route à 1 chaussée", importance: "5", largeur_de_chaussee: 4.6, position_par_rapport_au_sol: "0", sens_de_circulation: "Double sens" } });
+    }
+    return plus.length ? feats.concat(plus) : feats;
+  }
   wfs.ign = E.route.some(p => zone({ lo0: p[1], lo1: p[1], la0: p[0], la1: p[0] }) !== "hors") ? wfsIgn : async () => []; wfs.osm = wfsOsm;
   // photo d'une case hors de France : les tuiles qui la couvrent, à moins de 2 m par point
   async function photoTuiles(c) {
@@ -385,8 +413,11 @@ export function makeProche(E) {
     list.sort((a, b) => Math.hypot(a.lo0 + CLO / 2 - lon, (a.la0 + CLA / 2 - lat) * 1.5) - Math.hypot(b.lo0 + CLO / 2 - lon, (b.la0 + CLA / 2 - lat) * 1.5));
     // le relief de toutes les cases d'abord : c'est lui qui se voit le plus, et tout le reste se pose dessus
     for (const c of list) {
-      c.rues = wfs("troncon_de_route", { __proto__: c, lo0: c.lo0 - 0.0008, lo1: c.lo1 + 0.0008, la0: c.la0 - 0.0005, la1: c.la1 + 0.0005 }, "geometrie,nature,importance,largeur_de_chaussee,position_par_rapport_au_sol,sens_de_circulation,urbain");
-      c.relief = E.terrain.charger(c, c.rues).then(() => { if (c.dead) return; decor.reposer(c, cells.values()); popAt = null; decor.charger(c, wfs, c.rues); });   // la route d'abord, sans attendre les maisons ni les arbres
+      c.rues = wfs("troncon_de_route", { __proto__: c, lo0: c.lo0 - 0.0008, lo1: c.lo1 + 0.0008, la0: c.la0 - 0.0005, la1: c.la1 + 0.0005 }, "geometrie,nature,importance,largeur_de_chaussee,position_par_rapport_au_sol,sens_de_circulation,urbain").catch(() => []).then(f => completer(c, f));
+      c.rues.then(f => { c.axes = f; });
+      // carte des routes lente à venir : en attendant, une chaussée sous le tracé
+      setTimeout(() => { if (!c.axes && !c.dead) decor.provisoire(c, completer(c, [])); }, 4000);
+      c.relief = E.terrain.charger(c, c.rues).then(() => { if (c.dead) return; c.solPret = true; reposes++; decor.reposer(c, cells.values()); popAt = null; decor.charger(c, wfs, c.rues); });   // la route d'abord, sans attendre les maisons ni les arbres
     }
     queue.unshift(...list); pump();
   }
@@ -674,6 +705,7 @@ export function makeProche(E) {
     cards.material.positionNode = b.add(vec3(f, f.mul(0.6), f.negate()));
   }
   for (const m of [leaves, cards, cones, bare]) m.setColorAt(0, _c.set(0x557744));
+  let reposes = 0; const tapis = makeTapis({ ...E, reposes: () => reposes }, { VS, cells, CLO, CLA, MS, arbre: bareGeo, branches: bTex, ESP });
   const all = [trunks, leaves, cards, cones, bare];
   const _o = new Object3D(), tc = new Color(), green = new Color(0x4f6b35), dark = new Color(0x2c4430), barec = new Color(0x6c6055);
 
@@ -853,6 +885,7 @@ export function makeProche(E) {
     const ci = Math.floor(E.toLon(p.x) / CLO), cj = Math.floor(E.toLat(p.z) / CLA);
     if (!centre || centre.ci !== ci || centre.cj !== cj) { centre = { ci, cj }; want(lon, lat, 1.8); forget(lon, lat); drawPatch(); }
     if (!popAt || Math.hypot(ax - popAt.x, az - popAt.z) > (light ? 0.22 : 0.3)) populate(ax, az, p.x + dir.x * 0.22, p.z + dir.z * 0.22);
+    tapis.update(p, dir);
     foret.c.value.set(ax, az); foret.r.value = R - (light ? 0.2 : 0.28);
     const av = light ? 0.12 : 0.09; detail(E.toLon(p.x + dir.x * av), E.toLat(p.z + dir.z * av));
   }
@@ -861,13 +894,13 @@ export function makeProche(E) {
     E.hiU.uHiK.value = on ? 1 : 0;
     for (const m of all) m.visible = on;
     for (const r of PELOTON) { r.g.visible = on; r.lastP = null; }
-    for (const c of cells.values()) { if (c.mesh) c.mesh.visible = on; if (c.decor) c.decor.visible = on; }
-    decor.setOn(on);
+    for (const c of cells.values()) { if (c.mesh) c.mesh.visible = on; if (c.decor) c.decor.visible = on; if (c.prov) c.prov.visible = on; }
+    decor.setOn(on); tapis.setOn(on);
     if (!on) { centre = null; popAt = null; queue.length = 0; }
     E.kick();
   }
   function setNight(k) { night.value = k; for (const r of PELOTON) r.feux.visible = k > 0.3; }
   // libère les images décodées (elles ne passent pas par le ramasse-miettes assez vite)
   function destroy() { setOn(false); loin(null); for (const c of cells.values()) { c.dead = true; decor.oublier(c); E.terrain.oublier(c); if (c.img && c.img.close) c.img.close(); } cells.clear(); }
-  return { destroy, setOn, update, toitAt, loin, setNight, isOn: () => on, routeChanged: () => { decor.colorer(); } };
+  return { tapis, destroy, setOn, update, toitAt, loin, setNight, isOn: () => on, routeChanged: () => { decor.colorer(); } };
 }

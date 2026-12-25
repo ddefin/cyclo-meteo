@@ -179,6 +179,7 @@ export function makeDecor(E, VS) {
   }
 
   function routes(c, feats) {
+    const etr = zone(c) !== "fr";
     const pos = [], rue = [], bout = [], idx = [], nor = [], haut_ = [], axe = [], A = [], O = [];
     // nombre de tronçons à chaque extrémité : au-delà de deux, c'est un carrefour
     const cle = p => p[0].toFixed(6) + "," + p[1].toFixed(6), deg = new Map();
@@ -226,10 +227,17 @@ export function makeDecor(E, VS) {
         if (i && i < pts.length - 1) { const d1 = Math.hypot(q.x - a.x, q.z - a.z) || 1e-9, co = ((q.x - a.x) * (b.x - a.x) + (q.z - a.z) * (b.z - a.z)) / (d1 * d); k = Math.min(1.6, 1 / Math.max(0.5, co)); }
         const nx = -(b.z - a.z) / d * w * M * k, nz = (b.x - a.x) / d * w * M * k, dj = Math.min(c0 ? q.s : 99, c1 ? S - q.s : 99, 99);
         if (!pont && chemin < 3) q.mur = surMur(q.x, q.z, b.x - a.x, b.z - a.z);
+        // hors de France, le sol entre les deux bords peut être plus haut qu'eux (relief moins précis) : la chaussée passe dessus
+        let sup = 0;
+        if (etr && !pont && chemin < 3 && q.mur == null) {
+          const yb = (sol(q.x + nx, q.z + nz) + sol(q.x - nx, q.z - nz)) / 2, f = b === q ? 0 : 0.5, xm = q.x + (b.x - q.x) * f, zm = q.z + (b.z - q.z) * f;
+          for (const t of [-0.5, 0, 0.5]) sup = Math.max(sup, sol(q.x + nx * t, q.z + nz * t) - yb, sol(xm + nx * t, zm + nz * t) - (yb + (sol(b.x + nx, b.z + nz) + sol(b.x - nx, b.z - nz)) / 2) / 2);
+          sup = Math.min(0.7 * VS, sup);
+        }
         for (const e of [-1, 1]) {
           const x = q.x + nx * e, z = q.z + nz * e;
           axe.push(q.x, q.z, b.x - a.x, b.z - a.z);
-          pos.push(x, (pont ? q.y : q.mur ?? sol(x, z)) + haut, z); haut_.push(pont ? NaN : haut); nor.push(0, 1, 0); rue.push(q.s, w * e, w, genre); bout.push(dj, zebre);
+          pos.push(x, (pont ? q.y : q.mur ?? sol(x, z)) + haut + sup, z); haut_.push(pont ? NaN : haut + sup); nor.push(0, 1, 0); rue.push(q.s, w * e, w, genre); bout.push(dj, zebre);
         }
         if (i) { const j = o + i * 2; idx.push(j - 2, j - 1, j, j - 1, j + 1, j); }
       });
@@ -337,12 +345,16 @@ export function makeDecor(E, VS) {
   async function charger(c, wfs, rues) {
     c.decor = new Group(); c.decor.visible = E.actif(); E.scene.add(c.decor);
     await Promise.all([
-      rues.then(f => { if (c.dead) return; for (const m of routes(c, f)) c.decor.add(m); E.kick(); }),
+      rues.then(f => { if (c.dead) return; for (const m of routes(c, f)) c.decor.add(m); retirer(c); E.kick(); }),
       zone(c) === "fr" ? null : wfs.osm("construction_ponctuelle", c).then(ponct => { if (c.dead) return; for (const m of reperes(c, { ponct, res: [], pyl: [], lig: [] })) c.decor.add(m); E.kick(); }),
       (tous ||= liste(wfs.ign)).then(t => { if (c.dead) return; for (const m of reperes(c, t)) c.decor.add(m); E.kick(); })
     ]).catch(x => { if (!c.dead) console.warn("Routes ou repères absents", c.ci, c.cj, x); });
   }
-  function oublier(c) { if (!c.decor) return; E.scene.remove(c.decor); c.decor.traverse(o => { if (o.geometry) o.geometry.dispose(); }); c.decor = null; }
+  // route tirée du tracé seul, le temps que la vraie carte des routes arrive
+  function provisoire(c, f) { if (c.prov || !f.length) return; c.prov = new Group(); c.prov.visible = E.actif(); E.scene.add(c.prov); for (const m of routes(c, f)) c.prov.add(m); E.kick(); }
+  const jeter = g => { E.scene.remove(g); g.traverse(o => { if (o.geometry) o.geometry.dispose(); }); };
+  function retirer(c) { if (c.prov) { jeter(c.prov); c.prov = null; } }
+  function oublier(c) { retirer(c); if (!c.decor) return; jeter(c.decor); c.decor = null; }
 
   // --- ruban du tracé ---
   const uT = uniform(0);
@@ -396,5 +408,5 @@ export function makeDecor(E, VS) {
     const m = new Mesh(g, rubMat); m.frustumCulled = false; m.renderOrder = 2; E.scene.add(m);
     ruban = { m, g, pts }; colorer();
   }
-  return { charger, oublier, colorer, reposer, setOn(v) { if (v) tracer(); if (ruban) ruban.m.visible = v; }, temps(t) { uT.value = t; } };
+  return { charger, provisoire, oublier, colorer, reposer, setOn(v) { if (v) tracer(); if (ruban) ruban.m.visible = v; }, temps(t) { uT.value = t; } };
 }
