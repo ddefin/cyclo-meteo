@@ -36,7 +36,7 @@
 (function(){
   "use strict";
   // <dict-v>
-  const DICT_V = {"en":"e32f12d313","es":"b0729a0a19"};
+  const DICT_V = {"en":"b6c5b9bd99","es":"0ef8284c6d"};
   // </dict-v>
   const LANGS = ["fr","en","es"];
   const NAMES = {fr:"Français",en:"English",es:"Español"};
@@ -404,6 +404,8 @@ a{color:var(--accent);text-underline-offset:3px}
 .foot a:hover{color:var(--fg)}
 .foot .big{font:800 clamp(2.4rem,6vw,4.2rem)/.9 var(--f-display);text-transform:uppercase;color:var(--fg);margin-bottom:14px}
 .foot .big span{color:var(--accent)}
+.foot .legal{display:flex;flex-wrap:wrap;gap:0 20px;margin-top:8px}
+.foot .legal a{padding-block:6px;text-decoration:underline;text-decoration-color:var(--line-strong)}
 @media (max-width:760px){.foot .wrap{grid-template-columns:1fr 1fr}.foot .wrap>:first-child{grid-column:1/-1}}
 
 /* --- formulaires --- */
@@ -939,7 +941,7 @@ ul.kit li::before{content:"✓";width:26px;height:26px;border-radius:50%;backgro
 
 <footer class="foot">
   <div class="wrap">
-    <div><div class="big">Bonne <span>route.</span></div><p>La météo du cyclo · fait par et pour les cyclotouristes, depuis Serris.</p></div>
+    <div><div class="big">Bonne <span>route.</span></div><p>La météo du cyclo · fait par et pour les cyclotouristes, depuis Serris.</p><p class="legal"><a href="mentions-legales.html#mentions">Mentions légales</a><a href="mentions-legales.html#confidentialite">Confidentialité</a></p></div>
     <div><h3>OUTILS</h3><ul><li><a href="./#express">Quand rouler</a></li><li><a href="analyse.html">Analyser un GPX</a></li><li><a href="comparer.html">Comparer des parcours</a></li><li><a href="./#relief">Sortie du club en 3D</a></li><li><a href="https://pbp2027.lameteoducyclo.fr/">Paris-Brest-Paris 2027</a></li></ul></div>
     <div><h3>DONNÉES</h3><ul><li><a href="https://open-meteo.com/" target="_blank" rel="noopener">Météo-France via Open-Meteo</a></li><li><a href="https://vigilance.meteofrance.fr/" target="_blank" rel="noopener">Vigilance Météo-France</a></li><li><a href="https://meteoalarm.org/" target="_blank" rel="noopener">Alertes européennes MeteoAlarm</a></li><li><a href="https://www.rainviewer.com/" target="_blank" rel="noopener">Radar RainViewer</a></li><li><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">Fond de carte © OpenStreetMap</a></li></ul></div>
   </div>
@@ -2082,7 +2084,7 @@ window.Alertes=(function(){
     else if(!possible())h=ios&&!installee()
       ?'<b>Me prévenir si la météo change</b><p>Sur iPhone, les alertes marchent depuis l\'appli : ajoutez-la à l\'écran d\'accueil, puis refaites l\'analyse dans l\'appli.</p><button class="btn ghost" type="button" data-install>Installer l\'appli</button>'
       :'<b>Me prévenir si la météo change</b><p>'+(ios?"Les alertes demandent iOS 16.4 ou plus récent.":"Ce navigateur ne sait pas recevoir de notifications.")+'</p>';
-    else h='<b>Me prévenir si la météo change</b><p>Une notification si la pluie, le vent ou le verglas changent la donne avant le départ.</p><button class="btn primary" type="button" data-al="go"'+(occupe?" disabled":"")+'>Me prévenir</button><p class="note">Quelques points du parcours (à 1 km près), l\'heure et l\'adresse de notification de l\'appareil sont enregistrés, puis effacés au départ.</p>';
+    else h='<b>Me prévenir si la météo change</b><p>Une notification si la pluie, le vent ou le verglas changent la donne avant le départ.</p><button class="btn primary" type="button" data-al="go"'+(occupe?" disabled":"")+'>Me prévenir</button><p class="note">Le nom du parcours, quelques points (à 1 km près), l\'heure et l\'adresse de notification de l\'appareil sont enregistrés, puis effacés au départ. <a href="mentions-legales.html#confidentialite">Confidentialité</a></p>';
     box.innerHTML=h+'<p class="note'+(err?" err":"")+'" role="status">'+(msg||"")+'</p>';box.hidden=false;
   }
 

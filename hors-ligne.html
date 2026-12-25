@@ -30,7 +30,7 @@
 (function(){
   "use strict";
   // <dict-v>
-  const DICT_V = {"en":"e32f12d313","es":"b0729a0a19"};
+  const DICT_V = {"en":"b6c5b9bd99","es":"0ef8284c6d"};
   // </dict-v>
   const LANGS = ["fr","en","es"];
   const NAMES = {fr:"Français",en:"English",es:"Español"};
@@ -393,6 +393,8 @@ a{color:var(--accent);text-underline-offset:3px}
 .foot a:hover{color:var(--fg)}
 .foot .big{font:800 clamp(2.4rem,6vw,4.2rem)/.9 var(--f-display);text-transform:uppercase;color:var(--fg);margin-bottom:14px}
 .foot .big span{color:var(--accent)}
+.foot .legal{display:flex;flex-wrap:wrap;gap:0 20px;margin-top:8px}
+.foot .legal a{padding-block:6px;text-decoration:underline;text-decoration-color:var(--line-strong)}
 @media (max-width:760px){.foot .wrap{grid-template-columns:1fr 1fr}.foot .wrap>:first-child{grid-column:1/-1}}
 
 /* --- formulaires --- */

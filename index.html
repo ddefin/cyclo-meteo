@@ -37,7 +37,7 @@
 (function(){
   "use strict";
   // <dict-v>
-  const DICT_V = {"en":"e32f12d313","es":"b0729a0a19"};
+  const DICT_V = {"en":"b6c5b9bd99","es":"0ef8284c6d"};
   // </dict-v>
   const LANGS = ["fr","en","es"];
   const NAMES = {fr:"Français",en:"English",es:"Español"};
@@ -404,6 +404,8 @@ a{color:var(--accent);text-underline-offset:3px}
 .foot a:hover{color:var(--fg)}
 .foot .big{font:800 clamp(2.4rem,6vw,4.2rem)/.9 var(--f-display);text-transform:uppercase;color:var(--fg);margin-bottom:14px}
 .foot .big span{color:var(--accent)}
+.foot .legal{display:flex;flex-wrap:wrap;gap:0 20px;margin-top:8px}
+.foot .legal a{padding-block:6px;text-decoration:underline;text-decoration-color:var(--line-strong)}
 @media (max-width:760px){.foot .wrap{grid-template-columns:1fr 1fr}.foot .wrap>:first-child{grid-column:1/-1}}
 
 /* --- formulaires --- */
@@ -1109,7 +1111,7 @@ details p{color:var(--muted);margin-top:10px;max-width:46rem}
 
 <footer class="foot">
   <div class="wrap">
-    <div><div class="big">Bonne <span>route.</span></div><p>La météo du cyclo · fait par et pour les cyclotouristes, depuis Serris.</p></div>
+    <div><div class="big">Bonne <span>route.</span></div><p>La météo du cyclo · fait par et pour les cyclotouristes, depuis Serris.</p><p class="legal"><a href="mentions-legales.html#mentions">Mentions légales</a><a href="mentions-legales.html#confidentialite">Confidentialité</a></p></div>
     <div><h3>OUTILS</h3><ul><li><a href="#express">Quand rouler</a></li><li><a href="#radar">Radar de pluie</a></li><li><a href="analyse.html">Analyser un GPX</a></li><li><a href="comparer.html">Comparer des parcours</a></li><li><a href="#relief">Sortie du club en 3D</a></li><li><a href="https://pbp2027.lameteoducyclo.fr/">Paris-Brest-Paris 2027</a></li></ul></div>
     <div><h3>DONNÉES</h3><ul><li><a href="https://open-meteo.com/" target="_blank" rel="noopener">Météo-France via Open-Meteo</a></li><li><a href="https://vigilance.meteofrance.fr/" target="_blank" rel="noopener">Vigilance Météo-France</a></li><li><a href="https://meteoalarm.org/" target="_blank" rel="noopener">Alertes européennes MeteoAlarm</a></li><li><a href="https://www.rainviewer.com/" target="_blank" rel="noopener">Radar RainViewer</a></li><li><a href="https://geoservices.ign.fr/" target="_blank" rel="noopener">Relief et photo IGN</a></li><li><a href="https://vcve.fr/" target="_blank" rel="noopener">Vélo Club Val d'Europe</a></li></ul></div>
   </div>
