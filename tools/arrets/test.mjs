@@ -120,3 +120,21 @@ test("GPX : arrêts en points de passage, texte échappé, tracé complet", () =
   assert.match(s, /<name>Boucle &lt;A&amp;B&gt;<\/name>/); assert.match(s, /<wpt [^>]+><name>Eau &amp; co<\/name>/);
   assert.equal(s.match(/<trkpt/g).length, 201); assert.ok(!s.includes("NaN"));
 });
+
+test("pauses : tous les 40 km, jamais fermé, eau à côté", () => {
+  const a = (d, cat, x = {}) => ({ d, cat, ecart: 20, cote: "gauche", etat: true, lat: 48, lon: 2 + d / 74500, cle: cat + d, ...x });
+  assert.deepEqual(Arrets.pauses([a(10000, "pain")], 25000), [], "sortie courte");
+  const P = Arrets.pauses([a(39000, "pain", { etat: false }), a(42000, "cafe"), a(42300, "eau"), a(80000, "pain", { etat: null }), a(50000, "wc")], 120000);
+  assert.equal(P.length, 2);
+  assert.equal(P[0].a.d, 42000); assert.equal(P[0].eau, true); assert.equal(P[0].wc, false);
+  assert.equal(P[1].a.d, 80000, "horaires inconnus : proposé faute de mieux");
+  assert.equal(Arrets.pauses([a(40000, "pain")], 120000)[1].a, null);
+});
+test("situer : aller-retour, heure prévue, hors tracé", () => {
+  const pts = []; for (let i = 0; i <= 200; i++) pts.push({ lat: 48, lon: 2 + (i <= 100 ? i : 200 - i) * 100 / 74500, d: i * 100 });
+  const r = { pts, total: 20000 }, ici = { lat: 48.0005, lon: 2 + 3000 / 74500 };
+  assert.ok(Math.abs(Arrets.situer(r, ici).d - 3000) < 60, "premier passage par défaut");
+  assert.ok(Math.abs(Arrets.situer(r, ici, d => Math.abs(d - 17500)).d - 17000) < 60, "retour, d'après l'heure");
+  const loin = Arrets.situer(r, { lat: 48.02, lon: 2 + 5000 / 74500 });
+  assert.ok(Math.abs(loin.ecart - 2211) < 30 && Math.abs(loin.d % 10000 - 5000) < 200);
+});
