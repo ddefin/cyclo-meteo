@@ -45,7 +45,7 @@ export function makePluie({ light, scene, bruit, W, D, toX, toZ, altitude, haut,
   }
 
   // --- rideaux de pluie : lancer de rayons sous les nuages, arrêté par le relief ---
-  const BASE = 6.9, uVent = uniform(new Vector2()), uChute = uniform(0), uForce = uniform(1), uPres = uniform(new Vector2(6, 20)), uTeinte = uniform(new Color()), uClair = uniform(1.5);
+  const BASE = 6.9, uVent = uniform(new Vector2()), uChute = uniform(0), uForce = uniform(1), uPres = uniform(new Vector2(6, 20)), uTeinte = uniform(new Color()), uClair = uniform(1.35);
   const rideaux = (() => {
     const m = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, depthTest: false, side: BackSide, fog: false }), NS = light ? 10 : 16;
     m.colorNode = Fn(() => {
@@ -107,9 +107,11 @@ export function makePluie({ light, scene, bruit, W, D, toX, toZ, altitude, haut,
     const o = new Mesh(g, m); o.frustumCulled = false; o.renderOrder = 6.5; o.visible = false; o.layers.set(1); scene.add(o); return o;
   })();
   function semer() {
-    const p = (points || []).filter(q => q.mm >= 0.1); let n = 0;
-    for (const N = Math.min(NA, p.length * (light ? 4 : 8)); n < N; n++) {
-      const q = p[n % p.length], a = Math.random() * 6.283, d = Math.sqrt(Math.random()) * 2.6, x = q.x + Math.cos(a) * d, z = q.z + Math.sin(a) * d;
+    const p = (points || []).filter(q => q.mm >= 0.1); let n = 0, km = 0;
+    // autant de voiles par kilomètre mouillé, que les relevés soient serrés ou espacés
+    if (p.length) for (let i = 1; i < points.length; i++) if (points[i].mm >= 0.1) km += Math.hypot(points[i].x - points[i - 1].x, points[i].z - points[i - 1].z);
+    for (const N = p.length ? Math.min(NA, Math.ceil(Math.max(km, 1.5) * (light ? 4 : 8))) : 0; n < N; n++) {
+      const q = p[Math.floor(Math.random() * p.length)], a = Math.random() * 6.283, d = Math.sqrt(Math.random()) * 2.6, x = q.x + Math.cos(a) * d, z = q.z + Math.sin(a) * d;
       if (Math.abs(x) > W / 2 || Math.abs(z) > D / 2) { aPlace.setXYZW(n, 0, -99, 0, 0); continue; }
       const e = Math.pow(q.mm, 0.6);
       aPlace.setXYZW(n, x, haut(x, z) - 0.02, z, Math.min(0.45, 0.035 + 0.058 * e) * (light ? 1.7 : 1)); aForme.setXYZW(n, 1.3 + Math.random() * 1.8, 3.2 + Math.random() * 2.6, Math.random(), 0);
