@@ -33,17 +33,18 @@ def dp(pts, eps, lat0):
     return [p for p, k in zip(pts, keep) if k]
 
 def stats(pts):
-    d = up = 0; last = None
-    for i in range(1, len(pts)):
-        a, b = pts[i - 1], pts[i]
-        d += math.hypot((b[1] - a[1]) * 111320 * math.cos(math.radians(a[0])), (b[0] - a[0]) * 110540)
+    """distance et dénivelé calculés comme dans l'appli du club (GpxRoute.kt) : seuil de 2 m, mêmes chiffres partout"""
+    d = 0
+    for a, b in zip(pts, pts[1:]):
+        p1, p2, dl = math.radians(a[0]), math.radians(b[0]), math.radians(b[1] - a[1])
+        h = math.sin((p2 - p1) / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+        d += 2 * 6371008.8 * math.asin(min(1, math.sqrt(h)))
     els = [p[2] for p in pts if p[2] is not None]
-    # dénivelé lissé (seuil 4 m) pour ne pas compter le bruit du GPS
-    for e in els:
-        if last is None: last = e
-        elif e - last > 4: up += e - last; last = e
-        elif last - e > 4: last = e
-    return round(d / 1000, 1), round(up)
+    up, ref = 0, els[0] if els else 0
+    for e in els[1:]:
+        if e - ref >= 2: up += e - ref; ref = e
+        elif ref - e >= 2: ref = e
+    return round(d / 1000, 1), math.floor(up + 0.5)
 
 def slug(name):
     s = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode().lower()

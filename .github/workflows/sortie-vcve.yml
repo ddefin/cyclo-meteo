@@ -23,16 +23,21 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # un parcours ajouté depuis peu n'a pas encore son tracé calé sur les routes ni ses altitudes (service IGN) ;
+      # en cas de panne de l'IGN, la 3D garde le GPX et on réessaie le lendemain
+      - name: Compléter les tracés et altitudes manquants
+        continue-on-error: true
+        run: python3 tools/vcve/manquants.py "$RUNNER_TEMP/ign"
       - name: Choisir la sortie et son parcours
         run: python3 tools/vcve/sortie.py
       - name: Publier si la sortie a changé
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if git diff --quiet -- js/sortie-vcve.json data/sorties-vcve.json data/garmin-vcve.json; then echo "Pas de changement."; exit 0; fi
+          if git diff --quiet -- js/sortie-vcve.json data/sorties-vcve.json data/garmin-vcve.json data/traces-vcve.json data/altitudes-vcve.json; then echo "Pas de changement."; exit 0; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add js/sortie-vcve.json data/sorties-vcve.json data/garmin-vcve.json
+          git add js/sortie-vcve.json data/sorties-vcve.json data/garmin-vcve.json data/traces-vcve.json data/altitudes-vcve.json
           git commit -m "Sortie VCVE de la semaine : $(python3 -c 'import json;print(json.load(open("js/sortie-vcve.json"))["titre"])')"
           git push
           # un push fait avec le jeton du workflow ne déclenche pas les autres workflows : on lance le déploiement
