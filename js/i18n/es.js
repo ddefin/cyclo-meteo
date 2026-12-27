@@ -659,7 +659,7 @@ I18N.add({
 "Lancer l'animation":"Iniciar la animación",
 "Le":"El",
 "Le bon sens, c'est celui-ci":"El buen sentido es este",
-"Le bouton « Garmin Connect » apparaît quand le club a publié le parcours chez Garmin. Sinon, le GPX suffit.":"El botón «Garmin Connect» aparece cuando el club ha publicado el recorrido en Garmin. Si no, basta con el GPX.",
+"Le bouton « Garmin Connect » apparaît quand le parcours est disponible chez Garmin. Sinon, le GPX suffit.":"El botón «Garmin Connect» aparece cuando el recorrido está disponible en Garmin. Si no, basta con el GPX.",
 "Le calendrier vient de vcve.fr, relu chaque jour. Le parcours est retrouvé d'après le titre de la sortie : en cas de changement, le club a le dernier mot.":"El calendario viene de vcve.fr y se revisa cada día. El recorrido se busca por el título de la salida: si hay cambios, el club tiene la última palabra.",
 "Le classement":"La clasificación",
 "Le classement vous dit dans quel sens rouler chacun.":"La clasificación te dice en qué sentido hacer cada uno.",

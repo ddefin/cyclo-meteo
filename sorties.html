@@ -36,7 +36,7 @@
 (function(){
   "use strict";
   // <dict-v>
-  const DICT_V = {"en":"cd3b0e319a","es":"439b69a71e"};
+  const DICT_V = {"en":"b15f211fc7","es":"09d3cc1b99"};
   // </dict-v>
   const LANGS = ["fr","en","es"];
   const NAMES = {fr:"Français",en:"English",es:"Español"};
@@ -589,7 +589,7 @@ main{padding-block:56px 80px}
 </section>
 
 <section id="compteur" aria-labelledby="h-cpt">
-  <div class="sh"><span class="borne" aria-hidden="true"><b>3</b></span><div><h2 id="h-cpt">Mettre sur le compteur</h2><p>Le bouton « Garmin Connect » apparaît quand le club a publié le parcours chez Garmin. Sinon, le GPX suffit.</p></div></div>
+  <div class="sh"><span class="borne" aria-hidden="true"><b>3</b></span><div><h2 id="h-cpt">Mettre sur le compteur</h2><p>Le bouton « Garmin Connect » apparaît quand le parcours est disponible chez Garmin. Sinon, le GPX suffit.</p></div></div>
   <div class="aide">
     <div class="panel"><h3>Garmin, sur ordinateur</h3><ol><li>Téléchargez le GPX.</li><li>Dans <a href="https://connect.garmin.com/modern/courses" target="_blank" rel="noopener">Garmin Connect, page Parcours</a>, choisissez « Importer ».</li><li>Enregistrez, puis envoyez le parcours vers l'appareil.</li></ol></div>
     <div class="panel"><h3>Garmin, sur téléphone</h3><ol><li>Téléchargez le GPX, ou touchez « Envoyer vers une appli » si le bouton est affiché.</li><li>Ouvrez le fichier avec Garmin Connect.</li><li>Enregistrez le parcours, puis envoyez-le vers l'appareil.</li></ol></div>
@@ -637,9 +637,11 @@ main{padding-block:56px 80px}
     return `<svg class="trace" viewBox="0 0 100 100" aria-hidden="true">`+rows.slice().reverse().map(r=>`<path class="${r.gs[0]||"G1"}" d="M${r.p.pts.map(p=>((p[1]-o0)*c*k+x0).toFixed(1)+" "+((a1-p[0])*k+y0).toFixed(1)).join("L")}"/>`).join("")+"</svg>";
   }
   const garminOk=u=>/^https:\/\/connect\.garmin\.com\//.test(u||"");
+  // pictogramme de compteur GPS (dessin maison)
+  const ICONE_COMPTEUR='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="3.5"/><path d="M9.5 14c0-3.5 5-2.5 5-7.5M10 18.5h4"/><circle cx="9.5" cy="14" r=".8"/></svg>';
   function ligne(r,meteo){
     const g=r.gs.join(" · "),n=r.p.base+" "+r.gs.join(" "),f="gpx/"+r.p.gpx,plus=[];
-    if(garminOk(r.garmin))plus.push(`<a class="btn ghost" href="${esc(r.garmin)}" target="_blank" rel="noopener">Garmin Connect</a>`);
+    if(garminOk(r.garmin))plus.push(`<a class="btn ghost" href="${esc(r.garmin)}" target="_blank" rel="noopener">${ICONE_COMPTEUR}Garmin Connect</a>`);
     if(partage)plus.push(`<button class="btn ghost" type="button" data-envoi="${esc(r.p.nom)}">Envoyer vers une appli</button>`);
     if(meteo)plus.push(`<a class="btn ghost" href="analyse.html#comparateur" data-meteo="${esc(r.p.nom)}" data-depart="${esc(meteo)}">Météo du parcours</a>`);
     return `<div class="ligne ${r.gs[0]||"G1"}"><span class="g" translate="no"><i></i>${esc(g)}</span><span class="d"><b>${nf(r.p.km,1)} km</b> · <span>${nf(r.p.dplus)} m D+</span></span><a class="btn primary" href="${esc(f)}" download="${esc(r.p.gpx)}" aria-label="${esc((window.I18N?I18N.t("Télécharger le GPX"):"Télécharger le GPX")+" : "+n)}" translate="no">GPX</a>${plus.length?`<div class="plus">${plus.join("")}</div>`:""}</div>`;
