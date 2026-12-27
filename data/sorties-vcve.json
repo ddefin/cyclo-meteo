@@ -10,7 +10,8 @@
      "garmin": "https://connect.garmin.com/app/course/431024971"
     },
     "G2": {
-     "parcours": "Rando 2010-G2-Hiver"
+     "parcours": "Rando 2010-G2-Hiver",
+     "garmin": "https://connect.garmin.com/app/course/536546565"
     },
     "G3": {
      "parcours": "Rando 2010-G3-Hiver",
@@ -98,6 +99,8 @@
   "Le Multien-G1-Hiver": "https://connect.garmin.com/app/course/412170671",
   "Le Multien-G2-Hiver": "https://connect.garmin.com/app/course/415313265",
   "Les Balcons de la Marne-G1-Été": "https://connect.garmin.com/app/course/474963101",
+  "Les Fermes Rallongées-G1-Été": "https://connect.garmin.com/app/course/318880903",
+  "Les fermes isolées-G1-Printemps": "https://connect.garmin.com/app/course/312966810",
   "Montreuil aux Lions-G1-Été": "https://connect.garmin.com/app/course/477855870",
   "Ozoir-Soignolles d'hiver rallongé-G1-Printemps": "https://connect.garmin.com/app/course/435547311",
   "Ozoir-Soignolles d'hiver rallongé-G2-Printemps": "https://connect.garmin.com/app/course/412172025",
@@ -107,6 +110,7 @@
   "Rando 2001 à 2003-G1-Hiver": "https://connect.garmin.com/app/course/412171496",
   "Rando 2001 à 2003-G2-Hiver": "https://connect.garmin.com/app/course/415334111",
   "Rando 2010-G1-Hiver": "https://connect.garmin.com/app/course/431024971",
+  "Rando 2010-G2-Hiver": "https://connect.garmin.com/app/course/536546565",
   "Rando 2010-G3-Hiver": "https://connect.garmin.com/app/course/412171290",
   "Rando de la reprise inverse-G1-Été": "https://connect.garmin.com/app/course/384647931",
   "Rando de la reprise inverse-G2-Été": "https://connect.garmin.com/app/course/449608312",
@@ -114,8 +118,6 @@
   "Rando de la reprise-G2-Été": "https://connect.garmin.com/app/course/384868099",
   "Rando du Val d'Europe 2010-G1-Été": "https://connect.garmin.com/app/course/389964055",
   "Rando du Val d'Europe 2010-G2-Été": "https://connect.garmin.com/app/course/431024971",
-  "Vallon de l'Ourcq-G1-Été": "https://connect.garmin.com/app/course/401113220",
-  "Les Fermes Rallongées-G1-Été": "https://connect.garmin.com/app/course/318880903",
-  "Les fermes isolées-G1-Printemps": "https://connect.garmin.com/app/course/312966810"
+  "Vallon de l'Ourcq-G1-Été": "https://connect.garmin.com/app/course/401113220"
  }
 }
