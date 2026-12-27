@@ -76,15 +76,15 @@
   }
  ],
  "garmin": {
-  "Chaumest-G1-Hiver": "https://connect.garmin.com/app/course/533737986",
   "Aubetin et Morin-G1-Été": "https://connect.garmin.com/app/course/394514413",
   "Blandy les Tours-G1-Été": "https://connect.garmin.com/app/course/401102831",
+  "Chaumest-G1-Hiver": "https://connect.garmin.com/app/course/533737986",
   "Chaumest-G2-Hiver": "https://connect.garmin.com/app/course/534498894",
   "Chez Asterix-G1-Été": "https://connect.garmin.com/app/course/518998166",
-  "Circuit à chouquettes-G1-G2 et G3-Hiver": "https://connect.garmin.com/app/course/426394891",
   "Circuit de la rando route 2010-G1-Printemps": "https://connect.garmin.com/app/course/409782990",
   "Circuit de la rando route 2010-G2-Printemps": "https://connect.garmin.com/app/course/431024971",
   "Circuit de la rando route 2010-G3-Printemps": "https://connect.garmin.com/app/course/412171290",
+  "Circuit à chouquettes-G1-G2 et G3-Hiver": "https://connect.garmin.com/app/course/426394891",
   "Doué-G1-Été": "https://connect.garmin.com/app/course/384195486",
   "L'Aubetin rallongé-G1-Printemps": "https://connect.garmin.com/app/course/521244837",
   "L'Aubetin rallongé-G2-Printemps": "https://connect.garmin.com/app/course/412171760",
@@ -115,6 +115,8 @@
   "Rando de la reprise-G2-Été": "https://connect.garmin.com/app/course/384868099",
   "Rando du Val d'Europe 2010-G1-Été": "https://connect.garmin.com/app/course/389964055",
   "Rando du Val d'Europe 2010-G2-Été": "https://connect.garmin.com/app/course/431024971",
-  "Vallon de l'Ourcq-G1-Été": "https://connect.garmin.com/app/course/401113220"
+  "Vallon de l'Ourcq-G1-Été": "https://connect.garmin.com/app/course/401113220",
+  "Les Fermes Rallongées-G1-Été": "https://connect.garmin.com/app/course/318880903",
+  "Les fermes isolées-G1-Printemps": "https://connect.garmin.com/app/course/312966810"
  }
 }
