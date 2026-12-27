@@ -52,7 +52,8 @@
      "garmin": "https://connect.garmin.com/app/course/415313265"
     },
     "G3": {
-     "parcours": "Le Multien-G3-Hiver"
+     "parcours": "Le Multien-G3-Hiver",
+     "garmin": "https://connect.garmin.com/app/course/536553280"
     }
    }
   },
@@ -70,7 +71,8 @@
      "garmin": "https://connect.garmin.com/app/course/415334111"
     },
     "G3": {
-     "parcours": "Rando 2001 à 2003-G3-Hiver"
+     "parcours": "Rando 2001 à 2003-G3-Hiver",
+     "garmin": "https://connect.garmin.com/app/course/536553376"
     }
    }
   }
@@ -96,8 +98,10 @@
   "Le Multien (60) d'hiver rallongé-G1-Printemps": "https://connect.garmin.com/app/course/409860086",
   "Le Multien (60) d'hiver rallongé-G2-Printemps": "https://connect.garmin.com/app/course/413849194",
   "Le Multien (60)-G1-Été": "https://connect.garmin.com/app/course/401097138",
+  "Le Multien (60)-G3-Été": "https://connect.garmin.com/app/course/536553280",
   "Le Multien-G1-Hiver": "https://connect.garmin.com/app/course/412170671",
   "Le Multien-G2-Hiver": "https://connect.garmin.com/app/course/415313265",
+  "Le Multien-G3-Hiver": "https://connect.garmin.com/app/course/536553280",
   "Les Balcons de la Marne-G1-Été": "https://connect.garmin.com/app/course/474963101",
   "Les Fermes Rallongées-G1-Été": "https://connect.garmin.com/app/course/318880903",
   "Les fermes isolées-G1-Printemps": "https://connect.garmin.com/app/course/312966810",
@@ -109,6 +113,7 @@
   "Ozoir-Soignolles-G2-Hiver": "https://connect.garmin.com/app/course/415340826",
   "Rando 2001 à 2003-G1-Hiver": "https://connect.garmin.com/app/course/412171496",
   "Rando 2001 à 2003-G2-Hiver": "https://connect.garmin.com/app/course/415334111",
+  "Rando 2001 à 2003-G3-Hiver": "https://connect.garmin.com/app/course/536553376",
   "Rando 2010-G1-Hiver": "https://connect.garmin.com/app/course/431024971",
   "Rando 2010-G2-Hiver": "https://connect.garmin.com/app/course/536546565",
   "Rando 2010-G3-Hiver": "https://connect.garmin.com/app/course/412171290",
