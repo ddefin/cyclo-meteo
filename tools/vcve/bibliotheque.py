@@ -1,7 +1,10 @@
 """Construit data/parcours-vcve.json à partir des GPX du club (dépôt Interface-Cnx-VCVE).
-Usage : python3 tools/vcve/bibliotheque.py <dossier_gpx> data/parcours-vcve.json
-Chaque tracé est simplifié (Douglas-Peucker, ~12 m) pour rester léger."""
+Usage : python3 tools/vcve/bibliotheque.py <dossier_gpx> data/parcours-vcve.json gpx
+Chaque tracé est simplifié (Douglas-Peucker, ~12 m) pour rester léger.
+Le dernier argument est le dossier des GPX à télécharger (sorties.html) : tous les points d'origine,
+un nom lisible sur un compteur, et sans les heures fictives qu'Openrunner ajoute."""
 import sys, os, re, json, math, glob, unicodedata
+from html import escape
 
 def nfc(s): return unicodedata.normalize("NFC", re.sub(r"#U([0-9a-fA-F]{4})", lambda m: chr(int(m.group(1), 16)), s))
 
@@ -42,7 +45,23 @@ def stats(pts):
         elif last - e > 4: last = e
     return round(d / 1000, 1), round(up)
 
-def main(src, out):
+def slug(name):
+    s = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode().lower()
+    return "vcve-" + re.sub(r"[^a-z0-9]+", "-", s).strip("-") + ".gpx"
+
+def write_gpx(path, name, pts):
+    # « Rando 2010-G1-Hiver » → « Rando 2010 G1 Hiver »
+    title = escape(re.sub(r"-(?=G\d|Hiver|Printemps|Été|Automne)", " ", name), quote=False)
+    rows = [f'<trkpt lat="{la:.6f}" lon="{lo:.6f}">' + ("" if e is None else f"<ele>{e:g}</ele>") + "</trkpt>" for la, lo, e in pts]
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write('<?xml version="1.0" encoding="UTF-8"?>\n'
+                '<gpx version="1.1" creator="La météo du cyclo - https://www.lameteoducyclo.fr" xmlns="http://www.topografix.com/GPX/1/1">\n'
+                f"<metadata><name>{title}</name><desc>Parcours du Vélo Club Val d'Europe (VCVE)</desc></metadata>\n"
+                f"<trk><name>{title}</name><trkseg>\n" + "\n".join(rows) + "\n</trkseg></trk>\n</gpx>\n")
+
+def main(src, out, gpx):
+    os.makedirs(gpx, exist_ok=True)
+    for f in glob.glob(os.path.join(gpx, "vcve-*.gpx")): os.remove(f)
     lib = []
     seen = set()
     for f in sorted(glob.glob(os.path.join(src, "*.gpx"))):
@@ -55,10 +74,13 @@ def main(src, out):
         km, dplus = stats(pts)
         lat0 = sum(p[0] for p in pts) / len(pts)
         s = dp(pts, 12, lat0)
-        lib.append({"nom": name, "km": km, "dplus": dplus,
+        fichier = slug(name)
+        if any(p["gpx"] == fichier for p in lib): raise SystemExit("Deux parcours donnent le même fichier : " + fichier)
+        write_gpx(os.path.join(gpx, fichier), name, pts)
+        lib.append({"nom": name, "km": km, "dplus": dplus, "gpx": fichier,
                     "pts": [[round(p[0], 5), round(p[1], 5), None if p[2] is None else round(p[2])] for p in s]})
     os.makedirs(os.path.dirname(out), exist_ok=True)
     json.dump({"source": "Interface-Cnx-VCVE (GPX du club)", "parcours": lib}, open(out, "w"), ensure_ascii=False, separators=(",", ":"))
     print(len(lib), "parcours,", os.path.getsize(out) // 1024, "Ko")
 
-main(sys.argv[1], sys.argv[2])
+main(*sys.argv[1:4])

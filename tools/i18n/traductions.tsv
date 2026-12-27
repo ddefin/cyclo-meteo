@@ -1253,3 +1253,48 @@ jours fériés	public holidays	festivos
 Appeler	Call	Llamar
 Site web	Website	Sitio web
 Vérifier sur Google Maps	Check on Google Maps	Comprobar en Google Maps
+# --- GPX du club (sorties.html) ---
+GPX des sorties du club · La météo du cyclo	Club ride GPX files · La météo du cyclo	GPX de las salidas del club · La météo du cyclo
+Les GPX des prochaines sorties du Vélo Club Val d'Europe et de ses parcours, à télécharger sur votre compteur.	GPX files for the upcoming Vélo Club Val d'Europe rides and all its routes, ready for your bike computer.	Los GPX de las próximas salidas del Vélo Club Val d'Europe y de sus recorridos, para descargar en tu ciclocomputador.
+GPX du club	Club GPX	GPX del club
+Tous les GPX du club	All club GPX files	Todos los GPX del club
+Les GPX	Club	Los GPX
+du club	GPX files	del club
+Les parcours du Vélo Club Val d'Europe, prêts pour votre compteur : ceux des prochaines sorties, puis tous les autres.	Vélo Club Val d'Europe routes, ready for your bike computer: the upcoming rides first, then all the others.	Los recorridos del Vélo Club Val d'Europe, listos para tu ciclocomputador: primero los de las próximas salidas y luego todos los demás.
+Prochaines sorties	Upcoming rides	Próximas salidas
+Tous les parcours	All routes	Todos los recorridos
+Mettre sur le compteur	Load it on your computer	Pasarlo al ciclocomputador
+Le calendrier vient de vcve.fr, relu chaque jour. Le parcours est retrouvé d'après le titre de la sortie : en cas de changement, le club a le dernier mot.	The calendar comes from vcve.fr and is checked daily. The route is matched from the ride title: if anything changes, the club has the final say.	El calendario viene de vcve.fr y se revisa cada día. El recorrido se busca por el título de la salida: si hay cambios, el club tiene la última palabra.
+Chargement des sorties…	Loading rides…	Cargando las salidas…
+Nom du parcours	Route name	Nombre del recorrido
+Saison	Season	Temporada
+Toutes	All	Todas
+Tous	All	Todos
+Le bouton « Garmin Connect » apparaît quand le club a publié le parcours chez Garmin. Sinon, le GPX suffit.	The “Garmin Connect” button appears when the club has published the route on Garmin. Otherwise, the GPX is all you need.	El botón «Garmin Connect» aparece cuando el club ha publicado el recorrido en Garmin. Si no, basta con el GPX.
+Garmin, sur ordinateur	Garmin, on a computer	Garmin, en el ordenador
+Garmin, sur téléphone	Garmin, on a phone	Garmin, en el móvil
+Autres compteurs	Other bike computers	Otros ciclocomputadores
+Téléchargez le GPX.	Download the GPX.	Descarga el GPX.
+Dans	In	En
+Garmin Connect, page Parcours	Garmin Connect, Courses page	Garmin Connect, página Trayectos
+, choisissez « Importer ».	, choose “Import”.	, elige «Importar».
+Enregistrez, puis envoyez le parcours vers l'appareil.	Save it, then send the course to your device.	Guárdalo y envía el trayecto al dispositivo.
+Téléchargez le GPX, ou touchez « Envoyer vers une appli » si le bouton est affiché.	Download the GPX, or tap “Send to an app” if the button is shown.	Descarga el GPX o toca «Enviar a una app» si aparece el botón.
+Ouvrez le fichier avec Garmin Connect.	Open the file with Garmin Connect.	Abre el archivo con Garmin Connect.
+Enregistrez le parcours, puis envoyez-le vers l'appareil.	Save the course, then send it to your device.	Guarda el trayecto y envíalo al dispositivo.
+Wahoo, Hammerhead, Bryton, Komoot ou Strava lisent aussi le GPX : importez-le depuis leur appli ou leur site.	Wahoo, Hammerhead, Bryton, Komoot and Strava read GPX too: import it from their app or website.	Wahoo, Hammerhead, Bryton, Komoot y Strava también leen el GPX: impórtalo desde su app o su web.
+Envoyer vers une appli	Send to an app	Enviar a una app
+Préparation…	Preparing…	Preparando…
+Échec : réessayez	Failed: try again	Error: inténtalo de nuevo
+Prêt : touchez encore	Ready: tap again	Listo: toca otra vez
+Météo du parcours	Route weather	Tiempo del recorrido
+Télécharger le GPX	Download the GPX	Descargar el GPX
+Télécharger le GPX G#	Download the G# GPX	Descargar el GPX G#
+Télécharger le GPX G# G#	Download the G# G# GPX	Descargar el GPX G# G#
+Voir sur vcve.fr	View on vcve.fr	Ver en vcve.fr
+Aucune sortie annoncée pour l'instant.	No rides announced at the moment.	No hay salidas anunciadas por ahora.
+Le GPX de cette sortie n'est pas encore disponible.	The GPX for this ride is not available yet.	El GPX de esta salida aún no está disponible.
+# GPX à télécharger	# GPX files to download	# GPX para descargar
+Aucun parcours ne correspond.	No matching route.	Ningún recorrido coincide.
+Les sorties ne se chargent pas. Vérifiez la connexion, puis réessayez.	The rides won't load. Check your connection, then try again.	Las salidas no se cargan. Comprueba la conexión e inténtalo de nuevo.
+Télécharger	Download	Descargar

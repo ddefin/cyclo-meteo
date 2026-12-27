@@ -1,6 +1,8 @@
 # Application installée (PWA) : bon type pour le manifeste, et le service worker
 # toujours revérifié pour que les mises à jour du site arrivent sur les téléphones.
 AddType application/manifest+json .webmanifest
+# Parcours du club à télécharger (dossier gpx/)
+AddType application/gpx+xml .gpx
 <IfModule mod_headers.c>
   <Files "sw.js">
     Header set Cache-Control "no-cache"
@@ -16,5 +18,5 @@ AddType application/manifest+json .webmanifest
 </IfModule>
 <IfModule mod_deflate.c>
   # Cette liste remplace celle d'OVH, elle ne s'y ajoute pas : tout type à compresser doit y figurer.
-  AddOutputFilterByType DEFLATE text/html text/css text/plain text/xml text/javascript application/javascript application/x-javascript application/json application/manifest+json application/xml image/svg+xml
+  AddOutputFilterByType DEFLATE text/html text/css text/plain text/xml text/javascript application/javascript application/x-javascript application/json application/manifest+json application/xml application/gpx+xml image/svg+xml
 </IfModule>
