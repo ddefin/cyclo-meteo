@@ -37,7 +37,7 @@
 (function(){
   "use strict";
   // <dict-v>
-  const DICT_V = {"en":"256acc3046","es":"d7dcfd03d1"};
+  const DICT_V = {"en":"b221ed3715","es":"e4b273f107"};
   // </dict-v>
   const LANGS = ["fr","en","es"];
   const NAMES = {fr:"Français",en:"English",es:"Español"};
@@ -508,9 +508,9 @@ a{color:var(--accent);text-underline-offset:3px}
 #windCanvas{position:absolute;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}
 .hero::after{content:"";position:absolute;inset:auto 0 0 0;height:120px;background:linear-gradient(transparent,var(--bg));z-index:-1}
 .hero-grid>*{min-width:0}
-.hero-grid{display:grid;grid-template-columns:1.15fr .85fr;gap:48px;align-items:center;padding-block:56px 40px}
+.hero-grid{display:grid;grid-template-columns:1.15fr .85fr;gap:28px 48px;align-items:center;padding-block:24px 40px}
 @media (max-width:960px){.hero-grid{grid-template-columns:1fr;gap:36px;padding-block:32px 28px}}
-.hero h1{font-size:clamp(4rem,12vw,9.5rem);font-weight:900;line-height:.82;letter-spacing:-.005em;margin-top:16px}
+.hero h1{font-size:clamp(3.4rem,8vw,6.4rem);font-weight:900;line-height:.82;letter-spacing:-.005em;margin-top:16px}
 .hero h1 .hl{color:var(--fluo);position:relative;display:inline-block}
 .hero h1 .hl svg{position:absolute;left:-2%;right:-2%;bottom:-.08em;width:104%;height:.22em;color:var(--fluo)}
 .hero .lead{font-size:clamp(1.05rem,1.6vw,1.22rem);color:var(--muted);max-width:36rem;margin-top:22px}
@@ -542,7 +542,7 @@ a{color:var(--accent);text-underline-offset:3px}
   .hero-txt>*{order:3}
   .hero-txt>.eyebrow,.hero-txt>h1,.hero-txt>.where{order:1}
   .hero .compteur{order:2;margin-top:10px}
-  .hero h1{font-size:clamp(2.7rem,14vw,3.9rem);line-height:.86;margin-top:10px}
+  .hero h1{font-size:clamp(2.2rem,11vw,3rem);line-height:.88;margin-top:8px}
   .where{margin-top:18px}
   .where-box{padding-left:12px;gap:4px}
   .where input{font-size:1rem;padding-inline:2px}
@@ -844,16 +844,27 @@ details p{color:var(--muted);margin-top:10px;max-width:46rem}
   .app .raccourcis{display:none}
 }
 /* prochaine sortie du club, en tête de l'accueil */
-.prochaine{grid-column:1/-1;border:1px solid var(--line-strong);border-radius:var(--r-m);background:rgba(11,13,12,.82);padding:16px 18px;display:grid;gap:12px;min-width:0}
+.prochaine{grid-column:1/-1;border:1px solid var(--line-strong);border-radius:var(--r-m);background:rgba(11,13,12,.82);min-width:0}
 .prochaine[hidden]{display:none}
-.prochaine h2{font-size:1.6rem;margin:4px 0 0}
-.prochaine p{margin:0;color:var(--muted);font-size:.93rem}
+.prochaine summary{display:flex;align-items:center;gap:4px 18px;padding:10px 12px 10px 18px;cursor:pointer;list-style:none;border-radius:inherit}
+.prochaine summary::-webkit-details-marker{display:none}
+/* la FAQ met en forme tous les <details> de la page : on repart de zéro ici */
+.prochaine details{border:0;padding:0;margin:0}
+.prochaine summary{font-weight:400;font-size:1rem}
+.prochaine summary::after{display:none}
+.prochaine .pro-plus p{max-width:none}
+.prochaine .pro-txt{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px;flex:1;min-width:0}
+.prochaine h2{font-size:1.35rem;line-height:1.1;margin:0}
+.prochaine p{margin:0;color:var(--muted);font-size:.92rem}
 .prochaine p b{color:var(--fg)}
+.prochaine .btn{min-height:44px;padding:8px 14px;font-size:.85rem}
+.prochaine summary .btn svg{width:14px;height:14px;transition:transform .2s var(--ease)}
+.prochaine details[open] summary .btn svg{transform:rotate(180deg)}
+.prochaine .pro-plus{border-top:1px solid var(--line);padding:14px 18px 16px;display:grid;gap:12px}
 .prochaine ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:10px 28px}
-.prochaine li{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-.prochaine li .btn{min-height:40px;padding:8px 14px;font-size:.85rem}
-.prochaine li b{min-width:2.2em}
-@media (max-width:520px){.prochaine{padding:14px;gap:10px;margin-bottom:14px}.prochaine li{flex-wrap:nowrap;gap:6px;font-size:.88rem}.prochaine li b{min-width:1.6em}.prochaine li .btn{padding:8px 10px;font-size:.8rem}}
+.prochaine li{display:flex;align-items:center;gap:8px}
+.prochaine li b{min-width:1.8em}
+@media (max-width:760px){.prochaine{margin-bottom:14px}.prochaine summary{padding:10px 10px 10px 14px;gap:10px}.prochaine .pro-txt{display:grid;gap:3px}.prochaine summary .eyebrow{font-size:.62rem;letter-spacing:.06em}.prochaine .pro-plus{padding:12px 14px 14px}.prochaine li{gap:6px;font-size:.88rem}.prochaine li .btn{padding:8px 10px;font-size:.8rem}}
 </style>
 </head>
 <body>
@@ -886,7 +897,7 @@ details p{color:var(--muted);margin-top:10px;max-width:46rem}
 <section class="hero dark" id="top" aria-labelledby="titre">
   <canvas id="windCanvas" aria-hidden="true"></canvas>
   <div class="wrap hero-grid">
-    <aside class="prochaine" id="prochaine" aria-labelledby="pro-titre" hidden></aside>
+    <aside class="prochaine" id="prochaine" aria-label="Prochaine sortie du club" hidden></aside>
     <div class="hero-txt">
       <div class="eyebrow">Météo vélo · route · gravel · VTT</div>
       <h1 id="titre">Roulez <span class="hl">avec<svg viewBox="0 0 200 20" preserveAspectRatio="none" aria-hidden="true"><path d="M2 14 C 50 4, 120 4, 198 12" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/></svg></span><br>le vent.</h1>
@@ -2531,7 +2542,7 @@ function brg(p,q){const a=rad(p[0]),b=rad(q[0]),dl=rad(q[1]-p[1]);return(Math.at
     const g=G[x.parcours];
     return `<li><b translate="no">${esc(x.gs.join(" · "))}</b><span>${nf(x.km,1)} km</span><a class="btn primary" href="gpx/${esc(x.gpx)}" download="${esc(x.gpx)}" translate="no">GPX</a>${/^https:\/\/connect\.garmin\.com\//.test(g||"")?`<a class="btn ghost" href="${esc(g)}" target="_blank" rel="noopener" translate="no">Garmin Connect</a>`:""}</li>`;
   }).join("");
-  box.innerHTML=`<div><span class="eyebrow">Prochaine sortie du club · <span translate="no">${esc(quand)}</span></span><h2 id="pro-titre" translate="no">${esc(s.titre.split(/\s*\.\s*(?=RDV)/i)[0])}</h2></div><p id="proMeteo" aria-live="polite"></p><ul>${lignes}</ul><p><a href="sorties.html">Toutes les sorties et leurs GPX →</a></p>`;
+  box.innerHTML=`<details><summary><span class="pro-txt"><span class="eyebrow" translate="no">${esc(quand)}</span><h2 id="pro-titre" translate="no">${esc(s.titre.split(/\s*\.\s*(?=RDV)/i)[0])}</h2><p id="proMeteo" aria-live="polite"></p></span><span class="btn ghost"><span>Voir les parcours</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span></summary><div class="pro-plus"><p id="proDetail" hidden></p><ul>${lignes}</ul><p><a href="sorties.html">Toutes les sorties et leurs GPX →</a></p></div></details>`;
   box.hidden=false;
   const m=document.getElementById("proMeteo"),pt=(Object.values(s.groupes)[0].pts||[])[0],jours=(d-Date.now())/864e5;
   if(!pt||jours>14){m.textContent="Prévision météo disponible à l'approche de la sortie.";return}
@@ -2549,7 +2560,9 @@ function brg(p,q){const a=rad(p[0]),b=rad(q[0]),dl=rad(q[1]-p[1]);return(Math.at
     const mm=pluie.reduce((a,b)=>a+b,0);
     const verdict=mm>=1?"Pluie attendue":raf>=50?"Vent fort":t<=2?"Froid, verglas possible":mm>=0.2?"Quelques gouttes":"Au sec";
     const card=["N","NE","E","SE","S","SO","O","NO"][Math.round(dir/45)%8];
-    m.innerHTML=`<b>${verdict}</b> · <span>${nf(t)} °C au départ</span> · <span>vent ${card} ${nf(v)} km/h</span> · <span>rafales ${nf(raf)} km/h</span> · <span>pluie ${nf(mm,1)} mm en trois heures</span>${jours>3?` · <span>prévision encore indicative</span>`:""}`;
+    m.innerHTML=`<b>${verdict}</b> · <span>${nf(t)} °C</span> · <span>vent ${card} ${nf(v)} km/h</span>${jours>3?` · <span>prévision encore indicative</span>`:""}`;
+    const det=document.getElementById("proDetail");
+    det.innerHTML=`<span>rafales ${nf(raf)} km/h</span> · <span>pluie ${nf(mm,1)} mm en trois heures</span>`;det.hidden=false;
   }catch(e){m.textContent="Prévision météo indisponible pour le moment."}
 })();
 </script>
