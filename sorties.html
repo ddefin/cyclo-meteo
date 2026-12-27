@@ -36,7 +36,7 @@
 (function(){
   "use strict";
   // <dict-v>
-  const DICT_V = {"en":"e9bf4a5aa3","es":"de027f6292"};
+  const DICT_V = {"en":"60ef7e500f","es":"2f914d733a"};
   // </dict-v>
   const LANGS = ["fr","en","es"];
   const NAMES = {fr:"Français",en:"English",es:"Español"};
@@ -526,6 +526,7 @@ main{padding-block:56px 80px}
 .ligne .d span,.ligne .d b{white-space:nowrap}
 .ligne .d b{color:var(--fg);font-weight:600}
 .ligne .btn{min-height:44px;padding:10px 16px;font-size:.88rem}
+.ligne .av{grid-column:1/-1;color:var(--cross);font-size:.85rem}
 .ligne .plus{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px}
 .carte .vide{padding:12px 18px 18px;border-top:1px solid var(--line);color:var(--muted);font-size:.92rem}
 .filtres{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:14px;align-items:end;margin-bottom:20px}
@@ -639,12 +640,18 @@ main{padding-block:56px 80px}
   const garminOk=u=>/^https:\/\/connect\.garmin\.com\//.test(u||"");
   // pictogramme de compteur GPS (dessin maison)
   const ICONE_COMPTEUR='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="3.5"/><path d="M9.5 14c0-3.5 5-2.5 5-7.5M10 18.5h4"/><circle cx="9.5" cy="14" r=".8"/></svg>';
-  function ligne(r,meteo){
+  // parcours d'une autre saison, pris faute de mieux (le club range l'automne avec le printemps) : à signaler
+  const autreSaison=(nom,d)=>{
+    const s=(/-(Hiver|Printemps|Été|Automne)$/.exec(nom.normalize("NFC"))||[])[1],m=+new Intl.DateTimeFormat("en-GB",{month:"numeric",timeZone:"Europe/Paris"}).format(d);
+    const v=m===12||m<3?"Hiver":m>=6&&m<9?"Été":"Printemps",r=s==="Automne"?"Printemps":s;
+    return r&&r!==v?({Hiver:"Parcours d'hiver, à confirmer",Printemps:"Parcours de printemps, à confirmer","Été":"Parcours d'été, à confirmer"})[r]:"";
+  };
+  function ligne(r,meteo,av){
     const g=r.gs.join(" · "),n=r.p.base+" "+r.gs.join(" "),f="gpx/"+r.p.gpx,plus=[];
     if(garminOk(r.garmin))plus.push(`<a class="btn ghost" href="${esc(r.garmin)}" target="_blank" rel="noopener">${ICONE_COMPTEUR}Garmin Connect</a>`);
     if(partage)plus.push(`<button class="btn ghost" type="button" data-envoi="${esc(r.p.nom)}">Envoyer vers une appli</button>`);
     if(meteo)plus.push(`<a class="btn ghost" href="analyse.html#comparateur" data-meteo="${esc(r.p.nom)}" data-depart="${esc(meteo)}">Météo du parcours</a>`);
-    return `<div class="ligne ${r.gs[0]||"G1"}"><span class="g" translate="no"><i></i>${esc(g)}</span><span class="d"><b>${nf(r.p.km,1)} km</b> · <span>${nf(r.p.dplus)} m D+</span></span><a class="btn primary" href="${esc(f)}" download="${esc(r.p.gpx)}" aria-label="${esc((window.I18N?I18N.t("Télécharger le GPX"):"Télécharger le GPX")+" : "+n)}" translate="no">GPX</a>${plus.length?`<div class="plus">${plus.join("")}</div>`:""}</div>`;
+    return `<div class="ligne ${r.gs[0]||"G1"}"><span class="g" translate="no"><i></i>${esc(g)}</span><span class="d"><b>${nf(r.p.km,1)} km</b> · <span>${nf(r.p.dplus)} m D+</span></span><a class="btn primary" href="${esc(f)}" download="${esc(r.p.gpx)}" aria-label="${esc((window.I18N?I18N.t("Télécharger le GPX"):"Télécharger le GPX")+" : "+n)}" translate="no">GPX</a>${av?`<span class="av">${av}</span>`:""}${plus.length?`<div class="plus">${plus.join("")}</div>`:""}</div>`;
   }
 
   function dessinerSorties(S){
@@ -659,7 +666,7 @@ main{padding-block:56px 80px}
       const j=n=>new Date(n).toLocaleDateString("sv-SE",{timeZone:"Europe/Paris"}),proche=d.getTime()>now&&(Date.parse(j(d))-Date.parse(j(now)))/864e5<=6;
       const [titre,rdv]=s.titre.split(/\s*\.\s*(?=RDV)/i);
       const quand=d.toLocaleDateString(loc,{weekday:"long",day:"numeric",month:"long",timeZone:"Europe/Paris"})+" · "+d.toLocaleTimeString(loc,{hour:"2-digit",minute:"2-digit",timeZone:"Europe/Paris"});
-      return `<article class="carte"><header><div><div class="eyebrow" translate="no">${esc(quand)}</div><h3 translate="no">${esc(titre)}</h3>${rdv?`<p class="note" translate="no">${esc(rdv)}</p>`:""}${/^https:\/\/vcve\.fr\//.test(s.url||"")?`<a href="${esc(s.url)}" target="_blank" rel="noopener">Voir sur vcve.fr</a>`:""}${garminOk(s.garmin)?` <a href="${esc(s.garmin)}" target="_blank" rel="noopener">Garmin Connect</a>`:""}</div>${vignette(rows)}</header>${rows.length?rows.map(r=>ligne(r,proche?s.depart:"")).join(""):`<p class="vide">Le GPX de cette sortie n'est pas encore disponible.</p>`}</article>`;
+      return `<article class="carte"><header><div><div class="eyebrow" translate="no">${esc(quand)}</div><h3 translate="no">${esc(titre)}</h3>${rdv?`<p class="note" translate="no">${esc(rdv)}</p>`:""}${/^https:\/\/vcve\.fr\//.test(s.url||"")?`<a href="${esc(s.url)}" target="_blank" rel="noopener">Voir sur vcve.fr</a>`:""}${garminOk(s.garmin)?` <a href="${esc(s.garmin)}" target="_blank" rel="noopener">Garmin Connect</a>`:""}</div>${vignette(rows)}</header>${rows.length?rows.map(r=>ligne(r,proche?s.depart:"",autreSaison(r.p.nom,d))).join(""):`<p class="vide">Le GPX de cette sortie n'est pas encore disponible.</p>`}</article>`;
     }).join("");
   }
 

@@ -37,7 +37,7 @@
 (function(){
   "use strict";
   // <dict-v>
-  const DICT_V = {"en":"e9bf4a5aa3","es":"de027f6292"};
+  const DICT_V = {"en":"60ef7e500f","es":"2f914d733a"};
   // </dict-v>
   const LANGS = ["fr","en","es"];
   const NAMES = {fr:"Français",en:"English",es:"Español"};
@@ -864,7 +864,11 @@ details p{color:var(--muted);margin-top:10px;max-width:46rem}
 .prochaine ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:10px 28px}
 .prochaine li{display:flex;align-items:center;gap:8px}
 .prochaine li b{min-width:1.8em}
-@media (max-width:760px){.prochaine{margin-bottom:14px}.prochaine summary{padding:10px 10px 10px 14px;gap:10px}.prochaine .pro-txt{display:grid;gap:3px}.prochaine summary .eyebrow{font-size:.62rem;letter-spacing:.06em}.prochaine .pro-plus{padding:12px 14px 14px}.prochaine li{gap:6px;font-size:.88rem}.prochaine li .btn{padding:8px 10px;font-size:.8rem}}
+.prochaine .pro-av{color:var(--cross);font-size:.85rem}
+.prochaine .pro-bas{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px}
+.prochaine .btn.wa{background:#25d366;color:#04140b}
+.prochaine .btn.wa:hover{background:#4be082}
+@media (max-width:760px){.prochaine{margin-bottom:14px}.prochaine summary{padding:10px 10px 10px 14px;gap:10px}.prochaine .pro-txt{display:grid;gap:3px}.prochaine summary .eyebrow{font-size:.62rem;letter-spacing:.06em}.prochaine .pro-plus{padding:12px 14px 14px}.prochaine li{gap:6px;font-size:.88rem;flex-wrap:wrap}.prochaine li .btn{padding:8px 10px;font-size:.8rem}}
 </style>
 </head>
 <body>
@@ -2531,14 +2535,29 @@ function brg(p,q){const a=rad(p[0]),b=rad(q[0]),dl=rad(q[1]-p[1]);return(Math.at
   const loc=window.I18N?I18N.loc:"fr-FR",tz="Europe/Paris",d=new Date(s.depart);
   const nf=(x,n=0)=>(+x).toLocaleString(loc,{minimumFractionDigits:n,maximumFractionDigits:n});
   const quand=d.toLocaleDateString(loc,{weekday:"long",day:"numeric",month:"long",timeZone:tz})+" · "+d.toLocaleTimeString(loc,{hour:"2-digit",minute:"2-digit",timeZone:tz});
+  // parcours d'une autre saison, pris faute de mieux (le club range l'automne avec le printemps) : à signaler
+  const autreSaison=(nom,d)=>{
+    const s=(/-(Hiver|Printemps|Été|Automne)$/.exec(nom.normalize("NFC"))||[])[1],m=+new Intl.DateTimeFormat("en-GB",{month:"numeric",timeZone:"Europe/Paris"}).format(d);
+    const v=m===12||m<3?"Hiver":m>=6&&m<9?"Été":"Printemps",r=s==="Automne"?"Printemps":s;
+    return r&&r!==v?({Hiver:"Parcours d'hiver, à confirmer",Printemps:"Parcours de printemps, à confirmer","Été":"Parcours d'été, à confirmer"})[r]:"";
+  };
   const vus=new Map();
   for(const [g,x] of Object.entries(s.groupes)){const v=vus.get(x.parcours);if(v)v.gs.push(g);else vus.set(x.parcours,{...x,gs:[g]})}
   const lignes=[...vus.values()].map(x=>{
-    const g=G[x.parcours];
-    return `<li><b translate="no">${esc(x.gs.join(" · "))}</b><span>${nf(x.km,1)} km</span><a class="btn primary" href="gpx/${esc(x.gpx)}" download="${esc(x.gpx)}" translate="no">GPX</a>${/^https:\/\/connect\.garmin\.com\//.test(g||"")?`<a class="btn ghost" href="${esc(g)}" target="_blank" rel="noopener" translate="no">Garmin Connect</a>`:""}</li>`;
+    const g=G[x.parcours],av=autreSaison(x.parcours,d);
+    return `<li><b translate="no">${esc(x.gs.join(" · "))}</b><span>${nf(x.km,1)} km</span><a class="btn primary" href="gpx/${esc(x.gpx)}" download="${esc(x.gpx)}" translate="no">GPX</a>${/^https:\/\/connect\.garmin\.com\//.test(g||"")?`<a class="btn ghost" href="${esc(g)}" target="_blank" rel="noopener" translate="no">Garmin Connect</a>`:""}${av?`<span class="pro-av">${av}</span>`:""}</li>`;
   }).join("");
-  box.innerHTML=`<details><summary><span class="pro-txt"><span class="eyebrow" translate="no">${esc(quand)}</span><h2 id="pro-titre" translate="no">${esc(s.titre.split(/\s*\.\s*(?=RDV)/i)[0])}</h2><p id="proMeteo" aria-live="polite"></p></span><span class="btn ghost"><span>Voir les parcours</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span></summary><div class="pro-plus"><p id="proDetail" hidden></p><ul>${lignes}</ul><p><a href="sorties.html">Toutes les sorties et leurs GPX →</a></p></div></details>`;
+  box.innerHTML=`<details><summary><span class="pro-txt"><span class="eyebrow" translate="no">${esc(quand)}</span><h2 id="pro-titre" translate="no">${esc(s.titre.split(/\s*\.\s*(?=RDV)/i)[0])}</h2><p id="proMeteo" aria-live="polite"></p></span><span class="btn ghost"><span>Voir les parcours</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span></summary><div class="pro-plus"><p id="proDetail" hidden></p><ul>${lignes}</ul><p class="pro-bas"><a class="btn wa" id="proWa" href="https://wa.me/" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6a2.7 2.7 0 0 0 1.8-1.2 2.2 2.2 0 0 0 .2-1.2c-.1-.2-.3-.2-.5-.3z"/></svg>Partager sur WhatsApp</a><a href="sorties.html">Toutes les sorties et leurs GPX →</a></p></div></details>`;
   box.hidden=false;
+  // message composé au moment du clic, avec les textes affichés (déjà traduits)
+  document.getElementById("proWa").addEventListener("click",e=>{
+    const T=x=>window.I18N?I18N.t(x):x,lu=id=>{const n=document.getElementById(id);return n&&!n.hidden?n.textContent.trim():""};
+    const [titre,rdv]=s.titre.split(/\s*\.\s*(?=RDV)/i);
+    const L=["🚴 *"+titre+"*",quand+(rdv?" · "+rdv:""),"",[lu("proMeteo"),lu("proDetail")].filter(Boolean).join(" · "),"",
+      ...[...vus.values()].map(x=>{const a=autreSaison(x.parcours,d);return x.gs.join(" · ")+" : "+nf(x.km,1)+" km · "+nf(x.dplus)+" m D+"+(a?" ("+T(a)+")":"")}),"",
+      T("GPX et Garmin Connect :")+" https://www.lameteoducyclo.fr/sorties.html"];
+    e.currentTarget.href="https://wa.me/?text="+encodeURIComponent(L.join("\n"));
+  });
   const m=document.getElementById("proMeteo"),pt=(Object.values(s.groupes)[0].pts||[])[0],jours=(d-Date.now())/864e5;
   if(!pt||jours>14){m.textContent="Prévision météo disponible à l'approche de la sortie.";return}
   try{
