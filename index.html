@@ -774,6 +774,17 @@ html:lang(es) .h.inbest.first::before{content:"Franja"}
 .gpx-sortie{position:relative;display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:18px}
 .gpx-sortie .btn{padding-inline:16px}
 .gpx-sortie a:not(.btn){padding-block:10px}
+@media (max-width:600px){
+  .gpx-sortie{display:grid;grid-template-columns:1fr 1fr}
+  .gpx-sortie>span,.gpx-sortie>a:not(.btn){grid-column:1/-1}
+  .gpx-sortie>.btn{justify-content:center;text-align:center;padding-inline:8px}
+  .cmp-groupes table{min-width:0;table-layout:fixed}
+  .cmp-groupes th,.cmp-groupes td{padding-inline:2px;font-size:.75rem}
+  .cmp-groupes thead th{font-size:.56rem;letter-spacing:0;vertical-align:bottom}
+  .cmp-groupes th:first-child{width:36px}
+  .cmp-groupes tbody th{font-size:1rem}
+  .cmp-groupes i{display:block;margin:0 0 3px}
+}
 .club-cmp{margin:18px 0 0}
 .club-cmp .btn{white-space:normal;text-align:center}
 .stage.fallback .wx{position:static;padding:16px;max-width:none}
