@@ -1298,3 +1298,23 @@ Le GPX de cette sortie n'est pas encore disponible.	The GPX for this ride is not
 Aucun parcours ne correspond.	No matching route.	Ningún recorrido coincide.
 Les sorties ne se chargent pas. Vérifiez la connexion, puis réessayez.	The rides won't load. Check your connection, then try again.	Las salidas no se cargan. Comprueba la conexión e inténtalo de nuevo.
 Télécharger	Download	Descargar
+Prochaine sortie du club ·	Next club ride ·	Próxima salida del club ·
+Toutes les sorties et leurs GPX →	All rides and their GPX files →	Todas las salidas y sus GPX →
+Prévision météo disponible à l'approche de la sortie.	The forecast will be available closer to the ride.	La previsión estará disponible cuando se acerque la salida.
+Prévision météo indisponible pour le moment.	Forecast unavailable for now.	Previsión no disponible por ahora.
+Pluie attendue	Rain expected	Se espera lluvia
+Vent fort	Strong wind	Viento fuerte
+Froid, verglas possible	Cold, ice possible	Frío, posible hielo
+Quelques gouttes	A few drops	Algunas gotas
+# °C au départ	# °C at the start	# °C a la salida
+vent N # km/h	wind N # km/h	viento N # km/h
+vent NE # km/h	wind NE # km/h	viento NE # km/h
+vent E # km/h	wind E # km/h	viento E # km/h
+vent SE # km/h	wind SE # km/h	viento SE # km/h
+vent S # km/h	wind S # km/h	viento S # km/h
+vent SO # km/h	wind SW # km/h	viento SO # km/h
+vent O # km/h	wind W # km/h	viento O # km/h
+vent NO # km/h	wind NW # km/h	viento NO # km/h
+pluie # mm en trois heures	# mm of rain in three hours	# mm de lluvia en tres horas
+prévision encore indicative	forecast still indicative	previsión aún orientativa
+Cap sur Paris-Brest-Paris	Heading for Paris-Brest-Paris	Rumbo a la París-Brest-París

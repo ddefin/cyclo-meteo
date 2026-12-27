@@ -37,7 +37,7 @@
 (function(){
   "use strict";
   // <dict-v>
-  const DICT_V = {"en":"b15f211fc7","es":"09d3cc1b99"};
+  const DICT_V = {"en":"256acc3046","es":"d7dcfd03d1"};
   // </dict-v>
   const LANGS = ["fr","en","es"];
   const NAMES = {fr:"Français",en:"English",es:"Español"};
@@ -834,6 +834,27 @@ details summary::after{content:"";width:12px;height:12px;flex:none;border-right:
 details[open] summary::after{transform:rotate(-135deg) translateY(-3px)}
 details p{color:var(--muted);margin-top:10px;max-width:46rem}
 </style>
+<style>
+/* raccourcis d'en-tête entre le téléphone et le grand écran */
+.raccourcis{display:none}
+@media (min-width:760px) and (max-width:1140px){
+  .raccourcis{display:flex;gap:4px;margin-left:auto}
+  .raccourcis a{padding:8px 10px;border-radius:99px;color:var(--muted);text-decoration:none;font-size:.9rem;font-weight:500;white-space:nowrap}
+  .raccourcis a:hover{color:var(--fg);background:var(--surface-2)}
+  .app .raccourcis{display:none}
+}
+/* prochaine sortie du club, en tête de l'accueil */
+.prochaine{grid-column:1/-1;border:1px solid var(--line-strong);border-radius:var(--r-m);background:rgba(11,13,12,.82);padding:16px 18px;display:grid;gap:12px;min-width:0}
+.prochaine[hidden]{display:none}
+.prochaine h2{font-size:1.6rem;margin:4px 0 0}
+.prochaine p{margin:0;color:var(--muted);font-size:.93rem}
+.prochaine p b{color:var(--fg)}
+.prochaine ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:10px 28px}
+.prochaine li{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.prochaine li .btn{min-height:40px;padding:8px 14px;font-size:.85rem}
+.prochaine li b{min-width:2.2em}
+@media (max-width:520px){.prochaine{padding:14px;gap:10px;margin-bottom:14px}.prochaine li{flex-wrap:nowrap;gap:6px;font-size:.88rem}.prochaine li b{min-width:1.6em}.prochaine li .btn{padding:8px 10px;font-size:.8rem}}
+</style>
 </head>
 <body>
 <a class="skip" href="#express">Aller à la météo</a>
@@ -844,6 +865,7 @@ details p{color:var(--muted);margin-top:10px;max-width:46rem}
       <span class="logo"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="21" r="5.5"/><circle cx="24" cy="21" r="5.5"/><path d="M8 21l5.5-9h7L24 21M13.5 12l-2-3.5h-3M20.5 12l1-3"/></svg></span>
       <span>La météo du cyclo</span>
     </a>
+    <div class="raccourcis"><a href="analyse.html">Analyser</a><a href="comparer.html">Comparer</a><a href="sorties.html">GPX du club</a></div>
     <nav id="mainNav" aria-label="Navigation principale">
       <ul>
         <li><a href="#express">Quand rouler</a></li>
@@ -864,6 +886,7 @@ details p{color:var(--muted);margin-top:10px;max-width:46rem}
 <section class="hero dark" id="top" aria-labelledby="titre">
   <canvas id="windCanvas" aria-hidden="true"></canvas>
   <div class="wrap hero-grid">
+    <aside class="prochaine" id="prochaine" aria-labelledby="pro-titre" hidden></aside>
     <div class="hero-txt">
       <div class="eyebrow">Météo vélo · route · gravel · VTT</div>
       <h1 id="titre">Roulez <span class="hl">avec<svg viewBox="0 0 200 20" preserveAspectRatio="none" aria-hidden="true"><path d="M2 14 C 50 4, 120 4, 198 12" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/></svg></span><br>le vent.</h1>
@@ -1082,13 +1105,9 @@ details p{color:var(--muted);margin-top:10px;max-width:46rem}
 <section class="band alt" id="cyclos" aria-labelledby="cy-titre"><div class="wrap">
   <div class="sh reveal"><span class="borne" aria-hidden="true"><b>5</b></span><div>
     <div class="eyebrow">Entre cyclos</div>
-    <h2 id="cy-titre">La météo vue depuis la selle</h2>
-    <p>Les modèles se trompent parfois. Ceux qui roulent le voient tout de suite. Le site donnera la parole aux cyclistes.</p>
+    <h2 id="cy-titre">Cap sur Paris-Brest-Paris</h2>
   </div></div>
-  <div class="cyclos">
-    <div class="cy reveal"><span class="soon">Bientôt</span><h3>Relevés du terrain</h3><p>« Verglas dans la descente de Tigeaux », « vent plus fort qu'annoncé sur le plateau » : de courts signalements géolocalisés.</p></div>
-    <div class="cy reveal"><span class="soon">Bientôt</span><h3>Sorties partagées</h3><p>Publiez votre parcours avec son analyse. Votre club voit le verdict et l'heure de rendez-vous conseillée.</p></div>
-    <div class="cy reveal"><span class="soon">Bientôt</span><h3>Pages club</h3><p>Les parcours habituels du club, la météo du week-end calculée sur chacun et les alertes du secteur.</p></div>
+  <div class="cyclos" style="grid-template-columns:1fr">
     <a class="cy pbp reveal" href="https://pbp2027.lameteoducyclo.fr/"><span class="eyebrow" style="color:#a6b0a6">Août 2027 · 1 200 km</span><h3>Paris-Brest-Paris 2027</h3><p>L'espace du groupe&nbsp;: préparation, brevets qualificatifs et météo du parcours.</p><span class="go">Ouvrir l'espace PBP →</span></a>
   </div>
 </div></section>
@@ -2487,6 +2506,51 @@ function brg(p,q){const a=rad(p[0]),b=rad(q[0]),dl=rad(q[1]-p[1]);return(Math.at
     const io=new IntersectionObserver(es=>{if(es.some(e=>e.isIntersecting)){io.disconnect();go()}},{rootMargin:"900px"});
     io.observe(stage);precharger();
   }else go();
+})();
+</script>
+<script>
+/* Carte « Prochaine sortie » : parcours (js/sortie-vcve.json), liens Garmin (data/sorties-vcve.json)
+   et prévision au départ sur trois heures. */
+(async()=>{
+  const box=document.getElementById("prochaine");if(!box)return;
+  const json=u=>fetch(u,{cache:"no-cache"}).then(r=>{if(!r.ok)throw 0;return r.json()});
+  let s,G={};
+  try{
+    const [a,b]=await Promise.all([json("js/sortie-vcve.json"),json("data/sorties-vcve.json").catch(()=>null)]);
+    const ok=x=>x&&x.groupes&&new Date(x.depart).getTime()+4*3600e3>=Date.now();
+    s=ok(a)?a:ok(a.suivante)?a.suivante:null;G=b&&b.garmin||{};
+  }catch(e){return}
+  if(!s)return;
+  const esc=t=>String(t).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+  const loc=window.I18N?I18N.loc:"fr-FR",tz="Europe/Paris",d=new Date(s.depart);
+  const nf=(x,n=0)=>(+x).toLocaleString(loc,{minimumFractionDigits:n,maximumFractionDigits:n});
+  const quand=d.toLocaleDateString(loc,{weekday:"long",day:"numeric",month:"long",timeZone:tz})+" · "+d.toLocaleTimeString(loc,{hour:"2-digit",minute:"2-digit",timeZone:tz});
+  const vus=new Map();
+  for(const [g,x] of Object.entries(s.groupes)){const v=vus.get(x.parcours);if(v)v.gs.push(g);else vus.set(x.parcours,{...x,gs:[g]})}
+  const lignes=[...vus.values()].map(x=>{
+    const g=G[x.parcours];
+    return `<li><b translate="no">${esc(x.gs.join(" · "))}</b><span>${nf(x.km,1)} km</span><a class="btn primary" href="gpx/${esc(x.gpx)}" download="${esc(x.gpx)}" translate="no">GPX</a>${/^https:\/\/connect\.garmin\.com\//.test(g||"")?`<a class="btn ghost" href="${esc(g)}" target="_blank" rel="noopener" translate="no">Garmin Connect</a>`:""}</li>`;
+  }).join("");
+  box.innerHTML=`<div><span class="eyebrow">Prochaine sortie du club · <span translate="no">${esc(quand)}</span></span><h2 id="pro-titre" translate="no">${esc(s.titre.split(/\s*\.\s*(?=RDV)/i)[0])}</h2></div><p id="proMeteo" aria-live="polite"></p><ul>${lignes}</ul><p><a href="sorties.html">Toutes les sorties et leurs GPX →</a></p>`;
+  box.hidden=false;
+  const m=document.getElementById("proMeteo"),pt=(Object.values(s.groupes)[0].pts||[])[0],jours=(d-Date.now())/864e5;
+  if(!pt||jours>14){m.textContent="Prévision météo disponible à l'approche de la sortie.";return}
+  try{
+    const u=new URL("https://api.open-meteo.com/v1/forecast");
+    const j=d.toLocaleDateString("sv-SE",{timeZone:tz});
+    for(const [k,v] of Object.entries({latitude:pt[0].toFixed(4),longitude:pt[1].toFixed(4),timezone:tz,start_date:j,end_date:j,hourly:"temperature_2m,precipitation,wind_speed_10m,wind_direction_10m,wind_gusts_10m"}))u.searchParams.set(k,v);
+    if(jours<=3.5)u.searchParams.set("models","meteofrance_seamless");
+    const h=(window.Previsions?(await Previsions.lire(u)).json:await json(u)).hourly;
+    const i=+new Intl.DateTimeFormat("en-GB",{hour:"numeric",hourCycle:"h23",timeZone:tz}).format(d);
+    const t=h.temperature_2m[i],v=h.wind_speed_10m[i],dir=h.wind_direction_10m[i],raf=Math.max(...h.wind_gusts_10m.slice(i,i+4));
+    // la pluie notée à une heure est tombée dans l'heure qui précède
+    const pluie=h.precipitation.slice(i+1,i+4);
+    if([t,v,dir,raf,...pluie].some(x=>x==null||!isFinite(x)))throw 0;
+    const mm=pluie.reduce((a,b)=>a+b,0);
+    const verdict=mm>=1?"Pluie attendue":raf>=50?"Vent fort":t<=2?"Froid, verglas possible":mm>=0.2?"Quelques gouttes":"Au sec";
+    const card=["N","NE","E","SE","S","SO","O","NO"][Math.round(dir/45)%8];
+    m.innerHTML=`<b>${verdict}</b> · <span>${nf(t)} °C au départ</span> · <span>vent ${card} ${nf(v)} km/h</span> · <span>rafales ${nf(raf)} km/h</span> · <span>pluie ${nf(mm,1)} mm en trois heures</span>${jours>3?` · <span>prévision encore indicative</span>`:""}`;
+  }catch(e){m.textContent="Prévision météo indisponible pour le moment."}
 })();
 </script>
 <!-- <inclus js/site.js> --><script>
