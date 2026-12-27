@@ -37,7 +37,7 @@
 (function(){
   "use strict";
   // <dict-v>
-  const DICT_V = {"en":"b221ed3715","es":"e4b273f107"};
+  const DICT_V = {"en":"e9bf4a5aa3","es":"de027f6292"};
   // </dict-v>
   const LANGS = ["fr","en","es"];
   const NAMES = {fr:"Français",en:"English",es:"Español"};
@@ -1072,19 +1072,19 @@ details p{color:var(--muted);margin-top:10px;max-width:46rem}
   <div class="sh reveal"><span class="borne" aria-hidden="true"><b>4</b></span><div>
     <div class="eyebrow">Analyse de parcours</div>
     <h2 id="gpx-titre">Votre tracé, kilomètre par kilomètre</h2>
-    <p>Une appli météo donne le temps à un point fixe. À vélo, vous traversez trente communes en quatre heures. Importez votre GPX&nbsp;: le site raisonne sur votre parcours.</p>
+    <p>Importez votre GPX&nbsp;: le site raisonne sur votre parcours.</p>
   </div></div>
   <div class="gpx">
     <div class="reveal">
       <ol class="roadbook">
         <li><b>Vent tronçon par tronçon</b><span>De face, de dos ou de travers, à l'heure où vous y passerez. Avec les rafales.</span></li>
         <li><b>Heure de départ idéale</b><span>Le site compare les départs de la journée (pluie, vent, froid, nuit) et recommande le meilleur. Ou fixe l'heure du groupe.</span></li>
-        <li><b>Pentes et descentes humides</b><span>Montées avec leur pourcentage max, descentes à surveiller si la route est mouillée, profil interactif.</span></li>
-        <li><b>Plusieurs parcours en tête&nbsp;?</b><span>Le <a href="comparer.html">comparateur</a> met 2 à 4 GPX (ou tous les parcours du club) face à la même prévision et dit lequel rouler.</span></li>
         <li><b>Un message prêt pour le groupe</b><span>Pluie, vent, tenue&nbsp;: tout le résumé à coller dans WhatsApp en un geste.</span></li>
       </ol>
-      <a class="btn primary" href="analyse.html">Analyser mon parcours <span class="arr" aria-hidden="true">→</span></a>
-      <a class="btn ghost" href="analyse.html#demo" style="margin-left:6px">Voir un exemple</a>
+      <div style="display:flex;flex-wrap:wrap;gap:10px">
+        <a class="btn primary" href="analyse.html">Analyser mon parcours <span class="arr" aria-hidden="true">→</span></a>
+        <a class="btn ghost" href="analyse.html#demo">Voir un exemple</a>
+      </div>
     </div>
     <div class="demo reveal" aria-label="Exemple d'analyse : boucle de 92 km autour de Serris">
       <div class="top"><span class="eyebrow">Exemple réel · dimanche · 92 km</span><span class="pill warn">Bruine l'après-midi</span></div>
@@ -1102,11 +1102,6 @@ details p{color:var(--muted);margin-top:10px;max-width:46rem}
       </div>
       <svg class="map" id="heroMap" viewBox="0 0 600 300" role="img" aria-label="Tracé de la sortie coloré selon le vent"></svg>
       <div class="legend"><span><i style="background:var(--tail)"></i>Vent de dos</span><span><i style="background:var(--cross)"></i>Travers</span><span><i style="background:var(--head)"></i>Vent de face</span></div>
-      <div class="rows">
-        <div class="row"><span class="k">km 36–40</span><span>Mur à 12 %, descente sur Coulommiers</span><span class="w trav">travers</span></div>
-        <div class="row"><span class="k">km 40–45</span><span>Sortie de Coulommiers, +80 m</span><span class="w face">de face</span></div>
-        <div class="row"><span class="k">km 83–92</span><span>Jossigny → Serris</span><span class="w dos">de dos</span></div>
-      </div>
       <div class="mini"><div>Ressenti<b>0 °C</b></div><div>Vent<b>SO 7</b></div><div>Pluie<b>0,4 mm</b></div></div>
     </div>
   </div>
