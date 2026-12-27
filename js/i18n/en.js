@@ -659,7 +659,7 @@ I18N.add({
 "Lancer l'animation":"Play the animation",
 "Le":"The",
 "Le bon sens, c'est celui-ci":"This is the right direction",
-"Le bouton « Garmin Connect » apparaît quand le club a publié le parcours chez Garmin. Sinon, le GPX suffit.":"The “Garmin Connect” button appears when the club has published the route on Garmin. Otherwise, the GPX is all you need.",
+"Le bouton « Garmin Connect » apparaît quand le parcours est disponible chez Garmin. Sinon, le GPX suffit.":"The “Garmin Connect” button appears when the route is available on Garmin. Otherwise, the GPX is all you need.",
 "Le calendrier vient de vcve.fr, relu chaque jour. Le parcours est retrouvé d'après le titre de la sortie : en cas de changement, le club a le dernier mot.":"The calendar comes from vcve.fr and is checked daily. The route is matched from the ride title: if anything changes, the club has the final say.",
 "Le classement":"The ranking",
 "Le classement vous dit dans quel sens rouler chacun.":"The ranking tells you which way to ride each one.",
