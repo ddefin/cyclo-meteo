@@ -65,5 +65,7 @@
    }
   }
  ],
- "garmin": {}
+ "garmin": {
+  "Chaumest-G1-Hiver": "https://connect.garmin.com/app/course/533737986"
+ }
 }
