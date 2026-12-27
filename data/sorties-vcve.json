@@ -1,0 +1,71 @@
+{
+ "sorties": [
+  {
+   "titre": "Rando 2010",
+   "depart": "2027-01-03T09:00:00+01:00",
+   "url": "https://vcve.fr/rendez-vous/rando-2010-3/",
+   "groupes": {
+    "G1": {
+     "parcours": "Rando 2010-G1-Hiver"
+    },
+    "G2": {
+     "parcours": "Circuit de la rando route 2010-G2-Printemps"
+    },
+    "G3": {
+     "parcours": "Rando 2010-G3-Hiver"
+    }
+   }
+  },
+  {
+   "titre": "Circuit à chouquettes . RDV à VLC vers 11h",
+   "depart": "2027-01-10T09:00:00+01:00",
+   "url": "https://vcve.fr/rendez-vous/circuit-a-chouquettes-si-validation/",
+   "groupes": {
+    "G1": {
+     "parcours": "Circuit à chouquettes-G1-G2 et G3-Hiver"
+    },
+    "G2": {
+     "parcours": "Circuit à chouquettes-G1-G2 et G3-Hiver"
+    },
+    "G3": {
+     "parcours": "Circuit à chouquettes-G1-G2 et G3-Hiver"
+    }
+   }
+  },
+  {
+   "titre": "Le Multien",
+   "depart": "2027-01-24T09:00:00+01:00",
+   "url": "https://vcve.fr/rendez-vous/la-vallee-de-laubetin-4/",
+   "groupes": {
+    "G1": {
+     "parcours": "Le Multien-G1-Hiver"
+    },
+    "G2": {
+     "parcours": "Le Multien-G2-Hiver"
+    },
+    "G3": {
+     "parcours": "Le Multien-G3-Hiver"
+    }
+   }
+  },
+  {
+   "titre": "Rando 2001 à 2003",
+   "depart": "2027-02-14T09:00:00+01:00",
+   "url": "https://vcve.fr/rendez-vous/rando-2010-4/",
+   "groupes": {
+    "G1": {
+     "parcours": "Rando 2001 à 2003-G1-Hiver"
+    },
+    "G2": {
+     "parcours": "Rando 2001 à 2003-G2-Hiver"
+    },
+    "G3": {
+     "parcours": "Rando 2001 à 2003-G3-Hiver"
+    }
+   }
+  }
+ ],
+ "garmin": {
+  "Chaumest-G1-Hiver": "https://connect.garmin.com/app/course/533737986"
+ }
+}

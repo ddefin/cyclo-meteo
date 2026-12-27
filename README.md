@@ -129,7 +129,8 @@ La section 3D de l'accueil montre la prochaine sortie du calendrier du Vélo Clu
 
 - `.github/workflows/sortie-vcve.yml` tourne chaque jour à 4 h 15 UTC : `tools/vcve/sortie.py` lit le calendrier (`https://vcve.fr/rendez-vous/liste/?ical=1`), prend la prochaine sortie et choisit son parcours pour chaque groupe dans `data/parcours-vcve.json`, puis écrit `js/sortie-vcve.json`. Si la sortie change, le commit est poussé sur main et le déploiement OVH est relancé.
 - La correspondance titre → parcours reprend la règle de l'application du club (mots communs, groupe, saison en suffixe du nom du GPX).
-- `data/parcours-vcve.json` est la bibliothèque des GPX du club, simplifiés, tirée du dépôt Interface-Cnx-VCVE : `python3 tools/vcve/bibliotheque.py <dossier gpx> data/parcours-vcve.json`. À refaire quand le club ajoute un parcours.
+- `data/parcours-vcve.json` est la bibliothèque des GPX du club, simplifiés, tirée du dépôt Interface-Cnx-VCVE : `python3 tools/vcve/bibliotheque.py <dossier gpx> data/parcours-vcve.json gpx`. La même commande écrit le dossier `gpx/`, les fichiers à télécharger : tous les points d'origine, sans les heures fictives d'Openrunner. À refaire quand le club ajoute un parcours.
+- `sorties.html` propose les GPX de toutes les sorties à venir (`data/sorties-vcve.json`, écrit par la même tâche) et de toute la bibliothèque. Le bouton Garmin Connect n'apparaît que si le lien est connu : collé dans la description de la sortie sur vcve.fr (« G1 : https://connect.garmin.com/app/course/… », en texte simple), ou noté dans `data/garmin-vcve.json`.
 - Sans sortie à venir (ou si le fichier manque), la page montre la boucle de 92 km de l'exemple et la météo actuelle.
 
 ### Le relief en tuiles

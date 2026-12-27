@@ -48,6 +48,7 @@ const PAGES={
   "analyse.html":["js/i18n.js","css/site.css","js/site.js","js/vigilance.js","js/scenarios.js","js/chaussee.js","js/previsions.js","js/parcours.js","js/revetement.js","js/arrets.js","js/alertes.js"],
   "comparer.html":["js/i18n.js","css/site.css","js/site.js","js/chaussee.js","js/previsions.js","js/parcours.js"],
   "hors-ligne.html":["js/i18n.js","css/site.css"],
+  "sorties.html":["js/i18n.js","css/site.css","js/site.js"],
   "mentions-legales.html":["js/i18n.js","css/site.css","js/site.js"]
 };
 for (const [page, files] of Object.entries(PAGES)) {
@@ -69,8 +70,8 @@ writeFileSync("supabase/functions/alertes/chaussee.js","// Copie de js/chaussee.
 // avec leur empreinte, et une VERSION qui change dès qu'une page ou un fichier commun change.
 const COMMUNS=[...new Set(Object.values(PAGES).flat())];
 const IMAGES=["icone-velo.svg","icone-velo-180.png","icones/icone-192.png","manifest.webmanifest"];
-// les mentions légales ne sont pas téléchargées d'avance : elles entrent en cache à la première visite
-const PAGES_SW=Object.keys(PAGES).filter(f=>f!=="mentions-legales.html");
+// les GPX du club et les mentions légales ne sont pas téléchargés d'avance : ils entrent en cache à la première visite
+const PAGES_SW=Object.keys(PAGES).filter(f=>!["sorties.html","mentions-legales.html"].includes(f));
 const version=createHash("sha256").update([...PAGES_SW,...COMMUNS,...LANGUES.map(l=>`js/i18n/${l}.js`),...IMAGES].map(f=>readFileSync(f)).join("\n")).digest("hex").slice(0,10);
 const precache=[
   "/", ...PAGES_SW.filter(f=>f!=="index.html").map(f=>"/"+f),

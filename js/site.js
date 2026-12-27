@@ -52,7 +52,7 @@
   document.body.appendChild(bar);
   const mark=()=>{
     const p=location.pathname.replace(/index\.html$/,""),hs=location.hash;
-    const cur=p!=="/"?p:(hs==="#radar"||hs==="#relief"?"/"+hs:"/");
+    const cur=p==="/sorties.html"?"/#relief":p!=="/"?p:(hs==="#radar"||hs==="#relief"?"/"+hs:"/");
     bar.querySelectorAll("a").forEach(a=>a.toggleAttribute("aria-current",a.dataset.tab===cur));
   };
   mark();addEventListener("hashchange",mark);

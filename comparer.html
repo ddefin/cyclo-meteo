@@ -36,7 +36,7 @@
 (function(){
   "use strict";
   // <dict-v>
-  const DICT_V = {"en":"b6c5b9bd99","es":"0ef8284c6d"};
+  const DICT_V = {"en":"cd3b0e319a","es":"439b69a71e"};
   // </dict-v>
   const LANGS = ["fr","en","es"];
   const NAMES = {fr:"Français",en:"English",es:"Español"};
@@ -363,14 +363,14 @@ a{color:var(--accent);text-underline-offset:3px}
 .brand .logo svg{width:24px;height:24px}
 .site nav{margin-left:auto}
 .site nav ul{list-style:none;display:flex;gap:4px;margin:0;padding:0}
-.site nav a{display:block;padding:8px 12px;border-radius:99px;color:var(--muted);text-decoration:none;font-size:.9rem;font-weight:500;transition:color .2s,background .2s}
+.site nav a{display:block;white-space:nowrap;padding:8px 10px;border-radius:99px;color:var(--muted);text-decoration:none;font-size:.9rem;font-weight:500;transition:color .2s,background .2s}
 .site nav a:hover,.site nav a[aria-current="page"]{color:var(--fg);background:var(--surface-2)}
 .site nav a.cta{background:var(--fluo);color:var(--fluo-ink);font-weight:700}
 .icon-btn{width:40px;height:40px;border-radius:50%;border:1px solid var(--line);background:transparent;color:var(--fg);display:grid;place-items:center;cursor:pointer;flex:none}
 .icon-btn:hover{border-color:var(--line-strong)}
 .icon-btn svg{width:18px;height:18px}
 .menu-btn{display:none}
-@media (max-width:900px){
+@media (max-width:1140px){
   .menu-btn{display:grid}
   .site nav{position:fixed;inset:calc(64px + env(safe-area-inset-top,0px)) 0 auto 0;background:var(--bg);border-bottom:1px solid var(--line);padding:12px 20px 20px;transform:translateY(-8px);opacity:0;pointer-events:none;transition:opacity .2s,transform .2s var(--ease)}
   .site nav.open{opacity:1;transform:none;pointer-events:auto}
@@ -391,7 +391,7 @@ a{color:var(--accent);text-underline-offset:3px}
 .lang-menu button[aria-checked="true"]::after{content:"✓";margin-left:auto;color:var(--accent,var(--fluo))}
 .lang-menu svg{width:26px;height:17px;border-radius:3px;box-shadow:0 0 0 1px var(--line)}
 .lang-float{position:fixed;top:calc(12px + env(safe-area-inset-top,0px));right:12px;z-index:60}
-@media (max-width:900px){.lang-pick{margin-left:auto}}
+@media (max-width:1140px){.lang-pick{margin-left:auto}}
 @media (max-width:480px){.site .wrap{gap:6px}.brand{font-size:1.08rem;gap:8px}.brand .logo{width:30px;height:30px}.brand .logo svg{width:21px;height:21px}.site .icon-btn{width:36px;height:36px}}
 .app .lang-pick{margin-left:auto}
 
@@ -650,6 +650,7 @@ td .btn{min-height:34px;padding:6px 12px;font-size:.8rem}
       <ul>
         <li><a href="./#express">Quand rouler</a></li>
         <li><a href="./#relief">Sortie du club</a></li>
+        <li><a href="sorties.html">GPX du club</a></li>
         <li><a href="comparer.html" aria-current="page">Comparer</a></li>
         <li><a href="https://pbp2027.lameteoducyclo.fr/">PBP 2027</a></li>
         <li><a class="cta" href="analyse.html">Analyser un GPX</a></li>
@@ -772,7 +773,7 @@ td .btn{min-height:34px;padding:6px 12px;font-size:.8rem}
 <footer class="foot">
   <div class="wrap">
     <div><div class="big">Bonne <span>route.</span></div><p>La météo du cyclo · fait par et pour les cyclotouristes, depuis Serris.</p><p class="legal"><a href="mentions-legales.html#mentions">Mentions légales</a><a href="mentions-legales.html#confidentialite">Confidentialité</a></p></div>
-    <div><h3>OUTILS</h3><ul><li><a href="./#express">Quand rouler</a></li><li><a href="analyse.html">Analyser un GPX</a></li><li><a href="comparer.html">Comparer des parcours</a></li><li><a href="./#relief">Sortie du club en 3D</a></li><li><a href="https://pbp2027.lameteoducyclo.fr/">Paris-Brest-Paris 2027</a></li></ul></div>
+    <div><h3>OUTILS</h3><ul><li><a href="./#express">Quand rouler</a></li><li><a href="analyse.html">Analyser un GPX</a></li><li><a href="comparer.html">Comparer des parcours</a></li><li><a href="sorties.html">GPX du club</a></li><li><a href="./#relief">Sortie du club en 3D</a></li><li><a href="https://pbp2027.lameteoducyclo.fr/">Paris-Brest-Paris 2027</a></li></ul></div>
     <div><h3>DONNÉES</h3><ul><li><a href="https://open-meteo.com/" target="_blank" rel="noopener">Météo-France via Open-Meteo</a></li><li><a href="https://vcve.fr/" target="_blank" rel="noopener">Parcours du VCVE</a></li><li><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">Fond de carte © OpenStreetMap</a></li></ul></div>
   </div>
 </footer>
@@ -1475,7 +1476,7 @@ if(location.hash==="#club")setTab("club");
   document.body.appendChild(bar);
   const mark=()=>{
     const p=location.pathname.replace(/index\.html$/,""),hs=location.hash;
-    const cur=p!=="/"?p:(hs==="#radar"||hs==="#relief"?"/"+hs:"/");
+    const cur=p==="/sorties.html"?"/#relief":p!=="/"?p:(hs==="#radar"||hs==="#relief"?"/"+hs:"/");
     bar.querySelectorAll("a").forEach(a=>a.toggleAttribute("aria-current",a.dataset.tab===cur));
   };
   mark();addEventListener("hashchange",mark);

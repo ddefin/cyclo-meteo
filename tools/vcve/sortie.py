@@ -1,8 +1,13 @@
 """Choisit la prochaine sortie du calendrier VCVE et son parcours pour chaque groupe,
-puis écrit js/sortie-vcve.json, lu par la section 3D de l'accueil.
+puis écrit js/sortie-vcve.json, lu par la section 3D de l'accueil, et data/sorties-vcve.json,
+la liste de toutes les sorties à venir avec leurs parcours, lue par sorties.html.
 Usage : python3 tools/vcve/sortie.py [<fichier ou URL ICS>] [--maintenant 2026-12-18T20:00]
 La correspondance titre → parcours reprend la règle de l'application du club (RouteMatcher) :
-mots du titre communs au nom du GPX, groupe, saison écrite en suffixe du nom."""
+mots du titre communs au nom du GPX, groupe, saison écrite en suffixe du nom.
+Lien Garmin Connect d'un parcours : celui collé dans la description de la sortie sur vcve.fr
+(« G1 : https://connect.garmin.com/app/course/123 »), gardé ensuite dans data/garmin-vcve.json
+(nom du parcours → lien), qu'on peut aussi remplir à la main. Un lien collé sans dire le groupe
+est attaché à la sortie, pas à un parcours : rien ne dit pour quel groupe il est fait."""
 import sys, re, json, unicodedata, urllib.request, datetime as dt
 from zoneinfo import ZoneInfo
 
@@ -45,6 +50,17 @@ def score(title, route, group, season):
             break
     return sc
 
+GARMIN = re.compile(r"https://connect\.garmin\.com/(?:app|modern)/course/(\d+)")
+
+def garmin_links(desc):
+    """Liens Garmin Connect d'une description : {"G1": lien, …}, ou {"": lien} pour un lien sans groupe."""
+    out, pos = {}, 0
+    for m in GARMIN.finditer(desc):
+        gs = re.findall(r"(?<![A-Za-z0-9])[Gg]([123])(?![0-9])", desc[pos:m.start()])
+        for g in ["G" + n for n in gs] or [""]: out.setdefault(g, "https://connect.garmin.com/app/course/" + m.group(1))
+        pos = m.end()
+    return out
+
 def parse_ics(text):
     text = re.sub(r"\r?\n[ \t]", "", text)
     evs = []
@@ -61,6 +77,8 @@ def parse_ics(text):
                 else:
                     d = dt.datetime.strptime(v[:8], "%Y%m%d").replace(hour=9, tzinfo=TZ)
                 ev["start"] = d.astimezone(TZ)
+            elif key == "DESCRIPTION":
+                ev["garmin"] = garmin_links(re.sub(r"\\[nN]", " ", v))
             elif key in ("SUMMARY", "URL", "LOCATION"):
                 ev[key.lower()] = v.replace("\\,", ",").replace("\\;", ";").replace("&#039;", "'").strip()
         if "start" in ev and ev.get("summary"): evs.append(ev)
@@ -83,7 +101,9 @@ def main():
     except FileNotFoundError: alts = {}
     # la sortie reste affichée jusqu'à 4 h après le départ ; la suivante est jointe pour que la page
     # passe d'elle-même à la sortie de la semaine d'après sans attendre la prochaine exécution
-    found = []
+    try: garmin = json.load(open("data/garmin-vcve.json", encoding="utf-8"))   # liens Garmin Connect connus, par parcours
+    except FileNotFoundError: garmin = {}
+    found, liste = [], []
     for ev in parse_ics(text):
         if ev["start"] + dt.timedelta(hours=4) < now: continue
         season = season_of(ev["start"]); groups = {}
@@ -92,15 +112,24 @@ def main():
             cands = sorted([c for c in cands if c[0] is not None], key=lambda c: -c[0])
             if cands and cands[0][0] >= 0.5:
                 r = cands[0][1]
-                groups[g] = {"parcours": r["nom"], "km": r["km"], "dplus": r["dplus"], "pts": r["pts"]}
+                groups[g] = {"parcours": r["nom"], "km": r["km"], "dplus": r["dplus"], "gpx": r["gpx"], "pts": r["pts"]}
+                if ev.get("garmin", {}).get(g): garmin[r["nom"]] = ev["garmin"][g]
+                if r["nom"] in garmin: groups[g]["garmin"] = garmin[r["nom"]]
                 if r["nom"] in traces: groups[g]["trace"] = traces[r["nom"]]
                 if r["nom"] in traces and r["nom"] in alts: groups[g]["alt"] = alts[r["nom"]]
+        commun = {"garmin": ev["garmin"][""]} if ev.get("garmin", {}).get("") else {}
+        # tout sauf les tracés, que sorties.html lit dans data/parcours-vcve.json
+        liste.append({"titre": ev["summary"], "depart": ev["start"].isoformat(), "url": ev.get("url"), **commun,
+                      "groupes": {g: {k: x for k, x in v.items() if k in ("parcours", "garmin")} for g, v in groups.items()}})
+        if len(found) == 2: continue
         if not groups:
             print("Pas de parcours trouvé pour", ev["summary"], "; sortie suivante.", file=sys.stderr)
             continue
-        found.append({"titre": ev["summary"], "depart": ev["start"].isoformat(), "url": ev.get("url"), "saison": season, "groupes": groups})
+        found.append({"titre": ev["summary"], "depart": ev["start"].isoformat(), "url": ev.get("url"), **commun, "saison": season, "groupes": groups})
         print(ev["start"].strftime("%d/%m %H:%M"), ev["summary"], "→", {g: v["parcours"] for g, v in groups.items()})
-        if len(found) == 2: break
+    if liste:
+        json.dump({"sorties": liste, "garmin": garmin}, open("data/sorties-vcve.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+        json.dump(garmin, open("data/garmin-vcve.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1, sort_keys=True)
     if not found:
         print("Aucune sortie à venir avec un parcours connu.", file=sys.stderr)
         return
