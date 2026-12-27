@@ -6,13 +6,16 @@
    "url": "https://vcve.fr/rendez-vous/rando-2010-3/",
    "groupes": {
     "G1": {
-     "parcours": "Rando 2010-G1-Hiver"
+     "parcours": "Rando 2010-G1-Hiver",
+     "garmin": "https://connect.garmin.com/app/course/431024971"
     },
     "G2": {
-     "parcours": "Circuit de la rando route 2010-G2-Printemps"
+     "parcours": "Circuit de la rando route 2010-G2-Printemps",
+     "garmin": "https://connect.garmin.com/app/course/431024971"
     },
     "G3": {
-     "parcours": "Rando 2010-G3-Hiver"
+     "parcours": "Rando 2010-G3-Hiver",
+     "garmin": "https://connect.garmin.com/app/course/412171290"
     }
    }
   },
@@ -22,13 +25,16 @@
    "url": "https://vcve.fr/rendez-vous/circuit-a-chouquettes-si-validation/",
    "groupes": {
     "G1": {
-     "parcours": "Circuit à chouquettes-G1-G2 et G3-Hiver"
+     "parcours": "Circuit à chouquettes-G1-G2 et G3-Hiver",
+     "garmin": "https://connect.garmin.com/app/course/426394891"
     },
     "G2": {
-     "parcours": "Circuit à chouquettes-G1-G2 et G3-Hiver"
+     "parcours": "Circuit à chouquettes-G1-G2 et G3-Hiver",
+     "garmin": "https://connect.garmin.com/app/course/426394891"
     },
     "G3": {
-     "parcours": "Circuit à chouquettes-G1-G2 et G3-Hiver"
+     "parcours": "Circuit à chouquettes-G1-G2 et G3-Hiver",
+     "garmin": "https://connect.garmin.com/app/course/426394891"
     }
    }
   },
@@ -38,10 +44,12 @@
    "url": "https://vcve.fr/rendez-vous/la-vallee-de-laubetin-4/",
    "groupes": {
     "G1": {
-     "parcours": "Le Multien-G1-Hiver"
+     "parcours": "Le Multien-G1-Hiver",
+     "garmin": "https://connect.garmin.com/app/course/412170671"
     },
     "G2": {
-     "parcours": "Le Multien-G2-Hiver"
+     "parcours": "Le Multien-G2-Hiver",
+     "garmin": "https://connect.garmin.com/app/course/415313265"
     },
     "G3": {
      "parcours": "Le Multien-G3-Hiver"
@@ -54,10 +62,12 @@
    "url": "https://vcve.fr/rendez-vous/rando-2010-4/",
    "groupes": {
     "G1": {
-     "parcours": "Rando 2001 à 2003-G1-Hiver"
+     "parcours": "Rando 2001 à 2003-G1-Hiver",
+     "garmin": "https://connect.garmin.com/app/course/412171496"
     },
     "G2": {
-     "parcours": "Rando 2001 à 2003-G2-Hiver"
+     "parcours": "Rando 2001 à 2003-G2-Hiver",
+     "garmin": "https://connect.garmin.com/app/course/415334111"
     },
     "G3": {
      "parcours": "Rando 2001 à 2003-G3-Hiver"
@@ -66,6 +76,45 @@
   }
  ],
  "garmin": {
-  "Chaumest-G1-Hiver": "https://connect.garmin.com/app/course/533737986"
+  "Chaumest-G1-Hiver": "https://connect.garmin.com/app/course/533737986",
+  "Aubetin et Morin-G1-Été": "https://connect.garmin.com/app/course/394514413",
+  "Blandy les Tours-G1-Été": "https://connect.garmin.com/app/course/401102831",
+  "Chaumest-G2-Hiver": "https://connect.garmin.com/app/course/534498894",
+  "Chez Asterix-G1-Été": "https://connect.garmin.com/app/course/518998166",
+  "Circuit à chouquettes-G1-G2 et G3-Hiver": "https://connect.garmin.com/app/course/426394891",
+  "Circuit de la rando route 2010-G1-Printemps": "https://connect.garmin.com/app/course/409782990",
+  "Circuit de la rando route 2010-G2-Printemps": "https://connect.garmin.com/app/course/431024971",
+  "Circuit de la rando route 2010-G3-Printemps": "https://connect.garmin.com/app/course/412171290",
+  "Doué-G1-Été": "https://connect.garmin.com/app/course/384195486",
+  "L'Aubetin rallongé-G1-Printemps": "https://connect.garmin.com/app/course/521244837",
+  "L'Aubetin rallongé-G2-Printemps": "https://connect.garmin.com/app/course/412171760",
+  "La Vallée de l'Aubetin-G1-Hiver": "https://connect.garmin.com/app/course/412171760",
+  "La Vallée de l'Aubetin-G2-Hiver": "https://connect.garmin.com/app/course/415339678",
+  "Le Château du vivier-G1-Hiver": "https://connect.garmin.com/app/course/536409405",
+  "Le Moulin de Jossigny-G1-Hiver": "https://connect.garmin.com/app/course/412171634",
+  "Le Moulin de Jossigny-G2-Hiver": "https://connect.garmin.com/app/course/415336922",
+  "Le Multien (60) d'hiver rallongé-G1-Printemps": "https://connect.garmin.com/app/course/409860086",
+  "Le Multien (60) d'hiver rallongé-G2-Printemps": "https://connect.garmin.com/app/course/413849194",
+  "Le Multien (60)-G1-Été": "https://connect.garmin.com/app/course/401097138",
+  "Le Multien-G1-Hiver": "https://connect.garmin.com/app/course/412170671",
+  "Le Multien-G2-Hiver": "https://connect.garmin.com/app/course/415313265",
+  "Les Balcons de la Marne-G1-Été": "https://connect.garmin.com/app/course/474963101",
+  "Montreuil aux Lions-G1-Été": "https://connect.garmin.com/app/course/477855870",
+  "Ozoir-Soignolles d'hiver rallongé-G1-Printemps": "https://connect.garmin.com/app/course/435547311",
+  "Ozoir-Soignolles d'hiver rallongé-G2-Printemps": "https://connect.garmin.com/app/course/412172025",
+  "Ozoir-Soignolles d'hiver rallongé-G3-Printemps": "https://connect.garmin.com/app/course/415340826",
+  "Ozoir-Soignolles-G1-Hiver": "https://connect.garmin.com/app/course/412172025",
+  "Ozoir-Soignolles-G2-Hiver": "https://connect.garmin.com/app/course/415340826",
+  "Rando 2001 à 2003-G1-Hiver": "https://connect.garmin.com/app/course/412171496",
+  "Rando 2001 à 2003-G2-Hiver": "https://connect.garmin.com/app/course/415334111",
+  "Rando 2010-G1-Hiver": "https://connect.garmin.com/app/course/431024971",
+  "Rando 2010-G3-Hiver": "https://connect.garmin.com/app/course/412171290",
+  "Rando de la reprise inverse-G1-Été": "https://connect.garmin.com/app/course/384647931",
+  "Rando de la reprise inverse-G2-Été": "https://connect.garmin.com/app/course/449608312",
+  "Rando de la reprise-G1-Été": "https://connect.garmin.com/app/course/353090397",
+  "Rando de la reprise-G2-Été": "https://connect.garmin.com/app/course/384868099",
+  "Rando du Val d'Europe 2010-G1-Été": "https://connect.garmin.com/app/course/389964055",
+  "Rando du Val d'Europe 2010-G2-Été": "https://connect.garmin.com/app/course/431024971",
+  "Vallon de l'Ourcq-G1-Été": "https://connect.garmin.com/app/course/401113220"
  }
 }
