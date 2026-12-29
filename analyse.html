@@ -1020,6 +1020,33 @@ window.Vigi=(function(){
   const MEMBRES=new Set(Object.keys(SERVICES));
   const langue=()=>(window.I18N&&I18N.lang)||"fr";
 
+  /* Canada : l'hébergeur n'arrive pas à se connecter à api.weather.gc.ca (délai dépassé), alors que la source
+     accepte la lecture depuis un navigateur. Mêmes règles que api/alertes-amerique.php, gardé en secours. */
+  const PHENOMENES=[[/tornado|thunderstorm/,3],[/wind chill|extreme cold|cold weather|arctic outflow|frost|freeze(?!ing)/,6],
+    [/blizzard|snow|winter|ice storm|freezing|sleet|lake effect/,2],[/heat/,5],[/fog/,4],[/flood/,12],[/rain/,10],
+    [/surf|coastal|surge|rip current|marine|beach|tsunami|small craft|seas/,7],[/fire|red flag/,8],[/avalanche/,9],
+    [/wind|gale|hurricane|tropical storm|typhoon|dust|squall/,1]];
+  async function canada(lat,lon,lang){
+    const d=.02,l=lang==="fr"?"fr":"en",ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),10000);
+    try{
+      const r=await fetch("https://api.weather.gc.ca/collections/weather-alerts/items?f=json&limit=100&bbox="+[lon-d,lat-d,lon+d,lat+d].map(x=>x.toFixed(4)).join(","),{signal:ctl.signal});
+      if(!r.ok)throw new Error("HTTP "+r.status);
+      const j=await r.json();if(!Array.isArray(j.features))throw new Error("format");
+      const infos=[],vus=new Set();let nom="";
+      for(const f of j.features){
+        const p=f.properties||{},v=k=>p[k+"_"+l]||p[k+"_en"]||p[k]||"",ex=p.event_end_datetime||p.expiration_datetime||"";
+        const n={red:4,orange:3,yellow:2}[String(p.risk_colour_en||p.risk_colour||"").toLowerCase()]||{warning:3,watch:2,advisory:2}[String(p.alert_type||"").toLowerCase()]||0;
+        if(!n||(p.status_en||p.status)==="ended"||(ex&&Date.parse(ex)<Date.now()))continue;
+        nom=nom||v("feature_name");
+        const en=String(p.alert_name_en||p.alert_short_name_en||""),t=(PHENOMENES.find(([re])=>re.test(en.toLowerCase()))||[0,99])[1];
+        const i={s:p.publication_datetime||"",on:p.validity_datetime||p.publication_datetime||"",ex,l:n,t,ev:v("alert_name")||en,g:["*"],p:[],
+          d:String(v("alert_text")).replace(/\s+/g," ").trim().slice(0,600),c:""};
+        const k=[t,n,i.on,ex,i.ev].join("|");if(!vus.has(k)){vus.add(k);infos.push(i)}
+      }
+      return {pays:"ca",mode:"max",source:l==="fr"?"Environnement Canada":"Environment Canada",web:l==="fr"?"https://meteo.gc.ca/":"https://weather.gc.ca/",infos,poly:{},noms:nom?{"*":nom}:{}};
+    }finally{clearTimeout(to)}
+  }
+
   const promesses=new Map();
   function charger(pays,z){
     pays=pays||"fr";
@@ -1029,7 +1056,8 @@ window.Vigi=(function(){
       :URL_API+(pays==="fr"?"":"?pays="+pays+"&lang="+langue());
     const k=url,m=promesses.get(k);
     if(m&&Date.now()-m.t<10*60e3)return m.p;
-    const p=fetch(url,{cache:"no-cache"}).then(r=>{if(!r.ok)throw new Error("HTTP "+r.status);return r.json()}).then(j=>{
+    const relais=()=>fetch(url,{cache:"no-cache"}).then(r=>{if(!r.ok)throw new Error("HTTP "+r.status);return r.json()});
+    const p=(pays==="ca"?canada(quart(pt[0]),quart(pt[1]),langue()).catch(relais):relais()).then(j=>{
       if(!j||!Array.isArray(j.infos))throw new Error("format");
       j.pays=j.pays||pays;j.mode=j.mode||"fr";
       j.infos.forEach(i=>{i._on=Date.parse(i.on);i._ex=Date.parse(i.ex);i._s=Date.parse(i.s);
