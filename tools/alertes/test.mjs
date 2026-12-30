@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import { chiffrer, jeton, nouvellesCles, serviceConnu, b64 } from "../../supabase/functions/alertes/push.js";
-import { resumer, comparer, completer, instant, silence, prochaine, messageAlerte, messageAccueil } from "../../supabase/functions/alertes/meteo.js";
+import { resumer, comparer, completer, suivant, ajouterOrages, urlMeteo, urlOrages, instant, silence, prochaine, messageAlerte, messageAccueil } from "../../supabase/functions/alertes/meteo.js";
 
 const S = { id: "x", langue: "fr", titre: "Boucle 92 km", jour: "2026-12-27", depart_min: 540, duree_min: 240, points: [{ lat: 48.8, lon: 2.8, t: 0 }, { lat: 48.9, lon: 3, t: 120 }] };
 const heures = Array.from({ length: 72 }, (_, i) => new Date(Date.parse("2026-12-26T00:00Z") + i * 36e5).toISOString().slice(0, 16));
@@ -84,4 +84,38 @@ test("heure locale, nuit et rythme", () => {
 });
 test("prévision incomplète : erreur plutôt qu'une fausse bonne nouvelle", () => {
   const m = meteo(); m.forEach(x => x.hourly.precipitation.fill(null)); assert.throws(() => resumer(S, m));
+});
+
+const codes = (o = {}) => { const m = meteo(); m.forEach(x => { x.hourly.weather_code = heures.map(t => o[t] ?? 1); }); return m; };
+const avecOrages = (mf, autre) => ajouterOrages(codes(mf), autre && codes(autre));
+test("orage : un seul des deux modèles suffit, et l'alerte part", () => {
+  const rien = resumer(S, avecOrages({}, {}));
+  assert.equal(rien.orage, 0);
+  for (const m of [avecOrages({ "2026-12-27T11:00": 95 }, {}), avecOrages({}, { "2026-12-27T11:00": 96 })]) {
+    const r = resumer(S, m); assert.equal(r.orage, 60); assert.equal(r.tOrage, 660);
+    assert.deepEqual(comparer(rien, r), [{ quoi: "orage", pire: true }]);
+    const a = messageAlerte(S, rien, r, comparer(rien, r));
+    assert.equal(a.titre, "La météo se dégrade"); assert.match(a.corps, /Orage possible vers 11 h 00\./);
+    assert.match(messageAlerte(S, r, rien, comparer(r, rien)).corps, /Plus d'orage prévu\./);
+    assert.match(messageAccueil(S, r).corps, /Au sec, orage possible, rafales/);
+  }
+  // avant le départ : ne compte pas
+  assert.equal(resumer(S, avecOrages({ "2026-12-27T07:00": 95 }, {})).orage, 0);
+});
+test("orage : ni oscillation autour du seuil, ni fausse bonne nouvelle quand un modèle manque", () => {
+  const b = resumer(S, avecOrages({}, {})), o = { ...b, orage: 60, tOrage: 660 };
+  assert.deepEqual(comparer(b, { ...b, orage: 10 }), []); assert.deepEqual(comparer(o, { ...b, orage: 10 }), []);
+  const doute = resumer(S, avecOrages({}, null));
+  assert.equal(doute.orage, null); assert.deepEqual(comparer(o, doute), []);
+  assert.equal(suivant(o, doute).orage, 60); assert.equal(suivant(o, b).orage, 0);
+  assert.equal(resumer(S, avecOrages({ "2026-12-27T11:00": 95 }, null)).orage, 60);
+  // sortie enregistrée avant le suivi des orages : valeur prise sans rien annoncer
+  const { orage, tOrage, ...ancien } = b;
+  assert.deepEqual(comparer(ancien, o), []); assert.equal(completer(ancien, o).orage, 60); assert.equal(completer(b, o), null);
+});
+test("orage : la seconde lecture demande les mêmes points et les mêmes jours au meilleur modèle", () => {
+  const u = urlMeteo(S, Date.parse("2026-12-26T12:00Z")), o = urlOrages(u);
+  assert.equal(u.searchParams.get("models"), "meteofrance_seamless"); assert.ok(!o.searchParams.has("models"));
+  assert.equal(o.searchParams.get("hourly"), "weather_code");
+  for (const k of ["latitude", "longitude", "start_date", "end_date", "timezone"]) assert.equal(o.searchParams.get(k), u.searchParams.get(k));
 });
