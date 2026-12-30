@@ -37,7 +37,7 @@
 (function(){
   "use strict";
   // <dict-v>
-  const DICT_V = {"en":"29c884fb4f","es":"d4de78bade"};
+  const DICT_V = {"en":"59c369dae8","es":"36de8de185"};
   // </dict-v>
   const LANGS = ["fr","en","es"];
   const NAMES = {fr:"Français",en:"English",es:"Español"};
@@ -1746,7 +1746,7 @@ window.Previsions=(function(){
     else if(c.apparent_temperature>=35){t="Ça cogne";s="Forte chaleur : évitez l'après-midi, risque de coup de chaud.";k="bad"}
     else if(c.road&&c.road.l>=4){t="Verglas";s="Route humide autour de 0 °C : risque de plaques de verglas.";k="bad"}
     else if(c.road&&c.road.l>=3){t="Givre";s="Air saturé autour de 0 °C : routes glissantes à l'ombre.";k="warn"}
-    else if(estBrume(c.weather_code)){t="Ça bouche";s="Brouillard : feux allumés, gilet clair, prudence aux carrefours.";k="warn"}
+    else if(estBrume(c.weather_code)){t="C'est bouché";s="Brouillard : feux allumés, gilet clair, prudence aux carrefours.";k="warn"}
     else if(c.apparent_temperature<=-2){t="Ça pique";s="Ressenti négatif : risque de verglas à l'ombre.";k="warn"}
     else if(c.precipitation>=0.1||c.rain3>=0.3){t="Bruine";s="Quelques gouttes : veste déperlante conseillée.";k="warn"}
     else if(c.apparent_temperature>=30){t="Ça chauffe";s="Partez tôt, buvez souvent, casquette sous le casque.";k="warn"}

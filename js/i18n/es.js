@@ -247,7 +247,7 @@ I18N.add({
 "Bruine l'après-midi":"Llovizna por la tarde",
 "Bulletins officiels de Météo-France (relayés par MeteoAlarm), mis à jour au moins à # h et # h. Cartes complètes sur":"Boletines oficiales de Météo-France (vía MeteoAlarm), actualizados al menos a las # h y a las # h. Mapas completos en",
 "C'est aussi l'un des meilleurs créneaux de la journée.":"También es una de las mejores franjas del día.",
-"Ça bouche":"Niebla cerrada",
+"C'est bouché":"Niebla cerrada",
 "Ça chauffe":"Aprieta el calor",
 "Ça cogne":"Calor extremo",
 "Ça mouille":"Llueve",
