@@ -36,7 +36,7 @@
 (function(){
   "use strict";
   // <dict-v>
-  const DICT_V = {"en":"70f919d490","es":"bb5f28d38a"};
+  const DICT_V = {"en":"74c67bcecc","es":"fc9eab4c9e"};
   // </dict-v>
   const LANGS = ["fr","en","es"];
   const NAMES = {fr:"Français",en:"English",es:"Español"};
@@ -625,6 +625,21 @@ details.more .fields{margin-top:12px}
 .windmk svg{width:26px;height:26px}
 .legend i.ln{width:22px;height:5px;border-radius:3px}
 
+.jours{display:grid;gap:16px}
+.jours p{margin:0}
+#jGrille{display:grid;gap:14px}
+.jl{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.jt span{text-align:center;font:700 .95rem/1.1 var(--f-mono);padding:4px 0;border-radius:6px}
+.jt small{display:block;font:500 .66rem/1.3 var(--f-mono);color:var(--muted)}
+.jt .on{background:var(--fg);color:var(--bg)} .jt .on small{color:inherit}
+.jr h3{font:600 .92rem/1.3 var(--f-body);margin:0 0 6px;overflow-wrap:anywhere}
+.jr .sw{display:inline-block;width:12px;height:12px;border-radius:50%;background:var(--c);margin-right:8px;vertical-align:-1px}
+.jc{display:grid;place-content:center;gap:3px;min-height:48px;padding:4px 0;text-align:center;border:1px solid color-mix(in srgb,currentColor 35%,transparent);border-radius:8px;background:color-mix(in srgb,currentColor 12%,transparent);font:inherit;cursor:pointer}
+.jc b{font:700 1rem/1 var(--f-mono);letter-spacing:-.03em} .jc small{font:500 .66rem/1 var(--f-mono);letter-spacing:-.03em}
+.jc.ok{color:var(--tail)} .jc.warn{color:var(--cross)} .jc.bad{color:var(--head)}
+.jc.on{box-shadow:0 0 0 2px var(--fg);cursor:default} .jc.vide{color:var(--muted);cursor:default}
+.jc:not(.on):not(.vide):hover{background:color-mix(in srgb,currentColor 22%,transparent)}
+
 .tablewrap{position:relative;overflow-x:auto;border:1px solid var(--line);border-radius:var(--r-m);background:var(--surface);box-shadow:var(--shadow)}
 table{border-collapse:collapse;width:100%;font-size:.88rem;min-width:860px}
 th,td{padding:11px 12px;text-align:left;border-bottom:1px solid var(--line);vertical-align:middle}
@@ -748,6 +763,15 @@ td .btn{min-height:34px;padding:6px 12px;font-size:.8rem}
 <section id="r-podium" aria-label="Classement">
   <div class="sec-h"><h2>Le classement</h2><small id="podLab"></small></div>
   <ol class="podium" id="podium"></ol>
+</section>
+
+<section id="r-jours" aria-label="Les sept prochains jours" hidden>
+  <div class="sec-h"><h2>Et un autre jour ?</h2><small>notes sur 10, sur sept jours</small></div>
+  <div class="panel jours">
+    <p id="jTxt" role="status"></p>
+    <div id="jGrille"></div>
+    <p class="note">Touchez une note pour refaire la comparaison ce jour-là. Au-delà de quatre jours, la prévision peut encore beaucoup changer.</p>
+  </div>
 </section>
 
 <section id="r-carte" aria-label="Carte">
@@ -1274,26 +1298,21 @@ async function weatherFor(routes,date,jours){
 // ---------- comparaison ----------
 let CTX={pause:0};
 const tm=s=>{const [h,m]=s.split(":").map(Number);return h*60+m};
-async function compare(){
-  const date=DAY,v=parseFloat($("speed").value)||25,pause=parseFloat($("pause").value)||0;
-  const M=rider(Math.max(8,Math.min(45,v)),Math.max(40,Math.min(160,parseFloat($("poids").value)||85)));
-  CTX={pause};
-  const items=TAB==="mine"?slots.map(s=>({route:s.route,label:s.label,sub:s.sub,color:s.color,club:s.club}))
-    :clubPool().map(p=>({route:clubRoute(p),label:p.base,sub:p.groupes.join("-")+" · "+p.saison.toLowerCase(),club:p.nom}));
-  const libre=document.querySelector("input[name=mode]:checked").value==="libre";
-  const now=new Date(),todayIso=now.getFullYear()+"-"+String(now.getMonth()+1).padStart(2,"0")+"-"+String(now.getDate()).padStart(2,"0");
-  const minNow=date===todayIso?Math.ceil((now.getHours()*60+now.getMinutes()+15)/30)*30:0;
-  let starts;
-  if(libre){let e0=tm($("earliest").value||"07:00"),e1=tm($("latest").value||"15:00");if(e1<e0)[e0,e1]=[e1,e0];e0=Math.max(e0,minNow);
-    starts=[];for(let s=Math.ceil(e0/30)*30;s<=e1;s+=30)starts.push(s);
-    if(!starts.length)throw new Error(date===todayIso?"Il est trop tard pour partir dans ce créneau aujourd'hui : choisissez un autre jour.":"Le créneau de départ est vide.");
-  }else{const f=tm($("fixed").value||"09:00");if(date===todayIso&&f<now.getHours()*60+now.getMinutes()-30)throw new Error("Cette heure de départ est déjà passée aujourd'hui : choisissez un autre jour ou une autre heure.");starts=[f]}
-  status(items.length>MAX?"Prévision météo sur la zone des "+items.length+" parcours…":"Prévision météo sur les "+items.length+" parcours…");
-  // on peut finir le lendemain (BRM, longues sorties) : la prévision couvre les jours nécessaires, avec une marge pour le vent
-  const lastEnd=starts.at(-1)+Math.max(...items.map(x=>timeline(x.route,M,pause,null,0).T.at(-1)))*1.3+180;
-  const {Ws,model,recu,vieux}=await weatherFor(items.map(x=>x.route),date,Math.floor(lastEnd/1440)+1);
-  const both=$("both").checked;
-  const res=items.map((it,k)=>{
+// heures de départ possibles un jour donné ; vide : pourquoi il n'y en a pas
+function departs(date,libre){
+  const now=new Date(),auj=isoDay(now)===date,min=now.getHours()*60+now.getMinutes();
+  if(libre){
+    let e0=tm($("earliest").value||"07:00"),e1=tm($("latest").value||"15:00");if(e1<e0)[e0,e1]=[e1,e0];
+    if(auj)e0=Math.max(e0,Math.ceil((min+15)/30)*30);
+    const starts=[];for(let s=Math.ceil(e0/30)*30;s<=e1;s+=30)starts.push(s);
+    return {starts,vide:auj?"Il est trop tard pour partir dans ce créneau aujourd'hui : choisissez un autre jour.":"Le créneau de départ est vide."};
+  }
+  const f=tm($("fixed").value||"09:00");
+  return {starts:auj&&f<min-30?[]:[f],vide:"Cette heure de départ est déjà passée aujourd'hui : choisissez un autre jour ou une autre heure."};
+}
+// meilleur départ (et meilleur sens) de chaque parcours avec la prévision Ws, un tableau par parcours
+function meilleurs(items,Ws,starts,{M,pause,both}){
+  return items.map((it,k)=>{
     const W=Ws[k],sun={rise:toMin(W[0].sunrise),set:toMin(W[0].sunset)};
     const tries=[{r:it.route,rev:false}];
     if(both&&it.route.loop)tries.push({r:reverseRoute(it.route),rev:true});
@@ -1313,10 +1332,71 @@ async function compare(){
     if(best.rev&&fwd&&best.g.note-fwd.g.note<0.3)best=fwd;
     best.fwd=fwd;return best;
   });
+}
+async function compare(){
+  const date=DAY,v=parseFloat($("speed").value)||25,pause=parseFloat($("pause").value)||0;
+  const M=rider(Math.max(8,Math.min(45,v)),Math.max(40,Math.min(160,parseFloat($("poids").value)||85)));
+  CTX={pause};
+  const items=TAB==="mine"?slots.map(s=>({route:s.route,label:s.label,sub:s.sub,color:s.color,club:s.club}))
+    :clubPool().map(p=>({route:clubRoute(p),label:p.base,sub:p.groupes.join("-")+" · "+p.saison.toLowerCase(),club:p.nom}));
+  const libre=document.querySelector("input[name=mode]:checked").value==="libre";
+  const {starts,vide}=departs(date,libre);
+  if(!starts.length)throw new Error(vide);
+  status(items.length>MAX?"Prévision météo sur la zone des "+items.length+" parcours…":"Prévision météo sur les "+items.length+" parcours…");
+  // on peut finir le lendemain (BRM, longues sorties) : la prévision couvre les jours nécessaires, avec une marge pour le vent
+  const lastEnd=starts.at(-1)+Math.max(...items.map(x=>timeline(x.route,M,pause,null,0).T.at(-1)))*1.3+180;
+  const jours=Math.floor(lastEnd/1440)+1;
+  const {Ws,model,recu,vieux}=await weatherFor(items.map(x=>x.route),date,jours);
+  const both=$("both").checked;
+  const res=meilleurs(items,Ws,starts,{M,pause,both});
   res.sort((a,b)=>b.g.note-a.g.note||a.c.dur-b.c.dur);
   res.forEach((x,i)=>{if(!x.color)x.color=COLORS[i%COLORS.length]});
-  return {res,model,recu,vieux,date,libre,total:items.length};
+  return {res,model,recu,vieux,date,libre,jours,reglages:{M,pause,both},total:items.length};
 }
+
+// ---------- les sept prochains jours ----------
+let TOUR=0;
+// prévision d'un seul jour (et des suivants si la sortie passe minuit), prise dans une prévision de plusieurs jours
+const depuis=(W,k)=>k?W.map(w=>({...w,q:w.q&&w.q.slice(k*96),road:w.road.slice(k*24),h:Object.fromEntries(Object.entries(w.h).map(([n,a])=>[n,a.slice(k*24)]))})):W;
+async function lesAutresJours(O,show){
+  const tour=++TOUR,box=$("r-jours");box.hidden=false;$("jTxt").textContent="Calcul des autres jours…";$("jGrille").innerHTML="";
+  try{
+    const t=new Date(),jour=k=>isoDay(new Date(t.getFullYear(),t.getMonth(),t.getDate()+k));
+    // l'inverse n'est pas gardé : chaque jour choisit de nouveau son sens et son heure
+    const items=show.map(x=>({route:x.route,label:x.label,color:x.color})),routes=items.map(x=>x.route);
+    // mêmes modèles que pour un jour seul : Météo-France tant que la sortie finit dans ses quatre jours, le meilleur modèle ensuite
+    const k0=Math.max(0,5-O.jours);
+    const [A,B]=await Promise.all([k0?weatherFor(routes,jour(0),4):null,weatherFor(routes,jour(k0),7-k0+O.jours-1)]);
+    const T=[];
+    for(let k=0;k<7;k++){
+      await new Promise(ok=>setTimeout(ok));if(tour!==TOUR)return;
+      const iso=jour(k);
+      if(iso===O.date){T.push({iso,res:show});continue}
+      const {starts}=departs(iso,O.libre),src=k<k0?A:B,d=k<k0?k:k-k0;
+      const Ws=src.Ws.map(W=>depuis(W,d));
+      T.push({iso,res:starts.length&&Ws.every(W=>W[0].h.temperature_2m.some(v=>v!=null))?meilleurs(items,Ws,starts,O.reglages):null});
+    }
+    if(tour===TOUR)dessinerJours(T,O,show);
+  }catch(e){if(tour===TOUR)box.hidden=true} // le reste de la page ne dépend pas de ce tableau
+}
+function dessinerJours(T,O,show){
+  const loc=window.I18N?I18N.loc:"fr-FR",nom=(iso,i)=>i===0?"Auj.":new Date(iso+"T12:00").toLocaleDateString(loc,{weekday:"short"});
+  let top=null,ici=null;
+  T.forEach((j,i)=>j.res&&j.res.forEach((x,n)=>{if(!top||x.g.note>top.note+0.05)top={note:x.g.note,j,x:show[n]};if(j.iso===O.date&&(!ici||x.g.note>ici.note))ici={note:x.g.note}}));
+  const cap=s=>s.charAt(0).toUpperCase()+s.slice(1);
+  $("jTxt").innerHTML=top.note-ici.note<0.4?"Le jour choisi est déjà l'un des meilleurs de la semaine."
+    :`<b>${cap(dayLabel(top.j.iso))}</b> <span>serait plus favorable :</span> <b translate="no">${esc(top.x.label)}</b> <span>y obtient ${nf(top.note,1)}/10, contre ${nf(ici.note,1)}/10 au mieux le jour choisi.</span>`;
+  $("jGrille").innerHTML=`<div class="jl jt" aria-hidden="true">${T.map((j,i)=>`<span${j.iso===O.date?' class="on"':""}><small>${nom(j.iso,i)}</small>${+j.iso.slice(8)}</span>`).join("")}</div>`
+    +show.map((x,n)=>`<div class="jr" style="--c:${x.color}"><h3><span class="sw" aria-hidden="true"></span><span translate="no">${esc(x.label)}</span></h3><div class="jl">${T.map(j=>{
+      const y=j.res&&j.res[n];if(!y)return '<span class="jc vide">–</span>';
+      const h=O.libre?`<small>${Math.floor(y.c.start/60)}h${String(y.c.start%60).padStart(2,"0")}</small>`:"";
+      return `<button type="button" class="jc ${cls(y.g.note)}${j.iso===O.date?" on":""}" data-j="${j.iso}"${j.iso===O.date?' aria-current="date"':""}><span class="sr">${esc(cap(dayLabel(j.iso)))}</span><b>${nf(y.g.note,1)}</b>${h}</button>`}).join("")}</div></div>`).join("");
+}
+$("jGrille").addEventListener("click",e=>{
+  const b=e.target.closest("button[data-j]");if(!b||$("go").disabled)return;
+  const r=$("dayChips").querySelector(`input[value="${b.dataset.j}"]`);if(!r||b.classList.contains("on"))return;
+  r.checked=true;DAY=r.value;$("form").requestSubmit();
+});
 
 // ---------- rendu ----------
 function why(a,b){
@@ -1328,6 +1408,7 @@ function why(a,b){
   if(Math.abs(fa-fb)>=5&&Math.abs(dw)<4)L.push({w:1,t:`${nf(fa)} km face au vent au lieu de ${nf(fb)}`,good:fa<fb});
   if(b.c.neige-a.c.neige>=5)L.push({w:5,t:a.c.neige<1?"sans neige":"moins de temps sous la neige",good:true});
   else if(Math.abs(a.c.wet-b.c.wet)>=10||Math.abs(a.c.rain-b.c.rain)>=0.5)L.push({w:3+Math.abs(b.c.wet-a.c.wet)/30,t:a.c.wet<1?"il reste au sec":`${fmtDur(a.c.wet)} sous la pluie au lieu de ${fmtDur(b.c.wet)}`,good:a.c.wet<=b.c.wet});
+  else if(b.c.wet/b.c.dur-a.c.wet/a.c.dur>=0.1)L.push({w:3,t:`${nf(a.c.wet/a.c.dur*100)} % du temps sous la pluie au lieu de ${nf(b.c.wet/b.c.dur*100)} %`,good:true});
   if(Math.abs(a.c.ice-b.c.ice)>=10)L.push({w:3,t:a.c.ice<b.c.ice?"moins de passages sur route glissante":"plus de passages sur route glissante",good:a.c.ice<b.c.ice});
   if(b.c.orage-a.c.orage>=5)L.push({w:5,t:a.c.orage<1?"sans orage":"moins de temps sous l'orage",good:true});
   if(b.c.brume-a.c.brume>=15)L.push({w:2,t:a.c.brume<5?"sans brouillard":"moins de brouillard",good:true});
@@ -1336,7 +1417,10 @@ function why(a,b){
   if(b.c.chaud>=30&&b.c.chaud-a.c.chaud>=2)L.push({w:2,t:`jusqu'à ${nf(a.c.chaud)} °C ressentis au lieu de ${nf(b.c.chaud)}`,good:true});
   return L.filter(x=>x.good).sort((x,y)=>y.w-x.w).slice(0,3).map(x=>x.t);
 }
-function nameOf(x){return x.label+(x.rev?" (dans l'autre sens)":"")}
+const SENS=x=>x.rev?" (dans l'autre sens)":"";
+function nameOf(x){return x.label+SENS(x)}
+// le nom du parcours reste tel quel, la précision du sens se traduit
+const nomHTML=x=>`<span translate="no">${esc(x.label)}</span>${SENS(x)}`;
 function facts(x){
   const c=x.c,g=x.g,F=[];
   const wm=Math.round(g.windMin);
@@ -1371,7 +1455,7 @@ function drawMap(show,best){
   L.marker([s.lat,s.lon],{icon:L.divIcon({className:"",iconSize:[46,46],iconAnchor:[23,23],html:`<div class="windmk" title="Vent"><svg viewBox="0 0 24 24" style="transform:rotate(${(w.wd+180)%360}deg)"><path d="M12 3v18M12 3l-5 6M12 3l5 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></div>`})})
     .bindTooltip(`Vent de ${capName(w.wd)} ${nf(w.ws)} km/h, rafales ${nf(w.gust)} km/h à ${fmtH(best.c.start)}`,{direction:"top",offset:[0,-24]}).addTo(lay);
   map.fitBounds(bounds,{padding:[24,24]});setTimeout(()=>map.invalidateSize(),50);
-  $("mapLeg").innerHTML=show.map(x=>`<span><i class="ln" style="background:${x.color}"></i><span translate="no">${esc(nameOf(x))}</span></span>`).join("")+`<span>Flèches : sens de roulage · rond noir : vent au départ</span>`;
+  $("mapLeg").innerHTML=show.map(x=>`<span><i class="ln" style="background:${x.color}"></i>${nomHTML(x)}</span>`).join("")+`<span>Flèches : sens de roulage · rond noir : vent au départ</span>`;
   $("mapLab").textContent=`vent de ${capName(w.wd)} · ${nf(w.ws)} km/h à ${fmtH(best.c.start)}`;
 }
 // tracé d'origine (pas le tracé rééchantillonné) pour que l'analyse retrouve la même distance et le même D+
@@ -1393,8 +1477,8 @@ function render(O){
   const gap=best.g.note-second.g.note,w=why(best,second);
   $("vName").innerHTML=gap<0.4&&second.label!==best.label?`<i><span translate="no">${esc(best.label)}</span></i> <small>ou</small> <i style="--c:${second.color}"><span translate="no">${esc(second.label)}</span></i>`:`<i><span translate="no">${esc(best.label)}</span></i>${best.rev?"<br>dans l'autre sens":""}`;
   let txt;
-  if(gap<0.4)txt=`Match nul : <span translate="no">${esc(nameOf(best))}</span> (${nf(best.g.note,1)}/10) et <span translate="no">${esc(nameOf(second))}</span> (${nf(second.g.note,1)}/10) auront quasiment la même météo, choisissez selon l'envie.${best.rev||second.rev?" Le classement vous dit dans quel sens rouler chacun.":""}`;
-  else txt=`Devant <span translate="no">${esc(nameOf(second))}</span> (${nf(second.g.note,1)}/10)${w.length?" : "+w.map(esc).join(", "):""}.`;
+  if(gap<0.4)txt=`Match nul : ${nomHTML(best)} (${nf(best.g.note,1)}/10) et ${nomHTML(second)} (${nf(second.g.note,1)}/10) auront quasiment la même météo, choisissez selon l'envie.${best.rev||second.rev?" Le classement vous dit dans quel sens rouler chacun.":""}`;
+  else txt=`Devant ${nomHTML(second)} (${nf(second.g.note,1)}/10)${w.length?" : "+w.map(esc).join(", "):""}.`;
   if(gap>=0.4&&best.rev&&best.fwd)txt+=` Dans ce sens, il gagne ${nf(best.g.note-best.fwd.g.note,1)} point sur le sens habituel.`;
   if(libre)txt+=` Départ conseillé à ${fmtH(best.c.start)}, retour vers ${fmtH(best.c.end)}.`;
   if(k==="bad")txt+=" Même le meilleur reste difficile : pensez à reporter.";
@@ -1415,6 +1499,7 @@ function render(O){
     $("podium").appendChild(li);
   });
   drawMap(show.slice(0,TAB==="club"?3:MAX),best);
+  lesAutresJours(O,show);
   // tableau
   $("rows").innerHTML="";
   res.forEach((x,i)=>{
@@ -1441,10 +1526,11 @@ function render(O){
   // partage
   const L=[`🚴 Quel parcours ${dl} ?${libre?"":" Départ "+fmtH(best.c.start).replace(" h ","h")+"."}`];
   show.slice(0,3).forEach((x,i)=>{const c=x.c,b=[];b.push(nf(x.r.total/1000)+" km");if(Math.round(x.g.windMin)>0)b.push("vent +"+Math.round(x.g.windMin)+" min");b.push(c.wet<1?"au sec":c.neige>=1?fmtDur(c.neige)+" de neige":fmtDur(c.wet)+" de pluie");if(c.orage>=1)b.push("orage possible");if(c.ice>=5)b.push("route glissante");if(c.brume>=10)b.push("brouillard");if(libre)b.push("départ "+fmtH(c.start).replace(" h ","h"));
-    L.push(`${["🥇","🥈","🥉"][i]} ${nameOf(x)} : ${nf(x.g.note,1)}/10 (${b.join(", ")})`)});
+    L.push(`${["🥇","🥈","🥉"][i]} ${String.fromCharCode(0xE000+i)}${SENS(x)} : ${nf(x.g.note,1)}/10 (${b.join(", ")})`)});
   const w0=wx(best.W,0,best.c.start);L.push(`💨 Vent de ${capName(w0.wd)} ${nf(w0.ws)} km/h, rafales ${nf(w0.gust)} km/h · ressenti ${best.c.chaud>=30?"maxi "+nf(best.c.chaud):"mini "+nf(best.c.appMin)} °C`);
   L.push("Comparé sur lameteoducyclo.fr/comparer.html");
-  SHARE=window.I18N?I18N.t(L.join("\n")):L.join("\n");
+  // les noms sont remis après la traduction, pour ne pas être traduits eux-mêmes
+  SHARE=(window.I18N?I18N.t(L.join("\n")):L.join("\n")).replace(/[\uE000-\uE002]/g,c=>show[c.charCodeAt(0)-0xE000].label);
   $("shareWa").href="https://wa.me/?text="+encodeURIComponent(SHARE);
 }
 $("shareCopy").addEventListener("click",async()=>{try{await navigator.clipboard.writeText(SHARE);$("shareMsg").textContent="Message copié."}catch(e){$("shareMsg").textContent="La copie a échoué : sélectionnez le texte à la main."}});
