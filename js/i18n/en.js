@@ -247,7 +247,7 @@ I18N.add({
 "Bruine l'après-midi":"Drizzle in the afternoon",
 "Bulletins officiels de Météo-France (relayés par MeteoAlarm), mis à jour au moins à # h et # h. Cartes complètes sur":"Official Météo-France bulletins (relayed by MeteoAlarm), updated at least at # h and # h. Full maps on",
 "C'est aussi l'un des meilleurs créneaux de la journée.":"It's also one of the best windows of the day.",
-"Ça bouche":"Foggy",
+"C'est bouché":"Foggy",
 "Ça chauffe":"Heating up",
 "Ça cogne":"Scorching",
 "Ça mouille":"It's wet",
