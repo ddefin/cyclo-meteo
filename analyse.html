@@ -36,7 +36,7 @@
 (function(){
   "use strict";
   // <dict-v>
-  const DICT_V = {"en":"931e0f3bb3","es":"21dc39fd99"};
+  const DICT_V = {"en":"7ff0b527c3","es":"d19cdd36e9"};
   // </dict-v>
   const LANGS = ["fr","en","es"];
   const NAMES = {fr:"Français",en:"English",es:"Español"};
@@ -850,7 +850,7 @@ ul.kit li::before{content:"✓";width:26px;height:26px;border-radius:50%;backgro
   </div>
   <div class="tablewrap"><table>
     <caption class="sr">Comparaison des heures de départ</caption>
-    <thead><tr><th scope="col">Départ</th><th scope="col">Avis</th><th scope="col">Pluie</th><th scope="col">Vent moyen</th><th scope="col">Ressenti mini</th><th scope="col">De nuit</th><th scope="col">Retour</th></tr></thead>
+    <thead><tr><th scope="col">Départ</th><th scope="col">Avis</th><th scope="col">Pluie</th><th scope="col">Vent moyen</th><th scope="col">Ressenti</th><th scope="col">De nuit</th><th scope="col">Retour</th></tr></thead>
     <tbody id="cands"></tbody>
   </table></div>
 </section>
@@ -1530,20 +1530,21 @@ function isNight(sun,t){const m=((t%1440)+1440)%1440;return m<sun.rise||m>sun.se
 // ---------- évaluation d'un départ ----------
 function evaluate(r,M,pause,W,start,sun){
   const tl=timeline(r,M,pause,W,start),T=tl.T;
-  let rain=0,wet=0,headSum=0,wsSum=0,len=0,appMin=99,gustMax=0,dark=0,ice=0,iceKm=0,wetKm=0,fk=0,dk=0,tSum=0,tN=0;
+  let rain=0,wet=0,headSum=0,wsSum=0,len=0,appMin=99,gustMax=0,dark=0,ice=0,iceKm=0,wetKm=0,fk=0,dk=0,tSum=0,tN=0,chaud=-99,tChaud=null,chauffe=0;
   const step=Math.max(1,Math.floor(r.pts.length/300));
   for(let i=step;i<r.pts.length;i+=step){
     const p=r.pts[i],t=start+T[i],dt=T[i]-T[i-step],L=p.d-r.pts[i-step].d,w=wx(W,p.d,t);
     rain+=w.rain*dt/60; if(w.rain>=0.1)wet+=dt;
     const hc=w.ws*Math.cos(rad(w.wd-p.brg));headSum+=hc*L;wsSum+=w.ws*L;len+=L;if(hc>3)fk+=L;else if(hc<-3)dk+=L;
-    appMin=Math.min(appMin,w.app);gustMax=Math.max(gustMax,w.gust);tSum+=w.temp;tN++;
+    appMin=Math.min(appMin,w.app);if(w.app>chaud){chaud=w.app;tChaud=t}chauffe+=Math.max(0,w.app-30)*dt/60;gustMax=Math.max(gustMax,w.gust);tSum+=w.temp;tN++;
     if(isNight(sun,t))dark+=dt;
     if(w.road){if(w.road.l>=3){ice+=dt;iceKm+=L}else if(w.road.l>=1)wetKm+=L}
   }
   const head=headSum/len,ws=wsSum/len,dur=T[T.length-1];
   // head : composante nette face/dos (proche de 0 sur une boucle) ; ws : force moyenne du vent rencontré
-  const score=rain*6+wet/60*3+dark*0.25+Math.max(0,head)*0.6+Math.max(0,ws-15)*0.15+Math.max(0,2-appMin)*1.2+Math.max(0,gustMax-45)*0.4+ice*0.15;
-  return {start,end:start+dur,dur,T,kj:tl.kj,rain,wet,head,ws,appMin,gustMax,dark,ice,iceKm,wetKm,fk,dk,tAvg:tN?tSum/tN:15,score};
+  // chaud : ressenti maxi, à tChaud ; chauffe : degrés-heures de ressenti au-dessus de 30 °C (mêmes règles dans les applications)
+  const score=rain*6+wet/60*3+dark*0.25+Math.max(0,head)*0.6+Math.max(0,ws-15)*0.15+Math.max(0,2-appMin)*1.2+Math.max(0,gustMax-45)*0.4+ice*0.15+chauffe;
+  return {start,end:start+dur,dur,T,kj:tl.kj,rain,wet,head,ws,appMin,gustMax,dark,ice,iceKm,wetKm,fk,dk,tAvg:tN?tSum/tN:15,chaud,tChaud,chauffe,score};
 }
 
 
@@ -2109,11 +2110,11 @@ window.Alertes=(function(){
     const box=$("alerteBox");if(!box)return;
     if(!courante||Date.parse(courante.jour+"T00:00")+courante.start*6e4<Date.now()+15*6e4){box.hidden=true;return}
     let h="";const s=deja();
-    if(s)h='<b>Alertes activées pour cette sortie</b><p>Vous recevrez une notification si la pluie, le vent ou le verglas changent la donne, jusqu\'au départ.</p><button class="btn ghost" type="button" data-al="stop" data-id="'+esc(s.id)+'">Arrêter les alertes</button>';
+    if(s)h='<b>Alertes activées pour cette sortie</b><p>Vous recevrez une notification si la pluie, le vent, la chaleur ou le verglas changent la donne, jusqu\'au départ.</p><button class="btn ghost" type="button" data-al="stop" data-id="'+esc(s.id)+'">Arrêter les alertes</button>';
     else if(!possible())h=ios&&!installee()
       ?'<b>Me prévenir si la météo change</b><p>Sur iPhone, les alertes marchent depuis l\'appli : ajoutez-la à l\'écran d\'accueil, puis refaites l\'analyse dans l\'appli.</p><button class="btn ghost" type="button" data-install>Installer l\'appli</button>'
       :'<b>Me prévenir si la météo change</b><p>'+(ios?"Les alertes demandent iOS 16.4 ou plus récent.":"Ce navigateur ne sait pas recevoir de notifications.")+'</p>';
-    else h='<b>Me prévenir si la météo change</b><p>Une notification si la pluie, le vent ou le verglas changent la donne avant le départ.</p><button class="btn primary" type="button" data-al="go"'+(occupe?" disabled":"")+'>Me prévenir</button><p class="note">Le nom du parcours, quelques points (à 1 km près), l\'heure et l\'adresse de notification de l\'appareil sont enregistrés, puis effacés au départ. <a href="mentions-legales.html#confidentialite">Confidentialité</a></p>';
+    else h='<b>Me prévenir si la météo change</b><p>Une notification si la pluie, le vent, la chaleur ou le verglas changent la donne avant le départ.</p><button class="btn primary" type="button" data-al="go"'+(occupe?" disabled":"")+'>Me prévenir</button><p class="note">Le nom du parcours, quelques points (à 1 km près), l\'heure et l\'adresse de notification de l\'appareil sont enregistrés, puis effacés au départ. <a href="mentions-legales.html#confidentialite">Confidentialité</a></p>';
     box.innerHTML=h+'<p class="note'+(err?" err":"")+'" role="status">'+(msg||"")+'</p>';box.hidden=false;
   }
 
@@ -2254,8 +2255,8 @@ function render(r,T,W,model,best,cands,sun,date,alt){
   const dur=T[T.length-1];
   const dayLabel=$("day").selectedOptions[0].textContent;
   $("vDay").textContent=dayLabel+" · "+nf(r.total/1000,1)+" km";
-  const good=best.rain<0.2&&best.dark<10&&best.appMin>=0&&best.gustMax<45&&best.ice<1;
-  const meh=best.rain<2&&best.dark<45&&best.ice<15;
+  const good=best.rain<0.2&&best.dark<10&&best.appMin>=0&&best.gustMax<45&&best.ice<1&&best.chaud<30;
+  const meh=best.rain<2&&best.dark<45&&best.ice<15&&best.chaud<35;
   const k=good?"ok":meh?"warn":"bad";
   $("vCard").className="panel vcard "+k;
   $("vPill").className="pill "+k;
@@ -2266,6 +2267,8 @@ function render(r,T,W,model,best,cands,sun,date,alt){
   parts.push(best.rain<0.1?"Pas de pluie attendue sur le parcours.":best.rain<1?"Un peu de bruine possible (environ "+nf(best.rain,1)+" mm).":"Environ "+nf(best.rain,1)+" mm de pluie sur la sortie, pendant à peu près "+Math.round(best.wet)+" min.");
   if(best.ice>=1)parts.push("Risque de verglas ou de givre sur environ "+nf(Math.max(1,best.iceKm/1000))+" km (route humide autour de 0 °C) : prudence dans les descentes, à l'ombre et sur les ponts.");
   else if(best.wetKm>=2000&&best.rain<0.1)parts.push("Routes encore humides sur environ "+nf(best.wetKm/1000)+" km après la pluie des heures précédentes.");
+  if(best.chaud>=35)parts.push("Forte chaleur : jusqu'à "+nf(best.chaud)+" °C ressentis vers "+fmtH(best.tChaud)+", risque de coup de chaud.");
+  else if(best.chaud>=30)parts.push("Chaleur : jusqu'à "+nf(best.chaud)+" °C ressentis vers "+fmtH(best.tChaud)+", buvez souvent.");
   if(best.dark>5)parts.push("Environ "+(best.dark>=120?fmtDur(best.dark):Math.round(best.dark)+" min")+" de nuit : éclairage indispensable.");
   const ww=dur-CTX.noWind;
   if(Math.abs(ww)>=3)parts.push(ww>0?"Le vent vous coûte environ "+Math.round(ww)+" min par rapport à un jour sans vent.":"Le vent vous fait gagner environ "+Math.round(-ww)+" min.");
@@ -2274,7 +2277,8 @@ function render(r,T,W,model,best,cands,sun,date,alt){
     if(best.rain-alt.rain>=0.2)why.push(alt.rain<0.1?"sans pluie":nf(alt.rain,1)+" mm de pluie au lieu de "+nf(best.rain,1));
     if(best.ice-alt.ice>=5)why.push(alt.ice<1?"sans route glissante":"moins de route glissante");
     if(best.dark-alt.dark>=10)why.push(alt.dark<5?"de jour":"moins de nuit");
-    if(alt.appMin-best.appMin>=2)why.push("ressenti "+nf(alt.appMin)+" °C au lieu de "+nf(best.appMin));
+    if(best.chaud>=30&&best.chaud-alt.chaud>=2)why.push("jusqu'à "+nf(alt.chaud)+" °C ressentis au lieu de "+nf(best.chaud));
+    else if(alt.appMin-best.appMin>=2)why.push("ressenti "+nf(alt.appMin)+" °C au lieu de "+nf(best.appMin));
     if(best.dur-alt.dur>=5)why.push(Math.round(best.dur-alt.dur)+" min de moins grâce au vent");
     parts.push("Si vous êtes libre, partir à "+fmtH(alt.start)+" serait plus favorable"+(why.length?" ("+why.join(", ")+")":"")+".")}else parts.push("C'est aussi l'un des meilleurs créneaux de la journée.");}
   else if(worst.score-best.score>3)parts.push("À éviter : un départ à "+fmtH(worst.start)+".");
@@ -2282,7 +2286,7 @@ function render(r,T,W,model,best,cands,sun,date,alt){
   $("routeStats").innerHTML=`<span><b>${nf(r.total/1000,1)} km</b></span>`+(r.hasEle?`<span><b>${nf(r.up)} m</b> D+</span>`:"")+`<span>${r.loop?"Boucle":"Aller simple"}</span><span>Lever <b>${fmtH(sun.rise)}</b> · coucher <b>${fmtH(sun.set)}</b></span>`;
   const fkm=Math.round(best.fk/1000),dkm=Math.round(best.dk/1000);
   const hw=fkm<1&&dkm<1?"surtout de travers":dkm<1?"de face sur "+fkm+" km":fkm<1?"de dos sur "+dkm+" km":"de face sur "+fkm+" km, de dos sur "+dkm+" km";
-  $("vKv").innerHTML=`<div><dt>Ressenti mini</dt><dd>${nf(best.appMin)} °C<small>au plus froid de la sortie</small></dd></div><div><dt>Vent moyen</dt><dd style="color:var(--${best.head>1?"head":best.head<-1?"tail":"fg"})">${nf(best.ws)} km/h<small>${hw}</small></dd></div><div><dt>Rafales</dt><dd>${nf(best.gustMax)} km/h<small>au maximum</small></dd></div><div><dt>Pluie</dt><dd style="color:var(--${best.rain>=0.1?"rain":"fg"})">${nf(best.rain,1)} mm<small>${best.rain<0.1?"pendant la sortie":"pendant "+Math.round(best.wet)+" min"}</small></dd></div><div><dt>De nuit</dt><dd>${best.dark>=120?fmtDur(best.dark):Math.round(best.dark)+" min"}<small>${best.dark>0?"éclairage obligatoire":"tout de jour"}</small></dd></div><div><dt>Durée</dt><dd>${fmtDur(dur)}<small>pauses comprises</small></dd></div><div><dt>Chaussée</dt><dd style="color:var(--${best.ice>=1?"head":best.wetKm>=500||best.rain>=0.1?"rain":"fg"})">${best.ice>=1?"Verglas":best.rain>=0.1?"Mouillée":best.wetKm>=500?"Humide":"Sèche"}<small>${best.ice>=1?"risque sur "+nf(Math.max(1,best.iceKm/1000))+" km":best.wetKm>=500?"sur "+nf(best.wetKm/1000)+" km":"pas de pluie avant le départ"}</small></dd></div><div><dt>Énergie</dt><dd>${nf(Math.round(best.kj/50)*50)} kcal<small>environ ${nf(best.kj*1000/((dur-CTX.pause)*60))} W de moyenne</small></dd></div>`;
+  $("vKv").innerHTML=`<div>${best.chaud>=30?`<dt>Ressenti maxi</dt><dd style="color:var(--head)">${nf(best.chaud)} °C<small>au plus chaud de la sortie</small></dd>`:`<dt>Ressenti mini</dt><dd>${nf(best.appMin)} °C<small>au plus froid de la sortie</small></dd>`}</div><div><dt>Vent moyen</dt><dd style="color:var(--${best.head>1?"head":best.head<-1?"tail":"fg"})">${nf(best.ws)} km/h<small>${hw}</small></dd></div><div><dt>Rafales</dt><dd>${nf(best.gustMax)} km/h<small>au maximum</small></dd></div><div><dt>Pluie</dt><dd style="color:var(--${best.rain>=0.1?"rain":"fg"})">${nf(best.rain,1)} mm<small>${best.rain<0.1?"pendant la sortie":"pendant "+Math.round(best.wet)+" min"}</small></dd></div><div><dt>De nuit</dt><dd>${best.dark>=120?fmtDur(best.dark):Math.round(best.dark)+" min"}<small>${best.dark>0?"éclairage obligatoire":"tout de jour"}</small></dd></div><div><dt>Durée</dt><dd>${fmtDur(dur)}<small>pauses comprises</small></dd></div><div><dt>Chaussée</dt><dd style="color:var(--${best.ice>=1?"head":best.wetKm>=500||best.rain>=0.1?"rain":"fg"})">${best.ice>=1?"Verglas":best.rain>=0.1?"Mouillée":best.wetKm>=500?"Humide":"Sèche"}<small>${best.ice>=1?"risque sur "+nf(Math.max(1,best.iceKm/1000))+" km":best.wetKm>=500?"sur "+nf(best.wetKm/1000)+" km":"pas de pluie avant le départ"}</small></dd></div><div><dt>Énergie</dt><dd>${nf(Math.round(best.kj/50)*50)} kcal<small>environ ${nf(best.kj*1000/((dur-CTX.pause)*60))} W de moyenne</small></dd></div>`;
   // frise
   const tl=$("tl");tl.innerHTML="";const s0=Math.max(0,Math.min(sun.rise-60,best.start-30)),s1=Math.max(Math.min(24*60,sun.set+60),best.end+30);
   const pc=m=>(m-s0)/(s1-s0)*100;
@@ -2305,7 +2309,7 @@ function render(r,T,W,model,best,cands,sun,date,alt){
   const rec=alt||best;
   for(const c of cands){const tr=document.createElement("tr");if(c.start===best.start)tr.className="best";
     const av=c.start===rec.start?'<span class="pill ok">Recommandé</span>':alt&&c.start===best.start?'<span class="pill warn">Votre départ</span>':c.score<=okLimit+0.5?'<span class="pill ok">Possible</span>':c.score-bestScore<6?'<span class="pill warn">Moins bien</span>':'<span class="pill bad">À éviter</span>';
-    tr.innerHTML=`<td class="num">${fmtH(c.start)}</td><td>${av}</td><td class="num">${c.rain<0.05?"—":nf(c.rain,1)+" mm"}</td><td class="num">${nf(c.ws)} km/h</td><td class="num">${nf(c.appMin)} °C</td><td class="num">${c.dark>0?Math.round(c.dark)+" min":"—"}</td><td class="num">${fmtH(c.end)}</td>`;
+    tr.innerHTML=`<td class="num">${fmtH(c.start)}</td><td>${av}</td><td class="num">${c.rain<0.05?"—":nf(c.rain,1)+" mm"}</td><td class="num">${nf(c.ws)} km/h</td><td class="num">${c.chaud>=30?nf(c.chaud)+" °C maxi":nf(c.appMin)+" °C mini"}</td><td class="num">${c.dark>0?Math.round(c.dark)+" min":"—"}</td><td class="num">${fmtH(c.end)}</td>`;
     tb.appendChild(tr)}
   // tronçons
   const nSeg=Math.max(4,Math.min(14,Math.round(r.total/8000)));const segLen=r.total/nSeg;const segs=[];
@@ -2852,7 +2856,7 @@ function buildShare(r,b,sun,dayLabel,model,W,T,alt){
   L.push("");
   if(b.ice>=1)L.push("🧊 Risque de verglas ou de givre sur environ "+nf(Math.max(1,b.iceKm/1000))+" km : prudence à l'ombre et dans les descentes");
   else if(b.wetKm>=2000&&!rg.length)L.push("💧 Routes encore humides sur environ "+nf(b.wetKm/1000)+" km : garde-boue conseillés");
-  L.push("🌡️ Ressenti : "+nf(b.appMin)+" °C au plus froid");
+  L.push("🌡️ Ressenti : "+(b.chaud>=30?nf(b.chaud)+" °C au plus chaud":nf(b.appMin)+" °C au plus froid"));
   if(b.dark>5)L.push("🔦 "+Math.round(b.dark)+" min de nuit : lumières obligatoires");
   const kit=[...document.querySelectorAll("#kit li")].map(li=>li.textContent);
   if(kit.length)L.push("👕 "+kit[0]);
@@ -2942,12 +2946,14 @@ function drawProfile(r,T,W,best){
 }
 function kit(b,r){
   const a=b.appMin,L=[];
-  $("kitLab").textContent="ressenti mini "+nf(a)+" °C";
+  $("kitLab").textContent=b.chaud>=30?"ressenti maxi "+nf(b.chaud)+" °C":"ressenti mini "+nf(a)+" °C";
   if(a>=18)L.push("Cuissard court et maillot léger. Crème solaire si le ciel est dégagé.");
   else if(a>=12)L.push("Cuissard court avec jambières ou corsaire, maillot manches courtes et manchettes.");
   else if(a>=6)L.push("Collant long, maillot manches longues, coupe-vent pour les descentes.");
   else if(a>=1)L.push("Tenue d'hiver : collant long thermique, sous-vêtement chaud, veste hiver.");
   else L.push("Grand froid : tenue d'hiver complète, cagoule ou tour de cou, et attention au verglas sur les routes humides ou à l'ombre.");
+  if(b.chaud>=30)L.push("Casquette sous le casque, maillot clair et bien aéré.");
+  if(b.chaud>=35)L.push("Forte chaleur : arrosez nuque et avant-bras, arrêtez-vous à l'ombre au premier vertige.");
   if(a<10)L.push(a<4?"Gants d'hiver épais et couvre-chaussures néoprène.":"Gants longs et couvre-chaussures légers.");
   if(b.rain>=0.3)L.push("Veste imperméable, garde-boue et couvre-chaussures : environ "+nf(b.rain,1)+" mm attendus.");
   else if(b.wet>0)L.push("Une veste déperlante dans la poche : quelques gouttes possibles.");
@@ -2956,19 +2962,19 @@ function kit(b,r){
   if(b.ice>=1)L.push("Verglas possible : pneus dégonflés de 0,5 bar, pas de petites routes forestières, freinage en ligne droite avant les virages.");
   else if(b.wetKm>=2000&&b.rain<0.3)L.push("Routes humides : garde-boue (le groupe vous remerciera) et pneus un peu moins gonflés.");
   if(a<8)L.push("Boisson tiède dans le bidon et une barre de plus : on brûle davantage par temps froid.");
-  else if(a>24)L.push("Deux bidons au moins, et un arrêt pour remplir sur les longues sorties.");
+  else if(a>24||b.chaud>=30)L.push("Deux bidons au moins, et un arrêt pour remplir sur les longues sorties.");
   $("kit").innerHTML=L.map(x=>`<li>${x}</li>`).join("");
 }
 
 function fuel(b,r){
   const mov=Math.max(0.25,(b.dur-CTX.pause)/60),T=b.tAvg,L=[];
-  const mlh=T<10?450:T<18?550:T<24?700:850;
+  const mlh=b.chaud>=30?1000:T<10?450:T<18?550:T<24?700:850;
   const litres=mlh*mov/1000,bid=Math.max(1,Math.ceil(litres/0.6));
   L.push("Environ "+nf(litres,1)+" L d'eau ("+nf(mlh)+" mL par heure à "+nf(T)+" °C de moyenne) : "+(bid<=2?bid+" bidon"+(bid>1?"s":"")+" de 600 mL.":"2 bidons et "+(bid-2)+" plein"+(bid>3?"s":"")+" en route : repérez une fontaine, un café ou une boulangerie vers le km "+nf(r.total/1000/2)+"."));
   if(mov>=1.5){const g=Math.round(mov*45/5)*5;L.push("Environ "+g+" g de glucides pendant la sortie, soit "+Math.max(2,Math.round(g/25))+" barres, gels ou pâtes de fruits. Commencez avant la première heure, puis toutes les 30 à 40 min.")}
   else L.push("Sortie courte : un petit en-cas dans la poche suffit.");
   if(T<8)L.push("Par temps froid on boit moins mais on transpire autant : une boisson tiède aide à boire régulièrement.");
-  else if(T>=25)L.push("Ajoutez des sels minéraux dans un bidon sur deux, et mouillez la casquette aux arrêts.");
+  else if(T>=25||b.chaud>=30)L.push("Ajoutez des sels minéraux dans un bidon sur deux, et mouillez la casquette aux arrêts.");
   L.push("Énergie dépensée : environ "+nf(Math.round(b.kj/50)*50)+" kcal, soit "+nf(b.kj*1000/(mov*3600))+" W de moyenne estimés avec votre vitesse et votre poids.");
   $("fuel").innerHTML=L.map(x=>`<li>${x}</li>`).join("");
 }

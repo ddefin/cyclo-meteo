@@ -3,12 +3,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import { chiffrer, jeton, nouvellesCles, serviceConnu, b64 } from "../../supabase/functions/alertes/push.js";
-import { resumer, comparer, instant, silence, prochaine, messageAlerte, messageAccueil } from "../../supabase/functions/alertes/meteo.js";
+import { resumer, comparer, completer, instant, silence, prochaine, messageAlerte, messageAccueil } from "../../supabase/functions/alertes/meteo.js";
 
 const S = { id: "x", langue: "fr", titre: "Boucle 92 km", jour: "2026-12-27", depart_min: 540, duree_min: 240, points: [{ lat: 48.8, lon: 2.8, t: 0 }, { lat: 48.9, lon: 3, t: 120 }] };
 const heures = Array.from({ length: 72 }, (_, i) => new Date(Date.parse("2026-12-26T00:00Z") + i * 36e5).toISOString().slice(0, 16));
 const meteo = (o = {}) => S.points.map(() => {
-  const h = { time: heures, precipitation: heures.map(() => 0), wind_gusts_10m: heures.map(() => 30), temperature_2m: heures.map(() => 8), relative_humidity_2m: heures.map(() => 70), dew_point_2m: heures.map(() => 3), is_day: heures.map(() => 1) };
+  const h = { time: heures, precipitation: heures.map(() => 0), wind_gusts_10m: heures.map(() => 30), temperature_2m: heures.map(() => 8), apparent_temperature: heures.map(() => 6), relative_humidity_2m: heures.map(() => 70), dew_point_2m: heures.map(() => 3), is_day: heures.map(() => 1) };
   for (const k in o) for (const t in o[k]) h[k][heures.indexOf(t)] = o[k][t];
   return { hourly: h };
 });
@@ -55,8 +55,20 @@ test("verglas : route humide et 0 °C", () => {
   const m = messageAlerte(S, resumer(S, meteo()), r, comparer(resumer(S, meteo()), r));
   assert.equal(m.titre, "La météo se dégrade"); assert.match(m.corps, /Risque de verglas vers 9 h 00/);
 });
+test("chaleur : paliers 30, 35 et 40, écart de 2 °C, sortie d'avant le suivi", () => {
+  const b = resumer(S, meteo()), c = resumer(S, meteo({ apparent_temperature: { "2026-12-27T11:00": 36.4 } }));
+  assert.equal(c.chaud, 36); assert.equal(c.tChaud, 660);
+  assert.deepEqual(comparer(b, c), [{ quoi: "chaleur", pire: true }]);
+  assert.match(messageAlerte(S, b, c, comparer(b, c)).corps, /Chaleur : 36 °C ressentis au lieu de 6, vers 11 h 00\./);
+  assert.match(messageAlerte(S, c, { ...c, chaud: 28 }, comparer(c, { ...c, chaud: 28 })).corps, /ça redescend à 28 °C ressentis \(36 avant\)/);
+  assert.deepEqual(comparer({ ...b, chaud: 29 }, { ...b, chaud: 30 }), []);
+  assert.deepEqual(comparer({ ...b, chaud: 31 }, { ...b, chaud: 34 }), []);
+  assert.match(messageAccueil(S, c).corps, /, 36 °C ressentis/);
+  const { chaud, tChaud, ...ancien } = b;
+  assert.deepEqual(comparer(ancien, c), []); assert.equal(completer(ancien, c).chaud, 36); assert.equal(completer(b, c), null);
+});
 test("messages dans les trois langues", () => {
-  const a = resumer(S, meteo()), b = { ...a, pluie: 4.2, tPluie: 645, rafale: 62, tRafale: 700 };
+  const a = resumer(S, meteo()), b = { ...a, pluie: 4.2, tPluie: 645, rafale: 62, tRafale: 700, chaud: 37, tChaud: 720 };
   for (const langue of ["fr", "en", "es"]) {
     const m = messageAlerte({ ...S, langue }, a, b, comparer(a, b)); console.log(m.titre, "|", m.corps.replace("\n", " / "));
     console.log(messageAccueil({ ...S, langue }, a).corps.replace("\n", " / "));
