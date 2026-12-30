@@ -1433,6 +1433,8 @@ function reverseRoute(r){
   const trace=r.trace&&r.trace.slice().reverse().map(p=>({...p,d:r.total-p.d}));
   return {...r,pts,trace,up:r.dn,dn:r.up,reversed:!r.reversed};
 }
+// La prévision W d'une boucle, pour la rouler dans l'autre sens : mêmes points, distances comptées depuis l'autre bout.
+function reverseWeather(W,total){return W.map(w=>({...w,d:total-w.d}))}
 
 // ---------- météo ----------
 function samplePoints(r){
@@ -3047,15 +3049,15 @@ $("form").addEventListener("submit",async e=>{
     const sun={rise:toMin(W[0].sunrise),set:toMin(W[0].sunset)};
     const starts=[];for(let s=Math.ceil(e0/30)*30;s<=e1;s+=30)starts.push(s);
     if(!starts.length)starts.push(e0);
-    const run=(r,s)=>evaluate(r,M,pause,W,s,sun);
-    const pick=(r)=>starts.map(s=>run(r,s));
+    const run=(r,s,w=W)=>evaluate(r,M,pause,w,s,sun);
+    const pick=(r,w)=>starts.map(s=>run(r,s,w));
     const cands=pick(route);
     const best=cands.reduce((a,b)=>b.score<a.score?b:a);
     CTX={noWind:dur,pause,rev:null};LU={recu,vieux};
     let chosen=best;
     if(fx){const f=tm(fx);chosen=cands.find(c=>c.start===f)||run(route,f)}
-    if(route.loop){const rr=reverseRoute(route);
-      const rc=fx?run(rr,tm(fx)):pick(rr).reduce((a,b)=>b.score<a.score?b:a);
+    if(route.loop){const rr=reverseRoute(route),rw=reverseWeather(W,route.total);
+      const rc=fx?run(rr,tm(fx),rw):pick(rr,rw).reduce((a,b)=>b.score<a.score?b:a);
       CTX.rev={r:rr,c:rc}}
     render(route,chosen.T,W,model,chosen,cands,sun,date,fx?best:null);
     Alertes.proposer(route,chosen.T,date,chosen.start,chosen.dur);

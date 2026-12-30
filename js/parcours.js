@@ -66,6 +66,8 @@ function reverseRoute(r){
   const trace=r.trace&&r.trace.slice().reverse().map(p=>({...p,d:r.total-p.d}));
   return {...r,pts,trace,up:r.dn,dn:r.up,reversed:!r.reversed};
 }
+// La prévision W d'une boucle, pour la rouler dans l'autre sens : mêmes points, distances comptées depuis l'autre bout.
+function reverseWeather(W,total){return W.map(w=>({...w,d:total-w.d}))}
 
 // ---------- météo ----------
 function samplePoints(r){
