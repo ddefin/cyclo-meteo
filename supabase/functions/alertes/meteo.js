@@ -20,27 +20,28 @@ export function urlMeteo(s, maintenant = Date.now()) {
   return u;
 }
 
-// Météo-France sous-estime les orages : on lit aussi ceux du meilleur modèle disponible, comme le site. null en cas d'échec.
-export function urlOrages(u) {
+// Météo-France sous-estime les orages et ne donne jamais de brouillard : on lit aussi le temps du meilleur modèle
+// disponible, comme le site. null en cas d'échec.
+export function urlCiel(u) {
   const o = new URL(u); o.searchParams.set("hourly", "weather_code"); o.searchParams.delete("models"); return o;
 }
-async function lireOrages(u) {
+async function lireCiel(u) {
   try {
-    const r = await fetch(urlOrages(u), { signal: AbortSignal.timeout(8000) });
+    const r = await fetch(urlCiel(u), { signal: AbortSignal.timeout(8000) });
     if (!r.ok) { await r.body?.cancel(); return null; }
     const j = await r.json();
     return Array.isArray(j) ? j : [j];
   } catch { return null; }
 }
-export function ajouterOrages(meteo, autre) {
-  meteo.forEach((m, k) => { m.orages = autre?.[k]?.hourly?.time?.[0] === m.hourly.time[0] ? autre[k].hourly.weather_code : null; });
+export function ajouterCiel(meteo, autre) {
+  meteo.forEach((m, k) => { m.ciel = autre?.[k]?.hourly?.time?.[0] === m.hourly.time[0] ? autre[k].hourly.weather_code : null; });
   return meteo;
 }
 
 export async function lireMeteo(s) {
-  const u = urlMeteo(s), fr = u.searchParams.get("models") === "meteofrance_seamless", autre = fr ? lireOrages(u) : null;
+  const u = urlMeteo(s), fr = u.searchParams.get("models") === "meteofrance_seamless", autre = fr ? lireCiel(u) : null;
   const m = await lirePrevision(u);
-  return fr ? ajouterOrages(m, await autre) : m;
+  return fr ? ajouterCiel(m, await autre) : m;
 }
 async function lirePrevision(u) {
   let err;
@@ -67,9 +68,11 @@ export function instant(jour, min, fuseau) {
   return t;
 }
 
-// Cumul de pluie, minutes d'orage possible (null si on n'a pas pu le savoir), rafale la plus forte, ressenti le plus chaud et pire état de la route, par pas de 10 min le long du parcours.
+const estBrume = c => c === 45 || c === 48;
+const PRESENT = 20; // minutes sur le parcours à partir desquelles un orage ou du brouillard compte
+// Cumul de pluie, minutes d'orage et de brouillard (null si on n'a pas pu le savoir), rafale la plus forte, ressenti le plus chaud et pire état de la route, par pas de 10 min le long du parcours.
 export function resumer(s, meteo) {
-  let pluie = 0, rafale = 0, froid = 99, route = 0, manque = 0, n = 0, tPluie = null, tRafale = null, tRoute = null, chaud = null, tChaud = null, orage = 0, tOrage = null, doute = false;
+  let pluie = 0, rafale = 0, froid = 99, route = 0, manque = 0, n = 0, tPluie = null, tRafale = null, tRoute = null, chaud = null, tChaud = null, orage = 0, tOrage = null, brume = 0, tBrume = null, doute = false;
   const debut = meteo[0].hourly.time.indexOf(s.jour + "T00:00");
   if (debut < 0) throw new Error("prévision incomplète");
   for (let t = 0; t < s.duree_min; t += 10) {
@@ -85,13 +88,16 @@ export function resumer(s, meteo) {
     froid = Math.min(froid, T);
     const R = h.apparent_temperature?.[i];
     if (R != null && (chaud == null || R > chaud)) { chaud = R; tChaud = quand; }
-    const a = h.weather_code?.[i], b = meteo[k].orages === undefined ? a : meteo[k].orages?.[i];
-    if (a >= 95 || b >= 95) { orage += pas; tOrage ??= quand; } else if (a == null || b == null) doute = true;
+    const a = h.weather_code?.[i], b = meteo[k].ciel === undefined ? a : meteo[k].ciel?.[i];
+    if (a == null || b == null) doute = true;
+    if (a >= 95 || b >= 95) { orage += pas; tOrage ??= quand; }
+    // une pluie ou une neige annoncée par Météo-France passe avant le brouillard de l'autre modèle
+    else if (estBrume(b) && !(a >= 51)) { brume += pas; tBrume ??= quand; }
     const e = Chaussee.etat(h, i), r = e && e.l >= 3 ? e.l - 2 : 0; // 1 givre, 2 verglas
     if (r > route) { route = r; tRoute = quand; }
   }
   if (!n || manque > n / 4) throw new Error("prévision incomplète");
-  return { pluie: Math.round(pluie * 10) / 10, rafale: Math.round(rafale), froid: Math.round(froid), route, chaud: chaud == null ? null : Math.round(chaud), orage: doute && orage < 20 ? null : orage, tOrage, tPluie, tRafale, tRoute, tChaud };
+  return { pluie: Math.round(pluie * 10) / 10, rafale: Math.round(rafale), froid: Math.round(froid), route, chaud: chaud == null ? null : Math.round(chaud), orage: doute && orage < PRESENT ? null : orage, tOrage, brume: doute && brume < PRESENT ? null : brume, tBrume, tPluie, tRafale, tRoute, tChaud };
 }
 
 const palier = (v, seuils) => seuils.filter(x => v >= x).length;
@@ -107,22 +113,26 @@ export function comparer(avant, apres) {
     const dc = apres.chaud - avant.chaud, nc = palier(apres.chaud, [30, 35, 40]) - palier(avant.chaud, [30, 35, 40]);
     if (nc && Math.abs(dc) >= 2) out.push({ quoi: "chaleur", pire: dc > 0 });
   }
-  // apparaît à partir de 20 min sur le parcours, ne disparaît que s'il n'en reste rien
-  if (avant.orage != null && apres.orage != null) {
-    if (avant.orage < 20 && apres.orage >= 20) out.push({ quoi: "orage", pire: true });
-    else if (avant.orage >= 20 && !apres.orage) out.push({ quoi: "orage", pire: false });
+  // orage et brouillard : apparaissent à partir de 20 min sur le parcours, ne disparaissent que s'il n'en reste rien
+  for (const q of ["orage", "brume"]) if (avant[q] != null && apres[q] != null) {
+    if (avant[q] < PRESENT && apres[q] >= PRESENT) out.push({ quoi: q, pire: true });
+    else if (avant[q] >= PRESENT && !apres[q]) out.push({ quoi: q, pire: false });
   }
   if (apres.route !== avant.route) out.push({ quoi: "route", pire: apres.route > avant.route });
   return out;
 }
-// Repère d'une ancienne sortie : il prend la première valeur connue de chaleur et d'orage, sans rien annoncer. null si rien à changer.
+// Repère d'une ancienne sortie : il prend la première valeur connue de chaleur, d'orage et de brouillard, sans rien annoncer. null si rien à changer.
 export function completer(repere, apres) {
   const r = { ...repere }; let change = false;
-  for (const [v, t] of [["chaud", "tChaud"], ["orage", "tOrage"]]) if (r[v] == null && apres[v] != null) { r[v] = apres[v]; r[t] = apres[t]; change = true; }
+  for (const [v, t] of [["chaud", "tChaud"], ["orage", "tOrage"], ["brume", "tBrume"]]) if (r[v] == null && apres[v] != null) { r[v] = apres[v]; r[t] = apres[t]; change = true; }
   return change ? r : null;
 }
 // Nouveau repère après un message : une valeur qu'on n'a pas pu lire cette fois garde la précédente.
-export const suivant = (repere, apres) => apres.orage == null && repere.orage != null ? { ...apres, orage: repere.orage, tOrage: repere.tOrage } : apres;
+export function suivant(repere, apres) {
+  const r = { ...apres };
+  for (const [v, t] of [["orage", "tOrage"], ["brume", "tBrume"]]) if (r[v] == null && repere[v] != null) { r[v] = repere[v]; r[t] = repere[t]; }
+  return r;
+}
 
 const T = {
   fr: {
@@ -130,30 +140,33 @@ const T = {
     pluie: (a, b, h) => b < 0.3 ? `Pluie : plus rien d'annoncé (${nb(a, "fr")} mm avant).` : `Pluie : ${nb(b, "fr")} mm au lieu de ${nb(a, "fr")}${h ? `, dès ${h}` : ""}.`,
     vent: (a, b, h) => `Rafales : ${b} km/h au lieu de ${a}${h ? `, vers ${h}` : ""}.`,
     chaleur: (a, b, h) => b < 30 ? `Chaleur : ça redescend à ${b} °C ressentis (${a} avant).` : `Chaleur : ${b} °C ressentis au lieu de ${a}${h ? `, vers ${h}` : ""}.`,
+    brume: (p, h) => p ? `Brouillard possible${h ? ` vers ${h}` : ""} : prenez vos feux.` : "Plus de brouillard prévu.",
     orage: (p, h) => p ? `Orage possible${h ? ` vers ${h}` : ""}.` : "Plus d'orage prévu.",
     route: (r, h) => r === 2 ? `Risque de verglas${h ? ` vers ${h}` : ""}.` : r === 1 ? `Givre possible${h ? ` vers ${h}` : ""}.` : "Plus de risque de verglas ni de givre.",
-    etat: s => `${s.pluie < 0.3 ? "Au sec" : `${nb(s.pluie, "fr")} mm de pluie`}${s.orage >= 20 ? ", orage possible" : ""}, rafales ${s.rafale} km/h${s.chaud >= 30 ? `, ${s.chaud} °C ressentis` : ""}${s.route === 2 ? ", risque de verglas" : s.route === 1 ? ", givre possible" : ""}. Vous serez prévenu si ça change.`,
-    attente: "Vous serez prévenu si la pluie, l'orage, le vent, la chaleur ou le verglas changent la donne.", jour: "fr-FR", h: m => heure(m, " h ")
+    etat: s => `${s.pluie < 0.3 ? "Au sec" : `${nb(s.pluie, "fr")} mm de pluie`}${s.orage >= PRESENT ? ", orage possible" : ""}${s.brume >= PRESENT ? ", brouillard possible" : ""}, rafales ${s.rafale} km/h${s.chaud >= 30 ? `, ${s.chaud} °C ressentis` : ""}${s.route === 2 ? ", risque de verglas" : s.route === 1 ? ", givre possible" : ""}. Vous serez prévenu si ça change.`,
+    attente: "Vous serez prévenu si la pluie, l'orage, le brouillard, le vent, la chaleur ou le verglas changent la donne.", jour: "fr-FR", h: m => heure(m, " h ")
   },
   en: {
     pire: "The weather is getting worse", mieux: "The weather is improving", change: "The weather is changing", ok: "Alerts on",
     pluie: (a, b, h) => b < 0.3 ? `Rain: none forecast any more (was ${nb(a, "en")} mm).` : `Rain: ${nb(b, "en")} mm instead of ${nb(a, "en")}${h ? `, from ${h}` : ""}.`,
     vent: (a, b, h) => `Gusts: ${b} km/h instead of ${a}${h ? `, around ${h}` : ""}.`,
     chaleur: (a, b, h) => b < 30 ? `Heat: easing to a feels-like of ${b} °C (was ${a}).` : `Heat: feels like ${b} °C instead of ${a}${h ? `, around ${h}` : ""}.`,
+    brume: (p, h) => p ? `Fog possible${h ? ` around ${h}` : ""}: take your lights.` : "No more fog forecast.",
     orage: (p, h) => p ? `Thunderstorm possible${h ? ` around ${h}` : ""}.` : "No more thunderstorm forecast.",
     route: (r, h) => r === 2 ? `Risk of black ice${h ? ` around ${h}` : ""}.` : r === 1 ? `Frost possible${h ? ` around ${h}` : ""}.` : "No more risk of ice or frost.",
-    etat: s => `${s.pluie < 0.3 ? "Dry" : `${nb(s.pluie, "en")} mm of rain`}${s.orage >= 20 ? ", thunderstorm possible" : ""}, gusts ${s.rafale} km/h${s.chaud >= 30 ? `, feels like ${s.chaud} °C` : ""}${s.route === 2 ? ", risk of black ice" : s.route === 1 ? ", frost possible" : ""}. You will be told if this changes.`,
-    attente: "You will be told if rain, thunderstorms, wind, heat or ice change the picture.", jour: "en-GB", h: m => heure(m, ":")
+    etat: s => `${s.pluie < 0.3 ? "Dry" : `${nb(s.pluie, "en")} mm of rain`}${s.orage >= PRESENT ? ", thunderstorm possible" : ""}${s.brume >= PRESENT ? ", fog possible" : ""}, gusts ${s.rafale} km/h${s.chaud >= 30 ? `, feels like ${s.chaud} °C` : ""}${s.route === 2 ? ", risk of black ice" : s.route === 1 ? ", frost possible" : ""}. You will be told if this changes.`,
+    attente: "You will be told if rain, thunderstorms, fog, wind, heat or ice change the picture.", jour: "en-GB", h: m => heure(m, ":")
   },
   es: {
     pire: "El tiempo empeora", mieux: "El tiempo mejora", change: "El tiempo cambia", ok: "Alertas activadas",
     pluie: (a, b, h) => b < 0.3 ? `Lluvia: ya no se prevé (antes ${nb(a, "es")} mm).` : `Lluvia: ${nb(b, "es")} mm en lugar de ${nb(a, "es")}${h ? `, desde las ${h}` : ""}.`,
     vent: (a, b, h) => `Rachas: ${b} km/h en lugar de ${a}${h ? `, hacia las ${h}` : ""}.`,
     chaleur: (a, b, h) => b < 30 ? `Calor: la sensación baja a ${b} °C (antes ${a}).` : `Calor: sensación de ${b} °C en lugar de ${a}${h ? `, hacia las ${h}` : ""}.`,
+    brume: (p, h) => p ? `Posible niebla${h ? ` hacia las ${h}` : ""}: lleva las luces.` : "Ya no se prevé niebla.",
     orage: (p, h) => p ? `Posible tormenta${h ? ` hacia las ${h}` : ""}.` : "Ya no se prevé tormenta.",
     route: (r, h) => r === 2 ? `Riesgo de hielo${h ? ` hacia las ${h}` : ""}.` : r === 1 ? `Posible escarcha${h ? ` hacia las ${h}` : ""}.` : "Ya no hay riesgo de hielo ni escarcha.",
-    etat: s => `${s.pluie < 0.3 ? "Seco" : `${nb(s.pluie, "es")} mm de lluvia`}${s.orage >= 20 ? ", posible tormenta" : ""}, rachas ${s.rafale} km/h${s.chaud >= 30 ? `, sensación de ${s.chaud} °C` : ""}${s.route === 2 ? ", riesgo de hielo" : s.route === 1 ? ", posible escarcha" : ""}. Recibirás un aviso si cambia.`,
-    attente: "Recibirás un aviso si la lluvia, la tormenta, el viento, el calor o el hielo cambian la situación.", jour: "es-ES", h: m => heure(m, ":")
+    etat: s => `${s.pluie < 0.3 ? "Seco" : `${nb(s.pluie, "es")} mm de lluvia`}${s.orage >= PRESENT ? ", posible tormenta" : ""}${s.brume >= PRESENT ? ", posible niebla" : ""}, rachas ${s.rafale} km/h${s.chaud >= 30 ? `, sensación de ${s.chaud} °C` : ""}${s.route === 2 ? ", riesgo de hielo" : s.route === 1 ? ", posible escarcha" : ""}. Recibirás un aviso si cambia.`,
+    attente: "Recibirás un aviso si la lluvia, la tormenta, la niebla, el viento, el calor o el hielo cambian la situación.", jour: "es-ES", h: m => heure(m, ":")
   }
 };
 const nb = (x, l) => x.toLocaleString(l, { maximumFractionDigits: 1 });
@@ -172,6 +185,7 @@ export function messageAlerte(s, avant, apres, chg) {
   const txt = ordre.map(c => c.quoi === "pluie" ? L.pluie(avant.pluie, apres.pluie, apres.tPluie != null && L.h(apres.tPluie))
     : c.quoi === "vent" ? L.vent(avant.rafale, apres.rafale, apres.tRafale != null && L.h(apres.tRafale))
       : c.quoi === "orage" ? L.orage(c.pire, apres.tOrage != null && L.h(apres.tOrage))
+      : c.quoi === "brume" ? L.brume(c.pire, apres.tBrume != null && L.h(apres.tBrume))
       : c.quoi === "chaleur" ? L.chaleur(avant.chaud, apres.chaud, apres.tChaud != null && L.h(apres.tChaud))
       : L.route(apres.route, apres.tRoute != null && L.h(apres.tRoute)));
   return { titre: pire && mieux ? L.change : pire ? L.pire : L.mieux, corps: entete(s, L) + "\n" + txt.join(" "), url: lien(s), tag: "sortie-" + s.id };
