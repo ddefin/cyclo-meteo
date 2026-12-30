@@ -1,9 +1,10 @@
 // Alertes de sortie de « La météo du cyclo » (Supabase Edge Function).
 // Le site enregistre une sortie ; la tâche planifiée revient toutes les 10 min, relit la prévision des sorties
-// dont l'heure est venue et prévient le téléphone si la pluie, la neige, l'orage, le brouillard, le vent, la chaleur ou le verglas changent la donne.
+// dont l'heure est venue et prévient le téléphone si la pluie, la neige, l'orage, le brouillard, le vent, la chaleur, le verglas ou la vigilance Météo-France changent la donne.
 import postgres from "npm:postgres@3.4.7";
 import { nouvellesCles, envoyer, serviceConnu, unb64 } from "./push.js";
 import { lireMeteo, resumer, comparer, completer, suivant, messageAlerte, messageAccueil, prochaine, silence, instant, LANGUES } from "./meteo.js";
+import { lireVigilance } from "./vigilance.js";
 
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL"), { prepare: false, max: 3, idle_timeout: 20 });
 const SITE = "https://www.lameteoducyclo.fr";
@@ -56,6 +57,7 @@ async function enregistrer(c) {
   catch (e) { console.warn("prévision absente à l'inscription :", e.message); } // la première vérification fixera le repère
   const depart = instant(s.jour, s.depart_min, fuseau);
   exiger(depart > Date.now() && depart < Date.now() + 16 * 864e5, "départ passé ou trop lointain");
+  if (etat) Object.assign(etat, await lireVigilance(s, null, depart));
   const [{ id }] = await sql`insert into prive.sorties (endpoint, p256dh, auth, langue, titre, jour, depart_min, duree_min, points, depart, repere, prochaine_verif)
     values (${s.endpoint}, ${s.p256dh}, ${s.auth}, ${s.langue}, ${s.titre}, ${s.jour}, ${s.depart_min}, ${s.duree_min}, ${sql.json(s.points)},
       ${new Date(depart)}, ${etat ? sql.json(etat) : null}, ${new Date(etat ? prochaine(depart) : Date.now() + 6e5)}) returning id`;
@@ -74,7 +76,8 @@ async function verifierUne(s, bilan) {
   s.jour = s.jour_txt;
   const depart = +new Date(s.depart);
   try {
-    const apres = resumer(s, await lireMeteo(s));
+    const [m, v] = await Promise.all([lireMeteo(s), lireVigilance(s, s.repere?.deps, depart)]);
+    const apres = { ...resumer(s, m), ...v };
     const suite = new Date(prochaine(depart));
     if (!s.repere) { await sql`update prive.sorties set repere = ${sql.json(apres)}, prochaine_verif = ${suite}, echecs = 0 where id = ${s.id}`; return; }
     const chg = comparer(s.repere, apres), complet = completer(s.repere, apres);
