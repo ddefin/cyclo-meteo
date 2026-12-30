@@ -103,7 +103,7 @@ async function fetchQuarts(pts,date,days){
 }
 // Brouillard et orages : les modèles de Météo-France ne donnent jamais le premier chez Open-Meteo (pas de code 45 ou 48)
 // et sous-estiment les seconds (codes 95 et plus, calculés avec peu d'indices). On les lit aussi dans le meilleur modèle disponible. Un tableau de codes par point, à partir de 0 h du jour. Facultatif, comme fetchQuarts.
-const estBrume=c=>c===45||c===48,estOrage=c=>c>=95;
+const estBrume=c=>c===45||c===48,estOrage=c=>c>=95,estNeige=c=>c>=71&&c<=77||c===85||c===86;
 async function fetchCiel(pts,date,fin){
   const u=new URL("https://api.open-meteo.com/v1/forecast");
   u.searchParams.set("latitude",pts.map(p=>p.lat.toFixed(4)).join(","));
@@ -146,6 +146,8 @@ async function fetchPoints(pts,date,days){
     for(const key in full)h[key]=full[key].slice(off,off+24*days);
     // Open-Meteo note à 15 h la pluie tombée entre 14 h et 15 h : on la range à l'heure où elle tombe
     h.precipitation=full.precipitation.slice(off+1,off+1+24*days);
+    // neige : le code noté à 15 h décrit aussi ce qui tombe entre 14 h et 15 h, on le range comme la pluie
+    h.neige=Array.from({length:24*days},(_,x)=>estNeige(full.weather_code[Math.min(off+x+1,full.weather_code.length-1)]));
     const q=Q&&Q[n];
     if(q)for(let x=0;x<24*days;x++){const v=q.slice(x*4,x*4+4);if(v.length===4&&v.every(a=>a!=null))h.precipitation[x]=v[0]+v[1]+v[2]+v[3]}
     // orage : un seul des deux modèles suffit ; brouillard : une pluie ou une neige annoncée par Météo-France garde son code
@@ -174,7 +176,9 @@ function wx(W,d,tMin){
   // tMin peut dépasser 24 h (sortie de nuit) : les tableaux couvrent alors plusieurs jours
   const h=best.h,N=h.temperature_2m.length-1,i=Math.max(0,Math.min(N,Math.floor(tMin/60))),j=Math.min(N,i+1),f=Math.max(0,Math.min(1,tMin/60-i));
   const L=k=>h[k][i]+(h[k][j]-h[k][i])*f;
-  return {temp:L("temperature_2m"),app:L("apparent_temperature"),rain:rainAt(best,tMin),
+  const rain=rainAt(best,tMin);
+  // rain : mm d'eau par heure, neige fondue comprise ; neige : vrai si ce qui tombe est de la neige
+  return {temp:L("temperature_2m"),app:L("apparent_temperature"),rain,neige:rain>=0.1&&!!(h.neige&&h.neige[i]),
     ws:L("wind_speed_10m"),wd:h.wind_direction_10m[Math.min(N,Math.round(tMin/60))],gust:L("wind_gusts_10m"),code:h.weather_code[Math.min(N,Math.round(tMin/60))],road:best.road?best.road[i]:null};
 }
 // nuit à la minute t (comptée depuis 0 h du jour de départ, peut dépasser 24 h) ; lever et coucher varient peu d'un jour à l'autre
@@ -184,7 +188,7 @@ function isNight(sun,t){const m=((t%1440)+1440)%1440;return m<sun.rise||m>sun.se
 // ---------- évaluation d'un départ ----------
 function evaluate(r,M,pause,W,start,sun){
   const tl=timeline(r,M,pause,W,start),T=tl.T;
-  let rain=0,wet=0,headSum=0,wsSum=0,len=0,appMin=99,gustMax=0,dark=0,ice=0,iceKm=0,wetKm=0,fk=0,dk=0,tSum=0,tN=0,chaud=-99,tChaud=null,chauffe=0,brume=0,brumeKm=0,tBrume=null,orage=0,orageKm=0,tOrage=null;
+  let rain=0,wet=0,headSum=0,wsSum=0,len=0,appMin=99,gustMax=0,dark=0,ice=0,iceKm=0,wetKm=0,fk=0,dk=0,tSum=0,tN=0,chaud=-99,tChaud=null,chauffe=0,brume=0,brumeKm=0,tBrume=null,orage=0,orageKm=0,tOrage=null,neige=0,neigeKm=0,neigeMm=0,tNeige=null;
   const step=Math.max(1,Math.floor(r.pts.length/300));
   for(let i=step;i<r.pts.length;i+=step){
     const p=r.pts[i],t=start+T[i],dt=T[i]-T[i-step],L=p.d-r.pts[i-step].d,w=wx(W,p.d,t);
@@ -192,6 +196,7 @@ function evaluate(r,M,pause,W,start,sun){
     const hc=w.ws*Math.cos(rad(w.wd-p.brg));headSum+=hc*L;wsSum+=w.ws*L;len+=L;if(hc>3)fk+=L;else if(hc<-3)dk+=L;
     appMin=Math.min(appMin,w.app);if(w.app>chaud){chaud=w.app;tChaud=t}chauffe+=Math.max(0,w.app-30)*dt/60;gustMax=Math.max(gustMax,w.gust);tSum+=w.temp;tN++;
     if(isNight(sun,t))dark+=dt;
+    if(w.neige){neige+=dt;neigeKm+=L;neigeMm+=w.rain*dt/60;tNeige??=t}
     if(estBrume(w.code)){brume+=dt;brumeKm+=L;tBrume??=t}
     if(estOrage(w.code)){orage+=dt;orageKm+=L;tOrage??=t}
     if(w.road){if(w.road.l>=3){ice+=dt;iceKm+=L}else if(w.road.l>=1)wetKm+=L}
@@ -199,8 +204,8 @@ function evaluate(r,M,pause,W,start,sun){
   const head=headSum/len,ws=wsSum/len,dur=T[T.length-1];
   // head : composante nette face/dos (proche de 0 sur une boucle) ; ws : force moyenne du vent rencontré
   // chaud : ressenti maxi, à tChaud ; chauffe : degrés-heures de ressenti au-dessus de 30 °C (mêmes règles dans les applications)
-  const score=rain*6+wet/60*3+dark*0.25+Math.max(0,head)*0.6+Math.max(0,ws-15)*0.15+Math.max(0,2-appMin)*1.2+Math.max(0,gustMax-45)*0.4+ice*0.15+chauffe+brume*0.1+(orage?5+orage*0.3:0);
-  return {start,end:start+dur,dur,T,kj:tl.kj,rain,wet,head,ws,appMin,gustMax,dark,ice,iceKm,wetKm,fk,dk,tAvg:tN?tSum/tN:15,chaud,tChaud,chauffe,brume,brumeKm,tBrume,orage,orageKm,tOrage,score};
+  const score=rain*6+wet/60*3+dark*0.25+Math.max(0,head)*0.6+Math.max(0,ws-15)*0.15+Math.max(0,2-appMin)*1.2+Math.max(0,gustMax-45)*0.4+ice*0.15+chauffe+brume*0.1+(orage?5+orage*0.3:0)+(neige?3+neige*0.15:0);
+  return {start,end:start+dur,dur,T,kj:tl.kj,rain,wet,head,ws,appMin,gustMax,dark,ice,iceKm,wetKm,fk,dk,tAvg:tN?tSum/tN:15,chaud,tChaud,chauffe,brume,brumeKm,tBrume,orage,orageKm,tOrage,neige,neigeKm,neigeMm,tNeige,score};
 }
 
 

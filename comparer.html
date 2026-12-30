@@ -36,7 +36,7 @@
 (function(){
   "use strict";
   // <dict-v>
-  const DICT_V = {"en":"7260af9979","es":"409e94a30d"};
+  const DICT_V = {"en":"6353d571d1","es":"e9f170810a"};
   // </dict-v>
   const LANGS = ["fr","en","es"];
   const NAMES = {fr:"Français",en:"English",es:"Español"};
@@ -764,7 +764,7 @@ td .btn{min-height:34px;padding:6px 12px;font-size:.8rem}
     <tbody id="rows"></tbody>
   </table></div>
   <button class="btn ghost" type="button" id="allRows" hidden style="margin-top:12px"></button>
-  <div class="panel note" style="margin-top:16px">Comment la note est calculée&nbsp;: sur 10, le site retire des points pour le temps passé sous la pluie et la quantité tombée, les passages sur route glissante (verglas, givre) ou mouillée, le temps que fait perdre le vent par rapport à une journée sans vent, les rafales au-delà de 40&nbsp;km/h, le froid ressenti sous 2&nbsp;°C, la chaleur ressentie au-delà de 30&nbsp;°C, les orages, le brouillard et la nuit. Les horaires viennent du même modèle que l'analyse de sortie (effort constant selon votre vitesse et votre poids). Un parcours plus long n'est pas pénalisé pour sa longueur, seulement pour la météo qu'il rencontre.<br><br>Prévision&nbsp;: <span id="srcModel"></span> via <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>, consultée à <span id="srcTime"></span>. Vos fichiers GPX restent dans votre navigateur.</div>
+  <div class="panel note" style="margin-top:16px">Comment la note est calculée&nbsp;: sur 10, le site retire des points pour le temps passé sous la pluie et la quantité tombée, les passages sur route glissante (verglas, givre) ou mouillée, le temps que fait perdre le vent par rapport à une journée sans vent, les rafales au-delà de 40&nbsp;km/h, le froid ressenti sous 2&nbsp;°C, la chaleur ressentie au-delà de 30&nbsp;°C, la neige, les orages, le brouillard et la nuit. Les horaires viennent du même modèle que l'analyse de sortie (effort constant selon votre vitesse et votre poids). Un parcours plus long n'est pas pénalisé pour sa longueur, seulement pour la météo qu'il rencontre.<br><br>Prévision&nbsp;: <span id="srcModel"></span> via <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>, consultée à <span id="srcTime"></span>. Vos fichiers GPX restent dans votre navigateur.</div>
 </section>
 
 </div>
@@ -971,7 +971,7 @@ async function fetchQuarts(pts,date,days){
 }
 // Brouillard et orages : les modèles de Météo-France ne donnent jamais le premier chez Open-Meteo (pas de code 45 ou 48)
 // et sous-estiment les seconds (codes 95 et plus, calculés avec peu d'indices). On les lit aussi dans le meilleur modèle disponible. Un tableau de codes par point, à partir de 0 h du jour. Facultatif, comme fetchQuarts.
-const estBrume=c=>c===45||c===48,estOrage=c=>c>=95;
+const estBrume=c=>c===45||c===48,estOrage=c=>c>=95,estNeige=c=>c>=71&&c<=77||c===85||c===86;
 async function fetchCiel(pts,date,fin){
   const u=new URL("https://api.open-meteo.com/v1/forecast");
   u.searchParams.set("latitude",pts.map(p=>p.lat.toFixed(4)).join(","));
@@ -1014,6 +1014,8 @@ async function fetchPoints(pts,date,days){
     for(const key in full)h[key]=full[key].slice(off,off+24*days);
     // Open-Meteo note à 15 h la pluie tombée entre 14 h et 15 h : on la range à l'heure où elle tombe
     h.precipitation=full.precipitation.slice(off+1,off+1+24*days);
+    // neige : le code noté à 15 h décrit aussi ce qui tombe entre 14 h et 15 h, on le range comme la pluie
+    h.neige=Array.from({length:24*days},(_,x)=>estNeige(full.weather_code[Math.min(off+x+1,full.weather_code.length-1)]));
     const q=Q&&Q[n];
     if(q)for(let x=0;x<24*days;x++){const v=q.slice(x*4,x*4+4);if(v.length===4&&v.every(a=>a!=null))h.precipitation[x]=v[0]+v[1]+v[2]+v[3]}
     // orage : un seul des deux modèles suffit ; brouillard : une pluie ou une neige annoncée par Météo-France garde son code
@@ -1042,7 +1044,9 @@ function wx(W,d,tMin){
   // tMin peut dépasser 24 h (sortie de nuit) : les tableaux couvrent alors plusieurs jours
   const h=best.h,N=h.temperature_2m.length-1,i=Math.max(0,Math.min(N,Math.floor(tMin/60))),j=Math.min(N,i+1),f=Math.max(0,Math.min(1,tMin/60-i));
   const L=k=>h[k][i]+(h[k][j]-h[k][i])*f;
-  return {temp:L("temperature_2m"),app:L("apparent_temperature"),rain:rainAt(best,tMin),
+  const rain=rainAt(best,tMin);
+  // rain : mm d'eau par heure, neige fondue comprise ; neige : vrai si ce qui tombe est de la neige
+  return {temp:L("temperature_2m"),app:L("apparent_temperature"),rain,neige:rain>=0.1&&!!(h.neige&&h.neige[i]),
     ws:L("wind_speed_10m"),wd:h.wind_direction_10m[Math.min(N,Math.round(tMin/60))],gust:L("wind_gusts_10m"),code:h.weather_code[Math.min(N,Math.round(tMin/60))],road:best.road?best.road[i]:null};
 }
 // nuit à la minute t (comptée depuis 0 h du jour de départ, peut dépasser 24 h) ; lever et coucher varient peu d'un jour à l'autre
@@ -1052,7 +1056,7 @@ function isNight(sun,t){const m=((t%1440)+1440)%1440;return m<sun.rise||m>sun.se
 // ---------- évaluation d'un départ ----------
 function evaluate(r,M,pause,W,start,sun){
   const tl=timeline(r,M,pause,W,start),T=tl.T;
-  let rain=0,wet=0,headSum=0,wsSum=0,len=0,appMin=99,gustMax=0,dark=0,ice=0,iceKm=0,wetKm=0,fk=0,dk=0,tSum=0,tN=0,chaud=-99,tChaud=null,chauffe=0,brume=0,brumeKm=0,tBrume=null,orage=0,orageKm=0,tOrage=null;
+  let rain=0,wet=0,headSum=0,wsSum=0,len=0,appMin=99,gustMax=0,dark=0,ice=0,iceKm=0,wetKm=0,fk=0,dk=0,tSum=0,tN=0,chaud=-99,tChaud=null,chauffe=0,brume=0,brumeKm=0,tBrume=null,orage=0,orageKm=0,tOrage=null,neige=0,neigeKm=0,neigeMm=0,tNeige=null;
   const step=Math.max(1,Math.floor(r.pts.length/300));
   for(let i=step;i<r.pts.length;i+=step){
     const p=r.pts[i],t=start+T[i],dt=T[i]-T[i-step],L=p.d-r.pts[i-step].d,w=wx(W,p.d,t);
@@ -1060,6 +1064,7 @@ function evaluate(r,M,pause,W,start,sun){
     const hc=w.ws*Math.cos(rad(w.wd-p.brg));headSum+=hc*L;wsSum+=w.ws*L;len+=L;if(hc>3)fk+=L;else if(hc<-3)dk+=L;
     appMin=Math.min(appMin,w.app);if(w.app>chaud){chaud=w.app;tChaud=t}chauffe+=Math.max(0,w.app-30)*dt/60;gustMax=Math.max(gustMax,w.gust);tSum+=w.temp;tN++;
     if(isNight(sun,t))dark+=dt;
+    if(w.neige){neige+=dt;neigeKm+=L;neigeMm+=w.rain*dt/60;tNeige??=t}
     if(estBrume(w.code)){brume+=dt;brumeKm+=L;tBrume??=t}
     if(estOrage(w.code)){orage+=dt;orageKm+=L;tOrage??=t}
     if(w.road){if(w.road.l>=3){ice+=dt;iceKm+=L}else if(w.road.l>=1)wetKm+=L}
@@ -1067,8 +1072,8 @@ function evaluate(r,M,pause,W,start,sun){
   const head=headSum/len,ws=wsSum/len,dur=T[T.length-1];
   // head : composante nette face/dos (proche de 0 sur une boucle) ; ws : force moyenne du vent rencontré
   // chaud : ressenti maxi, à tChaud ; chauffe : degrés-heures de ressenti au-dessus de 30 °C (mêmes règles dans les applications)
-  const score=rain*6+wet/60*3+dark*0.25+Math.max(0,head)*0.6+Math.max(0,ws-15)*0.15+Math.max(0,2-appMin)*1.2+Math.max(0,gustMax-45)*0.4+ice*0.15+chauffe+brume*0.1+(orage?5+orage*0.3:0);
-  return {start,end:start+dur,dur,T,kj:tl.kj,rain,wet,head,ws,appMin,gustMax,dark,ice,iceKm,wetKm,fk,dk,tAvg:tN?tSum/tN:15,chaud,tChaud,chauffe,brume,brumeKm,tBrume,orage,orageKm,tOrage,score};
+  const score=rain*6+wet/60*3+dark*0.25+Math.max(0,head)*0.6+Math.max(0,ws-15)*0.15+Math.max(0,2-appMin)*1.2+Math.max(0,gustMax-45)*0.4+ice*0.15+chauffe+brume*0.1+(orage?5+orage*0.3:0)+(neige?3+neige*0.15:0);
+  return {start,end:start+dur,dur,T,kj:tl.kj,rain,wet,head,ws,appMin,gustMax,dark,ice,iceKm,wetKm,fk,dk,tAvg:tN?tSum/tN:15,chaud,tChaud,chauffe,brume,brumeKm,tBrume,orage,orageKm,tOrage,neige,neigeKm,neigeMm,tNeige,score};
 }
 
 
@@ -1096,6 +1101,7 @@ const capName=b=>DIRS[Math.round(((b%360)+360)%360/45)%8];
 const COLORS=["#ff5a36","#2f80ed","#16a36a","#a35cff","#e0a100","#ff4fa3","#00a5b5","#8a8f2a","#c46a2b","#5c6bc0"];
 const MAX=4;
 const ICON={
+  snow:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9"/></svg>',
   storm:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 5 14h6l-1 8 9-13h-6z"/></svg>',
   fog:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h12M8 17h12"/></svg>',
   wind:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 8h11a3 3 0 1 0-3-3M3 12h16a3 3 0 1 1-3 3M3 16h8"/></svg>',
@@ -1238,6 +1244,7 @@ function grade(c,r,noWind){
     chaleur:Math.min(6,0.7*c.chauffe*60/dur),
     brume:2*(c.brume/dur),
     orage:c.orage?3+4*(c.orage/dur):0,
+    neige:c.neige?2+4*(c.neige/dur):0,
     nuit:3*(c.dark/dur)
   };
   const pen=Object.values(P).reduce((a,b)=>a+b,0);
@@ -1320,7 +1327,8 @@ function why(a,b){
   if(Math.abs(dw)>=4)L.push({w:Math.abs(dw)/4,t:dw>0?`le vent lui coûte ${dw} min de moins`:`le vent lui coûte ${-dw} min de plus`,good:dw>0});
   const fa=a.c.fk/1000,fb=b.c.fk/1000;
   if(Math.abs(fa-fb)>=5&&Math.abs(dw)<4)L.push({w:1,t:`${nf(fa)} km face au vent au lieu de ${nf(fb)}`,good:fa<fb});
-  if(Math.abs(a.c.wet-b.c.wet)>=10||Math.abs(a.c.rain-b.c.rain)>=0.5)L.push({w:3+Math.abs(b.c.wet-a.c.wet)/30,t:a.c.wet<1?"il reste au sec":`${fmtDur(a.c.wet)} sous la pluie au lieu de ${fmtDur(b.c.wet)}`,good:a.c.wet<=b.c.wet});
+  if(b.c.neige-a.c.neige>=5)L.push({w:5,t:a.c.neige<1?"sans neige":"moins de temps sous la neige",good:true});
+  else if(Math.abs(a.c.wet-b.c.wet)>=10||Math.abs(a.c.rain-b.c.rain)>=0.5)L.push({w:3+Math.abs(b.c.wet-a.c.wet)/30,t:a.c.wet<1?"il reste au sec":`${fmtDur(a.c.wet)} sous la pluie au lieu de ${fmtDur(b.c.wet)}`,good:a.c.wet<=b.c.wet});
   if(Math.abs(a.c.ice-b.c.ice)>=10)L.push({w:3,t:a.c.ice<b.c.ice?"moins de passages sur route glissante":"plus de passages sur route glissante",good:a.c.ice<b.c.ice});
   if(b.c.orage-a.c.orage>=5)L.push({w:5,t:a.c.orage<1?"sans orage":"moins de temps sous l'orage",good:true});
   if(b.c.brume-a.c.brume>=15)L.push({w:2,t:a.c.brume<5?"sans brouillard":"moins de brouillard",good:true});
@@ -1334,7 +1342,9 @@ function facts(x){
   const c=x.c,g=x.g,F=[];
   const wm=Math.round(g.windMin);
   F.push({i:"wind",cls:wm>=15?"bad":wm<=0?"good":"",t:wm>0?`Le vent coûte <b>${wm} min</b> · ${nf(c.fk/1000)} km face au vent`:wm<0?`Le vent fait gagner <b>${-wm} min</b>`:`Le vent ne change presque rien`});
-  F.push({i:"rain",cls:c.wet>=10?"bad":c.wet<1?"good":"",t:c.wet<1?"<b>Au sec</b> tout du long":`<b>${fmtDur(c.wet)}</b> sous la pluie · ${nf(c.rain,1)} mm`});
+  const eau=c.wet-c.neige; // minutes de pluie, sans la neige
+  if(c.neige>=1)F.push({i:"snow",cls:"bad",t:`<b>Neige</b> pendant ${fmtDur(c.neige)}, vers ${fmtH(c.tNeige)}`});
+  if(c.neige<1||eau>=1)F.push({i:"rain",cls:c.wet>=10?"bad":c.wet<1?"good":"",t:c.wet<1?"<b>Au sec</b> tout du long":`<b>${fmtDur(eau)}</b> sous la pluie · ${nf(c.rain-c.neigeMm,1)} mm`});
   F.push({i:"road",cls:c.ice>=5?"bad":"",t:c.ice>=5?`<b>Route glissante</b> sur ${nf(c.iceKm/1000)} km (verglas ou givre)`:c.wetKm/x.r.total>0.2?`Route humide ou mouillée sur <b>${nf(c.wetKm/1000)} km</b>`:"Route sèche"});
   if(c.orage>=1)F.push({i:"storm",cls:"bad",t:`<b>Orage possible</b> vers ${fmtH(c.tOrage)}`});
   if(c.brume>=10)F.push({i:"fog",cls:"bad",t:`<b>Brouillard</b> sur ${nf(Math.max(1,c.brumeKm/1000))} km`});
@@ -1417,7 +1427,7 @@ function render(O){
       <td class="num">${fmtH(c.start)} → ${fmtH(c.end)}<br><small>${fmtDur(c.dur)}</small></td>
       <td class="num ${wm>=15?"bad":wm<=0?"good":""}">${wm>0?"+":wm<0?"−":""}${Math.abs(wm)} min</td>
       <td class="num">${nf(c.fk/1000)} km</td>
-      <td class="num ${c.wet>=10?"bad":""}">${c.wet<1?"sec":fmtDur(c.wet)+"<br><small>"+nf(c.rain,1)+" mm</small>"}</td>
+      <td class="num ${c.wet>=10?"bad":""}">${c.wet<1?"sec":c.neige>=1?"neige "+fmtDur(c.neige):fmtDur(c.wet)+"<br><small>"+nf(c.rain,1)+" mm</small>"}</td>
       <td class="${c.ice>=5?"bad":""}">${c.ice>=5?"Glissante · "+nf(c.iceKm/1000)+" km":c.wetKm/x.r.total>0.2?"Humide · "+nf(c.wetKm/1000)+" km":"Sèche"}</td>
       <td class="num ${c.appMin<0||c.chaud>=30?"bad":""}">${c.chaud>=30?nf(c.chaud)+" °C maxi":nf(c.appMin)+" °C mini"}</td>
       <td class="num ${c.gustMax>=50?"bad":""}">${nf(c.gustMax)} km/h</td>
@@ -1431,7 +1441,7 @@ function render(O){
   $("srcTime").textContent=Previsions.quand(recu)||"une heure inconnue";
   // partage
   const L=[`🚴 Quel parcours ${dl} ?${libre?"":" Départ "+fmtH(best.c.start).replace(" h ","h")+"."}`];
-  show.slice(0,3).forEach((x,i)=>{const c=x.c,b=[];b.push(nf(x.r.total/1000)+" km");if(Math.round(x.g.windMin)>0)b.push("vent +"+Math.round(x.g.windMin)+" min");b.push(c.wet<1?"au sec":fmtDur(c.wet)+" de pluie");if(c.orage>=1)b.push("orage possible");if(c.ice>=5)b.push("route glissante");if(c.brume>=10)b.push("brouillard");if(libre)b.push("départ "+fmtH(c.start).replace(" h ","h"));
+  show.slice(0,3).forEach((x,i)=>{const c=x.c,b=[];b.push(nf(x.r.total/1000)+" km");if(Math.round(x.g.windMin)>0)b.push("vent +"+Math.round(x.g.windMin)+" min");b.push(c.wet<1?"au sec":c.neige>=1?fmtDur(c.neige)+" de neige":fmtDur(c.wet)+" de pluie");if(c.orage>=1)b.push("orage possible");if(c.ice>=5)b.push("route glissante");if(c.brume>=10)b.push("brouillard");if(libre)b.push("départ "+fmtH(c.start).replace(" h ","h"));
     L.push(`${["🥇","🥈","🥉"][i]} ${nameOf(x)} : ${nf(x.g.note,1)}/10 (${b.join(", ")})`)});
   const w0=wx(best.W,0,best.c.start);L.push(`💨 Vent de ${capName(w0.wd)} ${nf(w0.ws)} km/h, rafales ${nf(w0.gust)} km/h · ressenti ${best.c.chaud>=30?"maxi "+nf(best.c.chaud):"mini "+nf(best.c.appMin)} °C`);
   L.push("Comparé sur lameteoducyclo.fr/comparer.html");
