@@ -36,7 +36,7 @@
 (function(){
   "use strict";
   // <dict-v>
-  const DICT_V = {"en":"7ff0b527c3","es":"d19cdd36e9"};
+  const DICT_V = {"en":"29c884fb4f","es":"d4de78bade"};
   // </dict-v>
   const LANGS = ["fr","en","es"];
   const NAMES = {fr:"Français",en:"English",es:"Español"};
@@ -1466,6 +1466,22 @@ async function fetchQuarts(pts,date,days){
       return q});
   }catch(e){return null}finally{clearTimeout(to)}
 }
+// Brouillard : les modèles de Météo-France ne le donnent pas chez Open-Meteo (jamais de code 45 ou 48).
+// On le lit dans le meilleur modèle disponible. Un tableau de codes par point, à partir de 0 h du jour. Facultatif, comme fetchQuarts.
+const estBrume=c=>c===45||c===48;
+async function fetchBrume(pts,date,fin){
+  const u=new URL("https://api.open-meteo.com/v1/forecast");
+  u.searchParams.set("latitude",pts.map(p=>p.lat.toFixed(4)).join(","));
+  u.searchParams.set("longitude",pts.map(p=>p.lon.toFixed(4)).join(","));
+  u.searchParams.set("hourly","weather_code");u.searchParams.set("timezone","auto");
+  u.searchParams.set("start_date",date);u.searchParams.set("end_date",fin);
+  const c=new AbortController(),to=setTimeout(()=>c.abort(),6000);
+  try{
+    const res=await fetch(u,{signal:c.signal});if(!res.ok)return null;
+    let js=await res.json();if(!Array.isArray(js))js=[js];
+    return js.length===pts.length?js.map(j=>j.hourly.weather_code):null;
+  }catch(e){return null}finally{clearTimeout(to)}
+}
 async function fetchPoints(pts,date,days){
   days=Math.max(1,Math.min(16,Math.round(days)||1));
   const today=new Date();today.setHours(0,0,0,0);const dd=(new Date(date+"T00:00")-today)/864e5;
@@ -1484,10 +1500,11 @@ async function fetchPoints(pts,date,days){
   const ed=new Date(date+"T12:00");ed.setDate(ed.getDate()+days-1);
   u.searchParams.set("start_date",isoDay(pv));u.searchParams.set("end_date",isoDay(ed));
   const quarts=dd===0?fetchQuarts(pts,date,days):null;
+  const brume=model==="meteofrance_seamless"?fetchBrume(pts,date,isoDay(ed)):null;
   const rep=await Previsions.lire(u);
   let js=rep.json;if(!Array.isArray(js))js=[js];
   const fill=a=>{let last=null;for(let i=0;i<a.length;i++){if(a[i]==null)a[i]=last;else last=a[i]}let nx=null;for(let i=a.length-1;i>=0;i--){if(a[i]==null)a[i]=nx;else nx=a[i]}return a};
-  const Q=await quarts;
+  const Q=await quarts,B=await brume;
   const P=js.map((j,n)=>{
     const full=j.hourly;for(const key in full)if(key!=="time")fill(full[key]);
     const off=Math.max(0,full.time.findIndex(s=>s.startsWith(date)));const h={};
@@ -1496,6 +1513,8 @@ async function fetchPoints(pts,date,days){
     h.precipitation=full.precipitation.slice(off+1,off+1+24*days);
     const q=Q&&Q[n];
     if(q)for(let x=0;x<24*days;x++){const v=q.slice(x*4,x*4+4);if(v.length===4&&v.every(a=>a!=null))h.precipitation[x]=v[0]+v[1]+v[2]+v[3]}
+    // une pluie ou une neige annoncée par Météo-France garde son code
+    if(B)for(let x=0;x<24*days;x++)if(estBrume(B[n][x])&&!(h.weather_code[x]>=51))h.weather_code[x]=B[n][x];
     const road=[];for(let x=0;x<24*days;x++)road.push(window.Chaussee?Chaussee.etat(full,off+x):null);
     const di=Math.max(0,j.daily.time.indexOf(date));
     return {h,q,road,sunrise:j.daily.sunrise[di],sunset:j.daily.sunset[di]};
@@ -1530,7 +1549,7 @@ function isNight(sun,t){const m=((t%1440)+1440)%1440;return m<sun.rise||m>sun.se
 // ---------- évaluation d'un départ ----------
 function evaluate(r,M,pause,W,start,sun){
   const tl=timeline(r,M,pause,W,start),T=tl.T;
-  let rain=0,wet=0,headSum=0,wsSum=0,len=0,appMin=99,gustMax=0,dark=0,ice=0,iceKm=0,wetKm=0,fk=0,dk=0,tSum=0,tN=0,chaud=-99,tChaud=null,chauffe=0;
+  let rain=0,wet=0,headSum=0,wsSum=0,len=0,appMin=99,gustMax=0,dark=0,ice=0,iceKm=0,wetKm=0,fk=0,dk=0,tSum=0,tN=0,chaud=-99,tChaud=null,chauffe=0,brume=0,brumeKm=0,tBrume=null;
   const step=Math.max(1,Math.floor(r.pts.length/300));
   for(let i=step;i<r.pts.length;i+=step){
     const p=r.pts[i],t=start+T[i],dt=T[i]-T[i-step],L=p.d-r.pts[i-step].d,w=wx(W,p.d,t);
@@ -1538,13 +1557,14 @@ function evaluate(r,M,pause,W,start,sun){
     const hc=w.ws*Math.cos(rad(w.wd-p.brg));headSum+=hc*L;wsSum+=w.ws*L;len+=L;if(hc>3)fk+=L;else if(hc<-3)dk+=L;
     appMin=Math.min(appMin,w.app);if(w.app>chaud){chaud=w.app;tChaud=t}chauffe+=Math.max(0,w.app-30)*dt/60;gustMax=Math.max(gustMax,w.gust);tSum+=w.temp;tN++;
     if(isNight(sun,t))dark+=dt;
+    if(estBrume(w.code)){brume+=dt;brumeKm+=L;tBrume??=t}
     if(w.road){if(w.road.l>=3){ice+=dt;iceKm+=L}else if(w.road.l>=1)wetKm+=L}
   }
   const head=headSum/len,ws=wsSum/len,dur=T[T.length-1];
   // head : composante nette face/dos (proche de 0 sur une boucle) ; ws : force moyenne du vent rencontré
   // chaud : ressenti maxi, à tChaud ; chauffe : degrés-heures de ressenti au-dessus de 30 °C (mêmes règles dans les applications)
-  const score=rain*6+wet/60*3+dark*0.25+Math.max(0,head)*0.6+Math.max(0,ws-15)*0.15+Math.max(0,2-appMin)*1.2+Math.max(0,gustMax-45)*0.4+ice*0.15+chauffe;
-  return {start,end:start+dur,dur,T,kj:tl.kj,rain,wet,head,ws,appMin,gustMax,dark,ice,iceKm,wetKm,fk,dk,tAvg:tN?tSum/tN:15,chaud,tChaud,chauffe,score};
+  const score=rain*6+wet/60*3+dark*0.25+Math.max(0,head)*0.6+Math.max(0,ws-15)*0.15+Math.max(0,2-appMin)*1.2+Math.max(0,gustMax-45)*0.4+ice*0.15+chauffe+brume*0.1;
+  return {start,end:start+dur,dur,T,kj:tl.kj,rain,wet,head,ws,appMin,gustMax,dark,ice,iceKm,wetKm,fk,dk,tAvg:tN?tSum/tN:15,chaud,tChaud,chauffe,brume,brumeKm,tBrume,score};
 }
 
 
@@ -2255,7 +2275,7 @@ function render(r,T,W,model,best,cands,sun,date,alt){
   const dur=T[T.length-1];
   const dayLabel=$("day").selectedOptions[0].textContent;
   $("vDay").textContent=dayLabel+" · "+nf(r.total/1000,1)+" km";
-  const good=best.rain<0.2&&best.dark<10&&best.appMin>=0&&best.gustMax<45&&best.ice<1&&best.chaud<30;
+  const good=best.rain<0.2&&best.dark<10&&best.appMin>=0&&best.gustMax<45&&best.ice<1&&best.chaud<30&&best.brume<10;
   const meh=best.rain<2&&best.dark<45&&best.ice<15&&best.chaud<35;
   const k=good?"ok":meh?"warn":"bad";
   $("vCard").className="panel vcard "+k;
@@ -2269,6 +2289,7 @@ function render(r,T,W,model,best,cands,sun,date,alt){
   else if(best.wetKm>=2000&&best.rain<0.1)parts.push("Routes encore humides sur environ "+nf(best.wetKm/1000)+" km après la pluie des heures précédentes.");
   if(best.chaud>=35)parts.push("Forte chaleur : jusqu'à "+nf(best.chaud)+" °C ressentis vers "+fmtH(best.tChaud)+", risque de coup de chaud.");
   else if(best.chaud>=30)parts.push("Chaleur : jusqu'à "+nf(best.chaud)+" °C ressentis vers "+fmtH(best.tChaud)+", buvez souvent.");
+  if(best.brume>=10)parts.push((best.tBrume-best.start<=15?"Brouillard attendu dès le départ, sur environ "+nf(Math.max(1,best.brumeKm/1000))+" km":"Brouillard attendu sur environ "+nf(Math.max(1,best.brumeKm/1000))+" km, vers "+fmtH(best.tBrume))+" : feux allumés et gilet clair.");
   if(best.dark>5)parts.push("Environ "+(best.dark>=120?fmtDur(best.dark):Math.round(best.dark)+" min")+" de nuit : éclairage indispensable.");
   const ww=dur-CTX.noWind;
   if(Math.abs(ww)>=3)parts.push(ww>0?"Le vent vous coûte environ "+Math.round(ww)+" min par rapport à un jour sans vent.":"Le vent vous fait gagner environ "+Math.round(-ww)+" min.");
@@ -2276,13 +2297,14 @@ function render(r,T,W,model,best,cands,sun,date,alt){
   if(alt){if(alt.start!==best.start&&best.score-alt.score>1.5){const why=[];
     if(best.rain-alt.rain>=0.2)why.push(alt.rain<0.1?"sans pluie":nf(alt.rain,1)+" mm de pluie au lieu de "+nf(best.rain,1));
     if(best.ice-alt.ice>=5)why.push(alt.ice<1?"sans route glissante":"moins de route glissante");
+    if(best.brume-alt.brume>=15)why.push(alt.brume<5?"sans brouillard":"moins de brouillard");
     if(best.dark-alt.dark>=10)why.push(alt.dark<5?"de jour":"moins de nuit");
     if(best.chaud>=30&&best.chaud-alt.chaud>=2)why.push("jusqu'à "+nf(alt.chaud)+" °C ressentis au lieu de "+nf(best.chaud));
     else if(alt.appMin-best.appMin>=2)why.push("ressenti "+nf(alt.appMin)+" °C au lieu de "+nf(best.appMin));
     if(best.dur-alt.dur>=5)why.push(Math.round(best.dur-alt.dur)+" min de moins grâce au vent");
     parts.push("Si vous êtes libre, partir à "+fmtH(alt.start)+" serait plus favorable"+(why.length?" ("+why.join(", ")+")":"")+".")}else parts.push("C'est aussi l'un des meilleurs créneaux de la journée.");}
   else if(worst.score-best.score>3)parts.push("À éviter : un départ à "+fmtH(worst.start)+".");
-  $("vText").textContent=parts.join(" ");
+  $("vText").textContent=parts.join(" ").replace(/ ([:;?!])/g,"\u00a0$1");
   $("routeStats").innerHTML=`<span><b>${nf(r.total/1000,1)} km</b></span>`+(r.hasEle?`<span><b>${nf(r.up)} m</b> D+</span>`:"")+`<span>${r.loop?"Boucle":"Aller simple"}</span><span>Lever <b>${fmtH(sun.rise)}</b> · coucher <b>${fmtH(sun.set)}</b></span>`;
   const fkm=Math.round(best.fk/1000),dkm=Math.round(best.dk/1000);
   const hw=fkm<1&&dkm<1?"surtout de travers":dkm<1?"de face sur "+fkm+" km":fkm<1?"de dos sur "+dkm+" km":"de face sur "+fkm+" km, de dos sur "+dkm+" km";
@@ -2857,6 +2879,7 @@ function buildShare(r,b,sun,dayLabel,model,W,T,alt){
   if(b.ice>=1)L.push("🧊 Risque de verglas ou de givre sur environ "+nf(Math.max(1,b.iceKm/1000))+" km : prudence à l'ombre et dans les descentes");
   else if(b.wetKm>=2000&&!rg.length)L.push("💧 Routes encore humides sur environ "+nf(b.wetKm/1000)+" km : garde-boue conseillés");
   L.push("🌡️ Ressenti : "+(b.chaud>=30?nf(b.chaud)+" °C au plus chaud":nf(b.appMin)+" °C au plus froid"));
+  if(b.brume>=10)L.push("🌫️ Brouillard sur environ "+nf(Math.max(1,b.brumeKm/1000))+" km : feux allumés");
   if(b.dark>5)L.push("🔦 "+Math.round(b.dark)+" min de nuit : lumières obligatoires");
   const kit=[...document.querySelectorAll("#kit li")].map(li=>li.textContent);
   if(kit.length)L.push("👕 "+kit[0]);
@@ -2957,7 +2980,7 @@ function kit(b,r){
   if(a<10)L.push(a<4?"Gants d'hiver épais et couvre-chaussures néoprène.":"Gants longs et couvre-chaussures légers.");
   if(b.rain>=0.3)L.push("Veste imperméable, garde-boue et couvre-chaussures : environ "+nf(b.rain,1)+" mm attendus.");
   else if(b.wet>0)L.push("Une veste déperlante dans la poche : quelques gouttes possibles.");
-  if(b.dark>0||b.start<480||b.end>1020)L.push("Éclairage avant et arrière, gilet ou éléments réfléchissants.");
+  if(b.dark>0||b.brume>=10||b.start<480||b.end>1020)L.push("Éclairage avant et arrière, gilet ou éléments réfléchissants.");
   if(b.gustMax>=45)L.push("Rafales jusqu'à "+nf(b.gustMax)+" km/h : évitez les roues à jante haute et tenez bien le guidon sur les zones dégagées.");
   if(b.ice>=1)L.push("Verglas possible : pneus dégonflés de 0,5 bar, pas de petites routes forestières, freinage en ligne droite avant les virages.");
   else if(b.wetKm>=2000&&b.rain<0.3)L.push("Routes humides : garde-boue (le groupe vous remerciera) et pneus un peu moins gonflés.");

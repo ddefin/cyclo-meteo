@@ -99,6 +99,22 @@ async function fetchQuarts(pts,date,days){
       return q});
   }catch(e){return null}finally{clearTimeout(to)}
 }
+// Brouillard : les modèles de Météo-France ne le donnent pas chez Open-Meteo (jamais de code 45 ou 48).
+// On le lit dans le meilleur modèle disponible. Un tableau de codes par point, à partir de 0 h du jour. Facultatif, comme fetchQuarts.
+const estBrume=c=>c===45||c===48;
+async function fetchBrume(pts,date,fin){
+  const u=new URL("https://api.open-meteo.com/v1/forecast");
+  u.searchParams.set("latitude",pts.map(p=>p.lat.toFixed(4)).join(","));
+  u.searchParams.set("longitude",pts.map(p=>p.lon.toFixed(4)).join(","));
+  u.searchParams.set("hourly","weather_code");u.searchParams.set("timezone","auto");
+  u.searchParams.set("start_date",date);u.searchParams.set("end_date",fin);
+  const c=new AbortController(),to=setTimeout(()=>c.abort(),6000);
+  try{
+    const res=await fetch(u,{signal:c.signal});if(!res.ok)return null;
+    let js=await res.json();if(!Array.isArray(js))js=[js];
+    return js.length===pts.length?js.map(j=>j.hourly.weather_code):null;
+  }catch(e){return null}finally{clearTimeout(to)}
+}
 async function fetchPoints(pts,date,days){
   days=Math.max(1,Math.min(16,Math.round(days)||1));
   const today=new Date();today.setHours(0,0,0,0);const dd=(new Date(date+"T00:00")-today)/864e5;
@@ -117,10 +133,11 @@ async function fetchPoints(pts,date,days){
   const ed=new Date(date+"T12:00");ed.setDate(ed.getDate()+days-1);
   u.searchParams.set("start_date",isoDay(pv));u.searchParams.set("end_date",isoDay(ed));
   const quarts=dd===0?fetchQuarts(pts,date,days):null;
+  const brume=model==="meteofrance_seamless"?fetchBrume(pts,date,isoDay(ed)):null;
   const rep=await Previsions.lire(u);
   let js=rep.json;if(!Array.isArray(js))js=[js];
   const fill=a=>{let last=null;for(let i=0;i<a.length;i++){if(a[i]==null)a[i]=last;else last=a[i]}let nx=null;for(let i=a.length-1;i>=0;i--){if(a[i]==null)a[i]=nx;else nx=a[i]}return a};
-  const Q=await quarts;
+  const Q=await quarts,B=await brume;
   const P=js.map((j,n)=>{
     const full=j.hourly;for(const key in full)if(key!=="time")fill(full[key]);
     const off=Math.max(0,full.time.findIndex(s=>s.startsWith(date)));const h={};
@@ -129,6 +146,8 @@ async function fetchPoints(pts,date,days){
     h.precipitation=full.precipitation.slice(off+1,off+1+24*days);
     const q=Q&&Q[n];
     if(q)for(let x=0;x<24*days;x++){const v=q.slice(x*4,x*4+4);if(v.length===4&&v.every(a=>a!=null))h.precipitation[x]=v[0]+v[1]+v[2]+v[3]}
+    // une pluie ou une neige annoncée par Météo-France garde son code
+    if(B)for(let x=0;x<24*days;x++)if(estBrume(B[n][x])&&!(h.weather_code[x]>=51))h.weather_code[x]=B[n][x];
     const road=[];for(let x=0;x<24*days;x++)road.push(window.Chaussee?Chaussee.etat(full,off+x):null);
     const di=Math.max(0,j.daily.time.indexOf(date));
     return {h,q,road,sunrise:j.daily.sunrise[di],sunset:j.daily.sunset[di]};
@@ -163,7 +182,7 @@ function isNight(sun,t){const m=((t%1440)+1440)%1440;return m<sun.rise||m>sun.se
 // ---------- évaluation d'un départ ----------
 function evaluate(r,M,pause,W,start,sun){
   const tl=timeline(r,M,pause,W,start),T=tl.T;
-  let rain=0,wet=0,headSum=0,wsSum=0,len=0,appMin=99,gustMax=0,dark=0,ice=0,iceKm=0,wetKm=0,fk=0,dk=0,tSum=0,tN=0,chaud=-99,tChaud=null,chauffe=0;
+  let rain=0,wet=0,headSum=0,wsSum=0,len=0,appMin=99,gustMax=0,dark=0,ice=0,iceKm=0,wetKm=0,fk=0,dk=0,tSum=0,tN=0,chaud=-99,tChaud=null,chauffe=0,brume=0,brumeKm=0,tBrume=null;
   const step=Math.max(1,Math.floor(r.pts.length/300));
   for(let i=step;i<r.pts.length;i+=step){
     const p=r.pts[i],t=start+T[i],dt=T[i]-T[i-step],L=p.d-r.pts[i-step].d,w=wx(W,p.d,t);
@@ -171,13 +190,14 @@ function evaluate(r,M,pause,W,start,sun){
     const hc=w.ws*Math.cos(rad(w.wd-p.brg));headSum+=hc*L;wsSum+=w.ws*L;len+=L;if(hc>3)fk+=L;else if(hc<-3)dk+=L;
     appMin=Math.min(appMin,w.app);if(w.app>chaud){chaud=w.app;tChaud=t}chauffe+=Math.max(0,w.app-30)*dt/60;gustMax=Math.max(gustMax,w.gust);tSum+=w.temp;tN++;
     if(isNight(sun,t))dark+=dt;
+    if(estBrume(w.code)){brume+=dt;brumeKm+=L;tBrume??=t}
     if(w.road){if(w.road.l>=3){ice+=dt;iceKm+=L}else if(w.road.l>=1)wetKm+=L}
   }
   const head=headSum/len,ws=wsSum/len,dur=T[T.length-1];
   // head : composante nette face/dos (proche de 0 sur une boucle) ; ws : force moyenne du vent rencontré
   // chaud : ressenti maxi, à tChaud ; chauffe : degrés-heures de ressenti au-dessus de 30 °C (mêmes règles dans les applications)
-  const score=rain*6+wet/60*3+dark*0.25+Math.max(0,head)*0.6+Math.max(0,ws-15)*0.15+Math.max(0,2-appMin)*1.2+Math.max(0,gustMax-45)*0.4+ice*0.15+chauffe;
-  return {start,end:start+dur,dur,T,kj:tl.kj,rain,wet,head,ws,appMin,gustMax,dark,ice,iceKm,wetKm,fk,dk,tAvg:tN?tSum/tN:15,chaud,tChaud,chauffe,score};
+  const score=rain*6+wet/60*3+dark*0.25+Math.max(0,head)*0.6+Math.max(0,ws-15)*0.15+Math.max(0,2-appMin)*1.2+Math.max(0,gustMax-45)*0.4+ice*0.15+chauffe+brume*0.1;
+  return {start,end:start+dur,dur,T,kj:tl.kj,rain,wet,head,ws,appMin,gustMax,dark,ice,iceKm,wetKm,fk,dk,tAvg:tN?tSum/tN:15,chaud,tChaud,chauffe,brume,brumeKm,tBrume,score};
 }
 
 

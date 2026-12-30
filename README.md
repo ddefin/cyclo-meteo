@@ -41,6 +41,10 @@ Il s'ouvre alors en plein écran avec une barre d'onglets (Météo, Radar, Club,
 - `js/site.js` : enregistrement du service worker, barre d'onglets (classe `.app`), invitation à installer (lien « Installer l'appli » du pied de page, ou `/#installer`), bandeau hors ligne.
 - `.htaccess` : type du manifeste et `sw.js` jamais mis en cache par Apache.
 
+## Brouillard
+
+Chez Open-Meteo, les modèles de Météo-France ne renvoient jamais les codes de brouillard (45, 48) ni la visibilité. En France, le site lit donc le brouillard dans le meilleur modèle disponible : prévision à 7 jours sur l'accueil, `fetchBrume()` de `js/parcours.js` ailleurs. Une pluie ou une neige annoncée par Météo-France garde la priorité, et l'absence de réponse n'empêche rien.
+
 ## Alertes de sortie (notifications)
 
 Après une analyse, « Me prévenir » surveille la sortie jusqu'au départ. Sur iPhone : iOS 16.4 ou plus, et seulement depuis l'appli installée.
