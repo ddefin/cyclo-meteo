@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import { chiffrer, jeton, nouvellesCles, serviceConnu, b64 } from "../../supabase/functions/alertes/push.js";
-import { resumer, comparer, completer, suivant, ajouterOrages, urlMeteo, urlOrages, instant, silence, prochaine, messageAlerte, messageAccueil } from "../../supabase/functions/alertes/meteo.js";
+import { resumer, comparer, completer, suivant, ajouterCiel, urlMeteo, urlCiel, instant, silence, prochaine, messageAlerte, messageAccueil } from "../../supabase/functions/alertes/meteo.js";
 
 const S = { id: "x", langue: "fr", titre: "Boucle 92 km", jour: "2026-12-27", depart_min: 540, duree_min: 240, points: [{ lat: 48.8, lon: 2.8, t: 0 }, { lat: 48.9, lon: 3, t: 120 }] };
 const heures = Array.from({ length: 72 }, (_, i) => new Date(Date.parse("2026-12-26T00:00Z") + i * 36e5).toISOString().slice(0, 16));
@@ -87,7 +87,7 @@ test("prévision incomplète : erreur plutôt qu'une fausse bonne nouvelle", () 
 });
 
 const codes = (o = {}) => { const m = meteo(); m.forEach(x => { x.hourly.weather_code = heures.map(t => o[t] ?? 1); }); return m; };
-const avecOrages = (mf, autre) => ajouterOrages(codes(mf), autre && codes(autre));
+const avecOrages = (mf, autre) => ajouterCiel(codes(mf), autre && codes(autre));
 test("orage : un seul des deux modèles suffit, et l'alerte part", () => {
   const rien = resumer(S, avecOrages({}, {}));
   assert.equal(rien.orage, 0);
@@ -114,8 +114,26 @@ test("orage : ni oscillation autour du seuil, ni fausse bonne nouvelle quand un 
   assert.deepEqual(comparer(ancien, o), []); assert.equal(completer(ancien, o).orage, 60); assert.equal(completer(b, o), null);
 });
 test("orage : la seconde lecture demande les mêmes points et les mêmes jours au meilleur modèle", () => {
-  const u = urlMeteo(S, Date.parse("2026-12-26T12:00Z")), o = urlOrages(u);
+  const u = urlMeteo(S, Date.parse("2026-12-26T12:00Z")), o = urlCiel(u);
   assert.equal(u.searchParams.get("models"), "meteofrance_seamless"); assert.ok(!o.searchParams.has("models"));
   assert.equal(o.searchParams.get("hourly"), "weather_code");
   for (const k of ["latitude", "longitude", "start_date", "end_date", "timezone"]) assert.equal(o.searchParams.get(k), u.searchParams.get(k));
+});
+test("brouillard : lu dans le second modèle, sauf pluie annoncée par Météo-France ou orage", () => {
+  const rien = resumer(S, avecOrages({}, {})), r = resumer(S, avecOrages({}, { "2026-12-27T09:00": 45, "2026-12-27T10:00": 48 }));
+  assert.equal(rien.brume, 0); assert.equal(r.brume, 120); assert.equal(r.tBrume, 540); assert.equal(r.orage, 0);
+  assert.equal(resumer(S, avecOrages({ "2026-12-27T09:00": 61 }, { "2026-12-27T09:00": 45 })).brume, 0);
+  assert.equal(resumer(S, avecOrages({ "2026-12-27T09:00": 95 }, { "2026-12-27T09:00": 45 })).brume, 0);
+  assert.deepEqual(comparer(rien, r), [{ quoi: "brume", pire: true }]); assert.deepEqual(comparer(r, rien), [{ quoi: "brume", pire: false }]);
+  for (const [langue, mal, bien, etat] of [["fr", /Brouillard possible vers 9 h 00 : prenez vos feux\./, /Plus de brouillard prévu\./, /Au sec, brouillard possible, rafales/],
+    ["en", /Fog possible around 9:00: take your lights\./, /No more fog forecast\./, /Dry, fog possible, gusts/], ["es", /Posible niebla hacia las 9:00: lleva las luces\./, /Ya no se prevé niebla\./, /Seco, posible niebla, rachas/]]) {
+    const L = { ...S, langue };
+    assert.match(messageAlerte(L, rien, r, comparer(rien, r)).corps, mal); assert.match(messageAlerte(L, r, rien, comparer(r, rien)).corps, bien); assert.match(messageAccueil(L, r).corps, etat);
+  }
+});
+test("brouillard : second modèle muet, sortie enregistrée avant le suivi", () => {
+  const b = resumer(S, avecOrages({}, {})), o = { ...b, brume: 90, tBrume: 540 }, doute = resumer(S, avecOrages({}, null));
+  assert.equal(doute.brume, null); assert.deepEqual(comparer(o, doute), []); assert.equal(suivant(o, doute).brume, 90);
+  const { brume, tBrume, ...ancien } = b;
+  assert.deepEqual(comparer(ancien, o), []); assert.equal(completer(ancien, o).brume, 90);
 });
