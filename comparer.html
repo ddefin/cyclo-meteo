@@ -36,7 +36,7 @@
 (function(){
   "use strict";
   // <dict-v>
-  const DICT_V = {"en":"005a83cbe2","es":"0e52c73f74"};
+  const DICT_V = {"en":"70f919d490","es":"bb5f28d38a"};
   // </dict-v>
   const LANGS = ["fr","en","es"];
   const NAMES = {fr:"Français",en:"English",es:"Español"};
@@ -1093,7 +1093,7 @@ function initPauseHM(){
 "use strict";
 const $=id=>document.getElementById(id);
 const nf=(x,d=0)=>{let v=Number(x.toFixed(d));if(Object.is(v,-0)||v===0)v=0;return v.toLocaleString((window.I18N?I18N.loc:"fr-FR"),{minimumFractionDigits:d,maximumFractionDigits:d})};
-const fmtH=m=>{m=Math.round(m);const h=Math.floor(m/60),mm=((m%60)+60)%60;return String(h).padStart(2,"0")+" h "+String(mm).padStart(2,"0")};
+const fmtH=m=>{m=Math.round(m);const j=Math.floor(m/1440),x=m-j*1440;return String(Math.floor(x/60)).padStart(2,"0")+" h "+String(x%60).padStart(2,"0")+(j>0?" (J+"+j+")":"")};
 const fmtDur=m=>{m=Math.round(m);return Math.floor(m/60)+" h "+String(m%60).padStart(2,"0")};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
 const DIRS=["N","NE","E","SE","S","SO","O","NO"];
@@ -1255,9 +1255,9 @@ const cls=n=>n>=7.5?"ok":n>=5?"warn":"bad";
 // ---------- météo : un appel par parcours, ou une grille pour les parcours du club ----------
 // prévision la plus ancienne du lot
 const lu=L=>({recu:L.some(o=>!o.recu)?null:new Date(Math.min(...L.map(o=>o.recu))),vieux:L.some(o=>o.vieux)});
-async function weatherFor(routes,date){
+async function weatherFor(routes,date,jours){
   if(routes.length<=MAX){
-    const out=await Promise.all(routes.map(r=>fetchWeather(r,date)));
+    const out=await Promise.all(routes.map(r=>fetchWeather(r,date,jours)));
     return {Ws:out.map(o=>o.W),...lu(out),model:out[0].model};
   }
   // grille régulière (≈ 9 km) sur l'emprise des parcours, en un seul appel
@@ -1266,7 +1266,7 @@ async function weatherFor(routes,date){
   let step=0.08;while(((la1-la0)/step+1)*((lo1-lo0)/(step*1.5)+1)>150)step*=1.25;
   const ny=Math.max(1,Math.ceil((la1-la0)/step))+1,nx=Math.max(1,Math.ceil((lo1-lo0)/(step*1.5)))+1;
   const G=[];for(let y=0;y<ny;y++)for(let x=0;x<nx;x++)G.push({lat:la0+(la1-la0)*(ny>1?y/(ny-1):.5),lon:lo0+(lo1-lo0)*(nx>1?x/(nx-1):.5)});
-  const g=await fetchPoints(G,date),{P,model}=g;
+  const g=await fetchPoints(G,date,jours),{P,model}=g;
   const near=p=>{let b=0,bd=1e9;G.forEach((g,k)=>{const d=(g.lat-p.lat)**2+((g.lon-p.lon)*0.66)**2;if(d<bd){bd=d;b=k}});return P[b]};
   return {Ws:routes.map(r=>samplePoints(r).map(i=>({idx:i,d:r.pts[i].d,...near(r.pts[i])}))),model,recu:g.recu,vieux:g.vieux};
 }
@@ -1289,7 +1289,9 @@ async function compare(){
     if(!starts.length)throw new Error(date===todayIso?"Il est trop tard pour partir dans ce créneau aujourd'hui : choisissez un autre jour.":"Le créneau de départ est vide.");
   }else{const f=tm($("fixed").value||"09:00");if(date===todayIso&&f<now.getHours()*60+now.getMinutes()-30)throw new Error("Cette heure de départ est déjà passée aujourd'hui : choisissez un autre jour ou une autre heure.");starts=[f]}
   status(items.length>MAX?"Prévision météo sur la zone des "+items.length+" parcours…":"Prévision météo sur les "+items.length+" parcours…");
-  const {Ws,model,recu,vieux}=await weatherFor(items.map(x=>x.route),date);
+  // on peut finir le lendemain (BRM, longues sorties) : la prévision couvre les jours nécessaires, avec une marge pour le vent
+  const lastEnd=starts.at(-1)+Math.max(...items.map(x=>timeline(x.route,M,pause,null,0).T.at(-1)))*1.3+180;
+  const {Ws,model,recu,vieux}=await weatherFor(items.map(x=>x.route),date,Math.floor(lastEnd/1440)+1);
   const both=$("both").checked;
   const res=items.map((it,k)=>{
     const W=Ws[k],sun={rise:toMin(W[0].sunrise),set:toMin(W[0].sunset)};
@@ -1301,19 +1303,16 @@ async function compare(){
       const Wt=t.rev?reverseWeather(W,it.route.total):W;
       const noWind=timeline(t.r,M,pause,null,0).T.at(-1);
       for(const s of starts){
-        if(s+noWind>=24*60-1&&starts.length>1)continue;
-        const c=evaluate(t.r,M,pause,Wt,s,sun);if(c.end>=24*60&&starts.length>1)continue;
+        const c=evaluate(t.r,M,pause,Wt,s,sun);
         const g=grade(c,t.r,noWind),o={...it,r:t.r,rev:t.rev,W:Wt,c,g,noWind,sun};
         if(!t.rev&&(!fwd||g.note>fwd.g.note+0.05))fwd=o;
         if(!best||g.note>best.g.note+0.05)best=o;
       }
     }
-    if(!best)return null;
     // l'autre sens ne l'emporte que s'il change vraiment quelque chose
     if(best.rev&&fwd&&best.g.note-fwd.g.note<0.3)best=fwd;
     best.fwd=fwd;return best;
-  }).filter(Boolean);
-  if(res.length<2)throw new Error("Avec ces horaires, les sorties finiraient après minuit : avancez le départ.");
+  });
   res.sort((a,b)=>b.g.note-a.g.note||a.c.dur-b.c.dur);
   res.forEach((x,i)=>{if(!x.color)x.color=COLORS[i%COLORS.length]});
   return {res,model,recu,vieux,date,libre,total:items.length};

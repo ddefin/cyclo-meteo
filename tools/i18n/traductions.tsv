@@ -687,6 +687,11 @@ La différence est trop faible pour compter.	The difference is too small to matt
 Dans l'autre sens, avec un départ à # h # :	The other way round, starting at # h #:	En el otro sentido, con salida a las # h #:
 # min de moins	# min less	# min menos
 # min de plus	# min more	# min más
+de nuit : éclairage indispensable	in the dark: lights essential	de noche: luces imprescindibles
+Retour vers # h # (J+#) (# h # de sortie, pauses comprises).	Back around # h # (D+#) (# h # riding, stops included).	Vuelta hacia las # h # (D+#) (# h # de salida, paradas incluidas).
+Quel parcours demain ?	Which route tomorrow?	¿Qué recorrido mañana?
+Quel parcours aujourd'hui ?	Which route today?	¿Qué recorrido hoy?
+# km face au vent au lieu de #	# km into the wind instead of #	# km contra el viento en lugar de #
 km face au vent au lieu de	km into the wind instead of	km contra el viento en lugar de
 min de moins)	min less)	min menos)
 min de plus	min more	min más
@@ -842,7 +847,6 @@ Prévision météo sur la zone des	Weather forecast over the area of the	Previsi
 parcours du club comparés.	club routes compared.	recorridos del club comparados.
 Comparaison prête. Les résultats sont plus bas.	Comparison ready. Results are below.	Comparación lista. Los resultados están más abajo.
 La comparaison a échoué. Réessayez.	The comparison failed. Try again.	La comparación ha fallado. Inténtalo de nuevo.
-Avec ces horaires, les sorties finiraient après minuit : avancez le départ.	With these times, the rides would finish after midnight: start earlier.	Con estos horarios, las salidas terminarían después de medianoche: adelanta la salida.
 Classement prêt :	Ranking ready:	Clasificación lista:
 meilleurs sur	best out of	mejores de
 · meilleure heure pour chacun	· best time for each	· mejor hora para cada uno
@@ -1308,7 +1312,6 @@ Aucun commerce ouvert connu entre le km # et le km # : emportez de quoi manger.	
 tout près	right here	muy cerca
 dans # km	in # km	a # km
 vers # h #	around #:#	hacia las #:#
-vers # h # (J+#)	around #:# (D+#)	hacia las #:# (D+#)
 # arrêts, dans l'ordre du parcours.	# stops, in route order.	# paradas, en el orden del recorrido.
 # arrêts sur #, dans l'ordre du parcours.	# stops out of #, in route order.	# paradas de #, en el orden del recorrido.
 # arrêts devant vous, du plus proche au plus loin.	# stops ahead of you, nearest first.	# paradas por delante, de la más cercana a la más lejana.
