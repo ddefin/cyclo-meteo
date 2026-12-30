@@ -37,7 +37,7 @@
 (function(){
   "use strict";
   // <dict-v>
-  const DICT_V = {"en":"931e0f3bb3","es":"21dc39fd99"};
+  const DICT_V = {"en":"7ff0b527c3","es":"d19cdd36e9"};
   // </dict-v>
   const LANGS = ["fr","en","es"];
   const NAMES = {fr:"Français",en:"English",es:"Español"};
@@ -650,6 +650,7 @@ html:lang(es) .h.inbest.first::before{content:"Franja"}
 .d .sky svg{width:34px;height:34px}
 .d .tt{font:800 1.6rem/1 var(--f-display)}
 .d .tt small{color:var(--muted);font-weight:700}
+.d .tr{font-size:.85rem;font-weight:700;color:var(--head)}
 .d dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:2px 8px;font-size:.8rem}
 .d dt{color:var(--muted)} .d dd{margin:0;font-family:var(--f-mono);font-size:.76rem;text-align:right}
 :root[data-theme="dark"] #radarMap .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.85) contrast(.9) saturate(.6)}
@@ -1649,7 +1650,7 @@ window.Previsions=(function(){
     const base="https://api.open-meteo.com/v1/forecast?latitude="+p.lat.toFixed(4)+"&longitude="+p.lon.toFixed(4)+"&timezone=auto";
     const hv="temperature_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,is_day";
     const u1=base+"&current="+hv+"&hourly="+hv+",relative_humidity_2m,dew_point_2m&past_days=1&forecast_days=3"+(fr?"&models=meteofrance_seamless":"");
-    const u2=base+"&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant,sunrise,sunset&hourly=precipitation&forecast_days=7";
+    const u2=base+"&daily=weather_code,temperature_2m_max,apparent_temperature_max,temperature_2m_min,precipitation_sum,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant,sunrise,sunset&hourly=precipitation&forecast_days=7";
     // les 7 jours arrivent de leur côté : ils ne retiennent pas la météo du moment
     const sept=Previsions.lire(u2).then(r=>r.json,()=>null);
     try{
@@ -1743,6 +1744,8 @@ window.Previsions=(function(){
     else if(c.wind_speed_10m>=25){t="Vent soutenu";s="Partez face au vent, rentrez vent de dos.";k="warn"}
     else if(c.is_day&&(nuit=coucher(c.time))){t="Bientôt nuit";s="Sec, mais le soleil se couche à "+nuit+"\u00a0: prenez vos éclairages.";k="warn"}
     else if(!c.is_day){t="Nuit";s="Sec, mais il fait nuit : éclairage obligatoire.";k="warn"}
+    // la chaleur passe avant la nuit, mais ne doit pas faire oublier l'éclairage
+    if(t==="Ça cogne"||t==="Ça chauffe"){if(!c.is_day)s+=" Il fait nuit : éclairage obligatoire.";else if(nuit=coucher(c.time))s+=" Le soleil se couche à "+nuit+"\u00a0: prenez vos éclairages."}
     cv.className="c-verdict "+k;$("cVerdictT").textContent=t;$("cVerdictS").textContent=s;
     $("cWind").textContent=Math.round(c.wind_speed_10m);$("cDir").textContent="km/h · "+dirTxt(c.wind_direction_10m);
     $("cNeedle").style.transform="rotate("+Math.round(c.wind_direction_10m+180)+"deg)";
@@ -1783,18 +1786,18 @@ window.Previsions=(function(){
     const day=dayName(w[0].t,H[0].t);
     $("bestTime").textContent=(day==="Aujourd'hui"||day==="Demain"?day:day.charAt(0).toUpperCase()+day.slice(1))+" · "+(hLab(w[0].t)+" → "+endH+" h").replace(/ /g,"\u00a0");
     const rain=w.reduce((s,x)=>s+x.rain,0);let vx=0,vy=0;w.forEach(x=>{vx+=Math.sin(x.wd*Math.PI/180)*x.ws;vy+=Math.cos(x.wd*Math.PI/180)*x.ws});
-    const wd=(Math.atan2(vx,vy)*180/Math.PI+360)%360,ws=w.reduce((s,x)=>s+x.ws,0)/w.length,g=Math.max(...w.map(x=>x.gust)),app=Math.min(...w.map(x=>x.app));
+    const wd=(Math.atan2(vx,vy)*180/Math.PI+360)%360,ws=w.reduce((s,x)=>s+x.ws,0)/w.length,g=Math.max(...w.map(x=>x.gust)),app=Math.min(...w.map(x=>x.app)),chaud=Math.max(...w.map(x=>x.app));
     const parts=[];
     parts.push(c==="ok"?"<b>Bon créneau.</b>":c==="warn"?"<b>Créneau correct, sans plus.</b>":"<b>Pas de vrai bon créneau</b> dans les 36 prochaines heures.");
     parts.push(rain<0.1?"Sec.":"Environ "+nf(rain,1)+" mm de pluie.");
-    parts.push("Vent "+DIRL[dirTxt(wd)]+" "+nf(ws)+" km/h, rafales "+nf(g)+" km/h, ressenti mini "+nf(app)+" °C.");
+    parts.push("Vent "+DIRL[dirTxt(wd)]+" "+nf(ws)+" km/h, rafales "+nf(g)+" km/h, ressenti "+(chaud>=30?"jusqu'à "+nf(chaud):"mini "+nf(app))+" °C.");
     if(ws>=12)parts.push("Partez face au vent ("+dirTxt(wd)+") pour rentrer vent de dos.");
     const rl=w.reduce((m,x)=>x.road&&x.road.l>m.l?x.road:m,{l:0});
     if(rl.l>=3)parts.push("<b>"+rl.t+"</b> pendant le créneau : "+rl.s.charAt(0).toLowerCase()+rl.s.slice(1));
     else if(rl.l>=1&&rain<0.1)parts.push(rl.t+" au départ : "+rl.s.charAt(0).toLowerCase()+rl.s.slice(1));
     $("bestText").innerHTML=parts.join(" ");
     confBest();
-    kit(app,rain,w.some(x=>!x.day),g,ws,rl.l);
+    kit(app,rain,w.some(x=>!x.day),g,ws,rl.l,chaud);
     const first=$("hours").children[b.i];
     if(first&&!reduce&&!doux){const box=$("hours");box.scrollTo({left:Math.max(0,first.offsetLeft-60),behavior:"smooth"})}
   }
@@ -1822,13 +1825,15 @@ window.Previsions=(function(){
       if(DH){const p=L[i].reduce((s,x)=>s+(DH.get(x.t)||0),0);if(p<Scenarios.SEC?c.p<50:c.p>=65){c.mot="faible";c.cls="bad"}}});
     dayConf=r;$("confNote").hidden=!r.some(Boolean);if(r.some(Boolean))drawDays();
   }
-  function kit(a,rain,night,gust,ws,road){
+  function kit(a,rain,night,gust,ws,road,chaud){
     const L=[];
     if(a>=18)L.push("Cuissard court, maillot léger, crème solaire si le ciel est dégagé.");
     else if(a>=12)L.push("Cuissard court avec jambières ou corsaire, manchettes.");
     else if(a>=6)L.push("Collant long, maillot manches longues, coupe-vent pour les descentes.");
     else if(a>=1)L.push("Tenue d'hiver : collant thermique, sous-vêtement chaud, veste hiver.");
     else L.push("Grand froid : tenue d'hiver complète, tour de cou, attention au verglas à l'ombre.");
+    if(chaud>=30)L.push("Casquette sous le casque, maillot clair et bien aéré.");
+    if(chaud>=35)L.push("Forte chaleur : arrosez nuque et avant-bras, arrêtez-vous à l'ombre au premier vertige.");
     if(a<10)L.push(a<4?"Gants épais et couvre-chaussures néoprène.":"Gants longs et couvre-chaussures légers.");
     if(rain>=0.3)L.push("Veste imperméable et garde-boue.");else if(rain>0)L.push("Une veste déperlante dans la poche.");
     if(night)L.push("Éclairage avant et arrière, éléments réfléchissants.");
@@ -1843,11 +1848,12 @@ window.Previsions=(function(){
     box.innerHTML=D.time.map((t,i)=>{
       const r=D.precipitation_sum[i]??0,g=D.wind_gusts_10m_max[i]??0,ws=D.wind_speed_10m_max[i]??0,tx=D.temperature_2m_max[i],tn=D.temperature_2m_min[i];
       if(tx==null)return"";
-      const c=r<0.5&&g<45&&tx>=4&&D.weather_code[i]<95?"ok":r<3&&g<60?"warn":"bad";
+      const chaud=(D.apparent_temperature_max||[])[i]??tx;
+      const c=r<0.5&&g<45&&tx>=4&&chaud<30&&D.weather_code[i]<95?"ok":r<3&&g<60&&chaud<35?"warn":"bad";
       const lab=c==="ok"?"Idéal":c==="warn"?"Jouable":"Difficile";
       const dn=i===0?"Auj.":i===1?"Demain":new Date(t+"T12:00").toLocaleDateString((window.I18N?I18N.loc:"fr-FR"),{weekday:"short",day:"numeric"});
       const vd=i<2?vgDay(t):null,cf=dayConf[i];
-      return `<article class="d ${c}"><span class="dn">${dn}</span><span class="pill ${c}">${lab}</span>${vd&&vd.l>=2?Vigi.pastille(vd).replace("Vigilance ",""):""}<span class="sky">${icon(D.weather_code[i],1,r/6)}</span><span class="tt">${nf(tx)}° <small>/ ${nf(tn)}°</small></span>
+      return `<article class="d ${c}"><span class="dn">${dn}</span><span class="pill ${c}">${lab}</span>${vd&&vd.l>=2?Vigi.pastille(vd).replace("Vigilance ",""):""}<span class="sky">${icon(D.weather_code[i],1,r/6)}</span><span class="tt">${nf(tx)}° <small>/ ${nf(tn)}°</small></span>${chaud>=30?`<span class="tr">${nf(chaud)}° ressentis</span>`:""}
       <dl><dt>Pluie</dt><dd>${r<0.1?"—":nf(r,1)+" mm"}</dd><dt>Vent</dt><dd>${dirTxt(D.wind_direction_10m_dominant[i]??0)} ${nf(ws)}</dd><dt>Rafales</dt><dd>${nf(g)} km/h</dd>${cf?`<dt>${cf.reste?"Sec d'ici 18 h":"Au sec"}</dt><dd>${cf.pct.replace("<","&lt;")}</dd><dt>Confiance</dt><dd class="${cf.cls}">${cf.mot}</dd>`:""}</dl></article>`}).join("");
   }
 

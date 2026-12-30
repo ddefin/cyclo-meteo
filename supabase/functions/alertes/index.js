@@ -1,9 +1,9 @@
 // Alertes de sortie de « La météo du cyclo » (Supabase Edge Function).
 // Le site enregistre une sortie ; la tâche planifiée revient toutes les 10 min, relit la prévision des sorties
-// dont l'heure est venue et prévient le téléphone si la pluie, le vent ou le verglas changent la donne.
+// dont l'heure est venue et prévient le téléphone si la pluie, le vent, la chaleur ou le verglas changent la donne.
 import postgres from "npm:postgres@3.4.7";
 import { nouvellesCles, envoyer, serviceConnu, unb64 } from "./push.js";
-import { lireMeteo, resumer, comparer, messageAlerte, messageAccueil, prochaine, silence, instant, LANGUES } from "./meteo.js";
+import { lireMeteo, resumer, comparer, completer, messageAlerte, messageAccueil, prochaine, silence, instant, LANGUES } from "./meteo.js";
 
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL"), { prepare: false, max: 3, idle_timeout: 20 });
 const SITE = "https://www.lameteoducyclo.fr";
@@ -77,7 +77,8 @@ async function verifierUne(s, bilan) {
     const apres = resumer(s, await lireMeteo(s));
     const suite = new Date(prochaine(depart));
     if (!s.repere) { await sql`update prive.sorties set repere = ${sql.json(apres)}, prochaine_verif = ${suite}, echecs = 0 where id = ${s.id}`; return; }
-    const chg = comparer(s.repere, apres);
+    const chg = comparer(s.repere, apres), complet = completer(s.repere, apres);
+    if (complet) await sql`update prive.sorties set repere = ${sql.json(complet)} where id = ${s.id}`;
     // une bonne nouvelle attend 2 h après le dernier message, une mauvaise part tout de suite
     const recent = s.dernier_envoi && Date.now() - new Date(s.dernier_envoi) < 72e5;
     if (!chg.length || silence(s) || (recent && !chg.some(c => c.pire))) {
