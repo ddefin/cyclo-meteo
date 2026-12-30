@@ -3,7 +3,7 @@
 // dont l'heure est venue et prévient le téléphone si la pluie, le vent, la chaleur ou le verglas changent la donne.
 import postgres from "npm:postgres@3.4.7";
 import { nouvellesCles, envoyer, serviceConnu, unb64 } from "./push.js";
-import { lireMeteo, resumer, comparer, completer, messageAlerte, messageAccueil, prochaine, silence, instant, LANGUES } from "./meteo.js";
+import { lireMeteo, resumer, comparer, completer, suivant, messageAlerte, messageAccueil, prochaine, silence, instant, LANGUES } from "./meteo.js";
 
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL"), { prepare: false, max: 3, idle_timeout: 20 });
 const SITE = "https://www.lameteoducyclo.fr";
@@ -88,7 +88,7 @@ async function verifierUne(s, bilan) {
     const r = await envoyer(s, messageAlerte(s, s.repere, apres, chg), await clesVapid(), SITE, ttl);
     if (r.code === 404 || r.code === 410) { await sql`delete from prive.sorties where endpoint = ${s.endpoint}`; bilan.supprimes++; return; }
     if (r.code < 200 || r.code > 299) throw new Error("envoi refusé " + r.code + " " + r.texte);
-    await sql`update prive.sorties set repere = ${sql.json(apres)}, dernier_envoi = now(), prochaine_verif = ${suite}, echecs = 0 where id = ${s.id}`;
+    await sql`update prive.sorties set repere = ${sql.json(suivant(s.repere, apres))}, dernier_envoi = now(), prochaine_verif = ${suite}, echecs = 0 where id = ${s.id}`;
     bilan.envoyes++;
   } catch (e) {
     bilan.echecs++; console.error("sortie", s.id, e.message);

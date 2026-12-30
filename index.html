@@ -37,7 +37,7 @@
 (function(){
   "use strict";
   // <dict-v>
-  const DICT_V = {"en":"59c369dae8","es":"36de8de185"};
+  const DICT_V = {"en":"85ac747c57","es":"db4617cbd9"};
   // </dict-v>
   const LANGS = ["fr","en","es"];
   const NAMES = {fr:"Français",en:"English",es:"Español"};
@@ -1663,7 +1663,7 @@ window.Previsions=(function(){
       const b=await sept;
       if(moi!==enCours)return;
       BRUT.b=b||BRUT.b||null;
-      if(brumes().size)poser(true);else poser7();
+      if(ciels().size)poser(true);else poser7();
       confDays();
     }catch(e){
       if(moi!==enCours)return;
@@ -1681,15 +1681,16 @@ window.Previsions=(function(){
   }
   // Cale BRUT sur l'heure qu'il est : une page rouverte ou hors ligne ne montre jamais une heure passée comme « maintenant ».
   // Renvoie faux si la prévision ne couvre plus les prochaines heures.
-  // Les modèles de Météo-France ne donnent jamais de brouillard chez Open-Meteo : il vient de la prévision à 7 jours (meilleur modèle).
+  // Les modèles de Météo-France ne donnent jamais de brouillard chez Open-Meteo et sous-estiment les orages :
+  // les deux sont lus aussi dans la prévision à 7 jours (meilleur modèle).
   const estBrume=c=>c===45||c===48;
-  function brumes(){const b=BRUT&&BRUT.fr&&BRUT.b&&BRUT.b.hourly;return new Set(b&&b.weather_code?b.time.filter((t,i)=>estBrume(b.weather_code[i])):[])}
+  function ciels(){const b=BRUT&&BRUT.fr&&BRUT.b&&BRUT.b.hourly,m=new Map();if(b&&b.weather_code)b.time.forEach((t,i)=>{const c=b.weather_code[i];if(estBrume(c)||c>=95)m.set(t,c)});return m}
   function poser(doux){
     const {a,recu,vieux,fr}=BRUT,h=a.hourly,ici=new Date(Date.now()+a.utc_offset_seconds*1000).toISOString();
     minute=+ici.slice(14,16);
     const i0=h.time.findIndex(t=>t.slice(0,13)===ici.slice(0,13));
     if(i0<0)return false;
-    const B=brumes(),ciel=(t,code)=>B.has(t.slice(0,13)+":00")&&!(code>=51)?45:code;
+    const B=ciels(),brume=(t,code)=>estBrume(B.get(t.slice(0,13)+":00"))&&!(code>=51)?45:code,ciel=(t,code)=>B.get(t)>=95?B.get(t):brume(t,code);
     const L=[];for(let i=i0;i<Math.min(h.time.length,i0+36);i++){
       if(h.temperature_2m[i]==null)break;
       L.push({t:h.time[i],temp:h.temperature_2m[i],app:h.apparent_temperature[i],rain:(h.precipitation[i+1]??h.precipitation[i])||0,code:ciel(h.time[i],h.weather_code[i]),ws:h.wind_speed_10m[i],wd:h.wind_direction_10m[i],gust:h.wind_gusts_10m[i]??h.wind_speed_10m[i],day:h.is_day[i],road:window.Chaussee?Chaussee.etat(h,i):null})}
@@ -1698,10 +1699,10 @@ window.Previsions=(function(){
     // la valeur « actuelle » ne vaut que pour son quart d'heure ; au-delà, on lit la prévision de l'heure en cours
     const age=(Date.parse(ici.slice(0,16)+"Z")-Date.parse(a.current.time.slice(0,16)+"Z"))/60e3,x=H[0];
     const c=age<=35?a.current:{time:ici.slice(0,16),temperature_2m:x.temp,apparent_temperature:x.app,precipitation:0,weather_code:x.code,wind_speed_10m:x.ws,wind_direction_10m:x.wd,wind_gusts_10m:x.gust,is_day:x.day};
-    nowWx={...c,weather_code:ciel(c.time,c.weather_code),prevu:age>35,rain3:H.slice(0,3).reduce((s,x)=>s+x.rain,0),road:x.road};
+    nowWx={...c,weather_code:brume(c.time,c.weather_code),prevu:age>35,rain3:H.slice(0,3).reduce((s,x)=>s+x.rain,0),road:x.road};
     const v=$("cVieux"),q=Previsions.quand(recu);
     v.hidden=!vieux;if(vieux)$("cVieuxT").textContent=q?"Le service météo ne répond pas. Prévision reçue à "+q+".":"Le service météo ne répond pas. Prévision enregistrée plus tôt.";
-    $("xSrc").textContent="Prévision "+(fr?"Météo-France (AROME, ARPEGE)":"du meilleur modèle disponible")+" via Open-Meteo, consultée à "+(q||"une heure inconnue")+". "+(fr?"Brouillard : meilleur modèle disponible. ":"")+"Les notes et la tenue sont des estimations.";
+    $("xSrc").textContent="Prévision "+(fr?"Météo-France (AROME, ARPEGE)":"du meilleur modèle disponible")+" via Open-Meteo, consultée à "+(q||"une heure inconnue")+". "+(fr?"Brouillard et orages : aussi le meilleur modèle disponible. ":"")+"Les notes et la tenue sont des estimations.";
     $("cSrc").textContent=fr?"Météo-France AROME":"Open-Meteo";
     if(BRUT.b!==undefined)poser7();else{D=[];$("days").innerHTML='<p class="note">Chargement…</p>'}
     drawNow();drawHours();drawBest(doux);
@@ -1804,6 +1805,8 @@ window.Previsions=(function(){
     const rl=w.reduce((m,x)=>x.road&&x.road.l>m.l?x.road:m,{l:0});
     if(rl.l>=3)parts.push("<b>"+rl.t+"</b> pendant le créneau : "+rl.s.charAt(0).toLowerCase()+rl.s.slice(1));
     else if(rl.l>=1&&rain<0.1)parts.push(rl.t+" au départ : "+rl.s.charAt(0).toLowerCase()+rl.s.slice(1));
+    const gronde=w.find(x=>x.code>=95);
+    if(gronde)parts.push("<b>Orage possible</b> vers "+hLab(gronde.t)+" : repérez un abri.");
     const brume=w.some(x=>estBrume(x.code));
     if(brume)parts.push("Brouillard possible pendant le créneau : allumez vos feux.");
     $("bestText").innerHTML=parts.join(" ").replace(/ ([:;?!])/g,"\u00a0$1");
