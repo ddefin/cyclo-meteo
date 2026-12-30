@@ -5,6 +5,8 @@ import crypto from "node:crypto";
 import { chiffrer, jeton, nouvellesCles, serviceConnu, b64 } from "../../supabase/functions/alertes/push.js";
 import { resumer, comparer, completer, suivant, ajouterCiel, urlMeteo, urlCiel, instant, silence, prochaine, messageAlerte, messageAccueil } from "../../supabase/functions/alertes/meteo.js";
 
+import { niveaux, pireVigilance } from "../../supabase/functions/alertes/vigilance.js";
+
 const S = { id: "x", langue: "fr", titre: "Boucle 92 km", jour: "2026-12-27", depart_min: 540, duree_min: 240, points: [{ lat: 48.8, lon: 2.8, t: 0 }, { lat: 48.9, lon: 3, t: 120 }] };
 const heures = Array.from({ length: 72 }, (_, i) => new Date(Date.parse("2026-12-26T00:00Z") + i * 36e5).toISOString().slice(0, 16));
 const meteo = (o = {}) => S.points.map(() => {
@@ -152,4 +154,34 @@ test("neige : lue au rang de la pluie, annoncée, et le cumul ne parle plus de p
   }
   const { neige: n, tNeige, ...ancien } = rien;
   assert.ok(!comparer(ancien, r).some(c => c.quoi === "neige")); assert.equal(completer(ancien, r).neige, 60);
+});
+
+const bul = (l, t, o = {}) => ({ s: "2026-12-26T16:00:00+01:00", on: "2026-12-27T00:00:00+01:00", ex: "2026-12-28T00:00:00+01:00", l, t, z: ["Seine-et-Marne", "Côtes d'Armor"], ...o });
+const DEP = Date.parse("2026-12-27T08:00:00Z"), D2 = ["Paris", "Seine-et-Marne"];
+test("vigilance : départements traversés, aux heures de passage, bulletin le plus récent", () => {
+  // le second point (Seine-et-Marne) devient le plus proche après 1 h de route
+  assert.deepEqual(pireVigilance(S, D2, [bul(3, 1)], DEP), { vigi: 3, tVigi: 610, quoiVigi: 1, ouVigi: "Seine-et-Marne" });
+  assert.equal(pireVigilance(S, ["Paris", ""], [bul(3, 1)], DEP).vigi, 1);
+  assert.equal(pireVigilance(S, D2, [bul(4, 9)], DEP).vigi, 1); // avalanches
+  assert.equal(pireVigilance(S, D2, [bul(3, 1, { ex: "2026-12-27T10:00:00+01:00" })], DEP).vigi, 1); // finie avant le passage
+  assert.equal(pireVigilance(S, D2, [bul(3, 1), bul(2, 1, { s: "2026-12-27T06:00:00+01:00" })], DEP).vigi, 2);
+  const fin = bul(1, 1, { s: "2026-12-27T06:00:00+01:00", on: "2026-12-27T06:00:00+01:00", ex: "2026-12-27T06:00:00+01:00" });
+  assert.equal(pireVigilance(S, D2, [bul(3, 1), fin], DEP).vigi, 1);
+  assert.equal(niveaux([bul(3, 3)], "Cotes-d’Armor", DEP)[3].l, 3); // accents, tirets et apostrophes
+});
+test("vigilance : orange et rouge annoncés, jaune ignoré, lecture ratée sans effet", () => {
+  const b = { ...resumer(S, meteo()), deps: D2, vigi: 1, tVigi: null, quoiVigi: null, ouVigi: null }, v = n => ({ ...b, vigi: n, tVigi: 610, quoiVigi: 2, ouVigi: "Seine-et-Marne" });
+  assert.deepEqual(comparer(b, v(2)), []); assert.deepEqual(comparer(b, v(3)), [{ quoi: "vigi", pire: true }]); assert.deepEqual(comparer(v(3), v(4)), [{ quoi: "vigi", pire: true }]);
+  assert.deepEqual(comparer(v(4), v(3)), [{ quoi: "vigi", pire: false }]); assert.deepEqual(comparer(v(3), v(2)), [{ quoi: "vigi", pire: false }]);
+  const { deps, vigi, tVigi, quoiVigi, ouVigi, ...sans } = b;
+  assert.deepEqual(comparer(v(3), sans), []); assert.equal(suivant(v(3), sans).vigi, 3); assert.deepEqual(suivant(v(3), sans).deps, D2); assert.equal(suivant(v(3), sans).ouVigi, "Seine-et-Marne");
+  // jamais lue avant : un orange s'annonce et n'est pas avalé en silence
+  assert.deepEqual(comparer(sans, v(3)), [{ quoi: "vigi", pire: true }]);
+  assert.equal(completer(sans, v(3)).vigi, undefined); assert.deepEqual(completer(sans, v(3)).deps, D2); assert.equal(completer(sans, v(2)).vigi, 2);
+  for (const [langue, mal, bien] of [["fr", "Vigilance orange neige-verglas vers 10 h 10 (Seine-et-Marne).", "Plus de vigilance orange ni rouge pour la sortie."],
+    ["en", "Orange warning: snow-ice around 10:10 (Seine-et-Marne).", "No more orange or red warning for the ride."], ["es", "Aviso naranja: nieve-hielo hacia las 10:10 (Seine-et-Marne).", "Ya no hay aviso naranja ni rojo para la salida."]]) {
+    const L = { ...S, langue };
+    assert.ok(messageAlerte(L, b, v(3), comparer(b, v(3))).corps.endsWith("\n" + mal)); assert.ok(messageAlerte(L, v(3), b, comparer(v(3), b)).corps.endsWith("\n" + bien));
+    assert.ok(messageAccueil(L, v(3)).corps.includes(mal + " ")); assert.ok(!messageAccueil(L, v(2)).corps.includes("Seine"));
+  }
 });

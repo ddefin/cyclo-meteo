@@ -124,18 +124,22 @@ export function comparer(avant, apres) {
     else if (avant[q] >= PRESENT && !apres[q]) out.push({ quoi: q, pire: false });
   }
   if (apres.route !== avant.route) out.push({ quoi: "route", pire: apres.route > avant.route });
+  // vigilance : seuls l'orange (3) et le rouge (4) comptent ; si on n'avait pas pu la lire avant, un orange s'annonce quand même
+  const va = avant.vigi ?? 1, vb = apres.vigi;
+  if (vb != null && Math.max(va, 2) !== Math.max(vb, 2)) out.push({ quoi: "vigi", pire: vb > va });
   return out;
 }
-// Repère d'une ancienne sortie : il prend la première valeur connue de chaleur, d'orage, de brouillard et de neige, sans rien annoncer. null si rien à changer.
+// Valeurs qui peuvent manquer, avec ce qui les accompagne
+const SUIVIS = { chaud: ["tChaud"], orage: ["tOrage"], brume: ["tBrume"], neige: ["tNeige"], vigi: ["tVigi", "quoiVigi", "ouVigi"], deps: [] };
+const reprendre = (r, de, sansOrange) => { let change = false; for (const v in SUIVIS) if (r[v] == null && de[v] != null && !(v === "vigi" && sansOrange && de.vigi >= 3)) { for (const x of [v, ...SUIVIS[v]]) r[x] = de[x]; change = true; } return change; };
+// Repère d'une ancienne sortie : il prend la première valeur connue de chaleur, d'orage, de brouillard, de neige et de vigilance, sans rien annoncer (sauf une vigilance orange ou rouge, qui reste à annoncer). null si rien à changer.
 export function completer(repere, apres) {
-  const r = { ...repere }; let change = false;
-  for (const [v, t] of [["chaud", "tChaud"], ["orage", "tOrage"], ["brume", "tBrume"], ["neige", "tNeige"]]) if (r[v] == null && apres[v] != null) { r[v] = apres[v]; r[t] = apres[t]; change = true; }
-  return change ? r : null;
+  const r = { ...repere };
+  return reprendre(r, apres, true) ? r : null;
 }
 // Nouveau repère après un message : une valeur qu'on n'a pas pu lire cette fois garde la précédente.
 export function suivant(repere, apres) {
-  const r = { ...apres };
-  for (const [v, t] of [["orage", "tOrage"], ["brume", "tBrume"], ["neige", "tNeige"]]) if (r[v] == null && repere[v] != null) { r[v] = repere[v]; r[t] = repere[t]; }
+  const r = { ...apres }; reprendre(r, repere);
   return r;
 }
 
@@ -151,7 +155,9 @@ const T = {
     orage: (p, h) => p ? `Orage possible${h ? ` vers ${h}` : ""}.` : "Plus d'orage prévu.",
     route: (r, h) => r === 2 ? `Risque de verglas${h ? ` vers ${h}` : ""}.` : r === 1 ? `Givre possible${h ? ` vers ${h}` : ""}.` : "Plus de risque de verglas ni de givre.",
     etat: s => `${s.pluie < 0.3 ? "Au sec" : `${nb(s.pluie, "fr")} mm de ${s.neige >= PRESENT ? "pluie et neige" : "pluie"}`}${s.orage >= PRESENT ? ", orage possible" : ""}${s.brume >= PRESENT ? ", brouillard possible" : ""}, rafales ${s.rafale} km/h${s.chaud >= 30 ? `, ${s.chaud} °C ressentis` : ""}${s.route === 2 ? ", risque de verglas" : s.route === 1 ? ", givre possible" : ""}. Vous serez prévenu si ça change.`,
-    attente: "Vous serez prévenu si la pluie, la neige, l'orage, le brouillard, le vent, la chaleur ou le verglas changent la donne.", jour: "fr-FR", h: m => heure(m, " h ")
+    vigi: (n, q, h, ou) => q ? `Vigilance ${n} ${q}${h ? ` vers ${h}` : ""}${ou ? ` (${ou})` : ""}.` : "Plus de vigilance orange ni rouge pour la sortie.", niveaux: ["orange", "rouge"],
+    risques: { 1: "vent violent", 2: "neige-verglas", 3: "orages", 4: "brouillard", 5: "canicule", 6: "grand froid", 10: "pluie", 11: "crues", 12: "crues", 13: "pluie-inondation" },
+    attente: "Vous serez prévenu si la pluie, la neige, l'orage, le brouillard, le vent, la chaleur, le verglas ou la vigilance Météo-France changent la donne.", jour: "fr-FR", h: m => heure(m, " h ")
   },
   en: {
     pire: "The weather is getting worse", mieux: "The weather is improving", change: "The weather is changing", ok: "Alerts on",
@@ -164,7 +170,9 @@ const T = {
     orage: (p, h) => p ? `Thunderstorm possible${h ? ` around ${h}` : ""}.` : "No more thunderstorm forecast.",
     route: (r, h) => r === 2 ? `Risk of black ice${h ? ` around ${h}` : ""}.` : r === 1 ? `Frost possible${h ? ` around ${h}` : ""}.` : "No more risk of ice or frost.",
     etat: s => `${s.pluie < 0.3 ? "Dry" : `${nb(s.pluie, "en")} mm of ${s.neige >= PRESENT ? "rain and snow" : "rain"}`}${s.orage >= PRESENT ? ", thunderstorm possible" : ""}${s.brume >= PRESENT ? ", fog possible" : ""}, gusts ${s.rafale} km/h${s.chaud >= 30 ? `, feels like ${s.chaud} °C` : ""}${s.route === 2 ? ", risk of black ice" : s.route === 1 ? ", frost possible" : ""}. You will be told if this changes.`,
-    attente: "You will be told if rain, snow, thunderstorms, fog, wind, heat or ice change the picture.", jour: "en-GB", h: m => heure(m, ":")
+    vigi: (n, q, h, ou) => q ? `${n} warning: ${q}${h ? ` around ${h}` : ""}${ou ? ` (${ou})` : ""}.` : "No more orange or red warning for the ride.", niveaux: ["Orange", "Red"],
+    risques: { 1: "strong wind", 2: "snow-ice", 3: "thunderstorms", 4: "fog", 5: "heatwave", 6: "extreme cold", 10: "rain", 11: "floods", 12: "floods", 13: "rain-flooding" },
+    attente: "You will be told if rain, snow, thunderstorms, fog, wind, heat, ice or a Météo-France warning change the picture.", jour: "en-GB", h: m => heure(m, ":")
   },
   es: {
     pire: "El tiempo empeora", mieux: "El tiempo mejora", change: "El tiempo cambia", ok: "Alertas activadas",
@@ -177,7 +185,9 @@ const T = {
     orage: (p, h) => p ? `Posible tormenta${h ? ` hacia las ${h}` : ""}.` : "Ya no se prevé tormenta.",
     route: (r, h) => r === 2 ? `Riesgo de hielo${h ? ` hacia las ${h}` : ""}.` : r === 1 ? `Posible escarcha${h ? ` hacia las ${h}` : ""}.` : "Ya no hay riesgo de hielo ni escarcha.",
     etat: s => `${s.pluie < 0.3 ? "Seco" : `${nb(s.pluie, "es")} mm de ${s.neige >= PRESENT ? "lluvia y nieve" : "lluvia"}`}${s.orage >= PRESENT ? ", posible tormenta" : ""}${s.brume >= PRESENT ? ", posible niebla" : ""}, rachas ${s.rafale} km/h${s.chaud >= 30 ? `, sensación de ${s.chaud} °C` : ""}${s.route === 2 ? ", riesgo de hielo" : s.route === 1 ? ", posible escarcha" : ""}. Recibirás un aviso si cambia.`,
-    attente: "Recibirás un aviso si la lluvia, la nieve, la tormenta, la niebla, el viento, el calor o el hielo cambian la situación.", jour: "es-ES", h: m => heure(m, ":")
+    vigi: (n, q, h, ou) => q ? `Aviso ${n}: ${q}${h ? ` hacia las ${h}` : ""}${ou ? ` (${ou})` : ""}.` : "Ya no hay aviso naranja ni rojo para la salida.", niveaux: ["naranja", "rojo"],
+    risques: { 1: "viento fuerte", 2: "nieve-hielo", 3: "tormentas", 4: "niebla", 5: "ola de calor", 6: "frío extremo", 10: "lluvia", 11: "crecidas", 12: "crecidas", 13: "lluvia-inundación" },
+    attente: "Recibirás un aviso si la lluvia, la nieve, la tormenta, la niebla, el viento, el calor, el hielo o los avisos de Météo-France cambian la situación.", jour: "es-ES", h: m => heure(m, ":")
   }
 };
 const nb = (x, l) => x.toLocaleString(l, { maximumFractionDigits: 1 });
@@ -190,6 +200,8 @@ function entete(s, L) {
 }
 const lien = s => "/analyse.html#sortie=" + s.id;
 
+const phraseVigi = (L, e) => L.vigi(L.niveaux[e.vigi - 3], e.vigi >= 3 && L.risques[e.quoiVigi], e.tVigi != null && L.h(e.tVigi), e.ouVigi);
+
 export function messageAlerte(s, avant, apres, chg) {
   const L = T[s.langue] || T.fr, pire = chg.some(c => c.pire), mieux = chg.some(c => !c.pire);
   const ordre = [...chg].sort((a, b) => b.pire - a.pire);
@@ -198,6 +210,7 @@ export function messageAlerte(s, avant, apres, chg) {
   const txt = ordre.map(c => c.quoi === "pluie" ? eau(L.pluie(avant.pluie, apres.pluie, apres.tPluie != null && L.h(apres.tPluie)))
     : c.quoi === "vent" ? L.vent(avant.rafale, apres.rafale, apres.tRafale != null && L.h(apres.tRafale))
       : c.quoi === "orage" ? L.orage(c.pire, apres.tOrage != null && L.h(apres.tOrage))
+      : c.quoi === "vigi" ? phraseVigi(L, apres)
       : c.quoi === "neige" ? L.neige(c.pire, apres.tNeige != null && L.h(apres.tNeige))
       : c.quoi === "brume" ? L.brume(c.pire, apres.tBrume != null && L.h(apres.tBrume))
       : c.quoi === "chaleur" ? L.chaleur(avant.chaud, apres.chaud, apres.tChaud != null && L.h(apres.tChaud))
@@ -206,7 +219,7 @@ export function messageAlerte(s, avant, apres, chg) {
 }
 export function messageAccueil(s, etat) {
   const L = T[s.langue] || T.fr;
-  return { titre: L.ok, corps: entete(s, L) + "\n" + (etat ? L.etat(etat) : L.attente), url: lien(s), tag: "sortie-" + s.id };
+  return { titre: L.ok, corps: entete(s, L) + "\n" + (etat ? (etat.vigi >= 3 ? phraseVigi(L, etat) + " " : "") + L.etat(etat) : L.attente), url: lien(s), tag: "sortie-" + s.id };
 }
 
 // Prochaine vérification : de plus en plus souvent à l'approche du départ.
