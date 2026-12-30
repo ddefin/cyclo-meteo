@@ -137,3 +137,19 @@ test("brouillard : second modèle muet, sortie enregistrée avant le suivi", () 
   const { brume, tBrume, ...ancien } = b;
   assert.deepEqual(comparer(ancien, o), []); assert.equal(completer(ancien, o).brume, 90);
 });
+test("neige : lue au rang de la pluie, annoncée, et le cumul ne parle plus de pluie seule", () => {
+  // pluie et code notés à 11 h : tombés entre 10 h et 11 h
+  const neige = () => { const m = avecOrages({ "2026-12-27T11:00": 73 }, {}); m.forEach(x => { x.hourly.precipitation = heures.map(t => t === "2026-12-27T11:00" ? 1.5 : 0); }); return m; };
+  const rien = resumer(S, avecOrages({}, {})), r = resumer(S, neige());
+  assert.equal(rien.neige, 0); assert.equal(r.neige, 60); assert.equal(r.tNeige, 600);
+  assert.deepEqual(comparer(rien, r).filter(c => c.quoi === "neige"), [{ quoi: "neige", pire: true }]);
+  // un code de neige sans rien de mesurable ne compte pas
+  assert.equal(resumer(S, avecOrages({ "2026-12-27T11:00": 71 }, {})).neige, 0);
+  for (const [langue, mal, bien, etat] of [["fr", /Pluie et neige : 1,5 mm au lieu de 0, dès 10 h 00\. .*Neige possible vers 10 h 00 : route glissante\./, /Plus de neige prévue\./, /1,5 mm de pluie et neige, rafales/],
+    ["en", /Rain and snow: 1\.5 mm instead of 0.*Snow possible around 10:00: slippery roads\./, /No more snow forecast\./, /1\.5 mm of rain and snow, gusts/], ["es", /Lluvia y nieve: 1,5 mm .*Posible nieve hacia las 10:00: calzada resbaladiza\./, /Ya no se prevé nieve\./, /1,5 mm de lluvia y nieve, rachas/]]) {
+    const L = { ...S, langue };
+    assert.match(messageAlerte(L, rien, r, comparer(rien, r)).corps, mal); assert.match(messageAlerte(L, r, rien, comparer(r, rien)).corps, bien); assert.match(messageAccueil(L, r).corps, etat);
+  }
+  const { neige: n, tNeige, ...ancien } = rien;
+  assert.ok(!comparer(ancien, r).some(c => c.quoi === "neige")); assert.equal(completer(ancien, r).neige, 60);
+});

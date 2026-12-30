@@ -164,6 +164,41 @@ Brouillard attendu dès le départ, sur environ # km : feux allumés et gilet cl
 Brouillard et orages : aussi le meilleur modèle disponible.	Fog and thunderstorms: also the best available model.	Niebla y tormentas: también el mejor modelo disponible.
 Brouillard attendu sur environ # km, vers # h # : feux allumés et gilet clair.	Fog expected over about # km, around # h #: lights on and bright vest.	Se espera niebla en unos # km, hacia las # h #: luces encendidas y chaleco claro.
 Brouillard sur environ # km : feux allumés	Fog over about # km: lights on	Niebla en unos # km: luces encendidas
+Il neige	Snowing	Está nevando
+Route glissante et visibilité réduite : mieux vaut reporter.	Slippery roads and poor visibility: better to postpone.	Calzada resbaladiza y poca visibilidad: mejor aplazar la salida.
+Neige en vue	Snow on the way	Nieve a la vista
+Neige attendue dans les # heures : la route deviendra glissante.	Snow expected within # hours: the road will turn slippery.	Se espera nieve en las próximas # horas: la calzada se pondrá resbaladiza.
+attendue vers # h : route glissante.	expected around # h: slippery roads.	prevista hacia las # h: calzada resbaladiza.
+Neige : pneus larges ou à clous, freinez tôt et en douceur.	Snow: wide or studded tyres, brake early and gently.	Nieve: cubiertas anchas o con clavos, frena pronto y con suavidad.
+Neige : pneus larges ou à clous, garde-boue et lunettes claires. Freinez tôt et en douceur, surtout sur les bandes blanches.	Snow: wide or studded tyres, mudguards and clear glasses. Brake early and gently, especially on painted lines.	Nieve: cubiertas anchas o con clavos, guardabarros y gafas claras. Frena pronto y con suavidad, sobre todo en las líneas blancas.
+Neige, # heure	Snow, # hour	Nieve, # hora
+Neige, # heures	Snow, # hours	Nieve, # horas
+Pluie, neige	Rain, snow	Lluvia, nieve
+Il neige en ce moment	It is snowing right now	Está nevando ahora mismo
+, puis de la neige d'ici # h #.	, then snow by #:#.	, luego nieve hasta las #:#.
+, puis de la neige d'ici # h #. Fenêtre au sec : de # h # à # h #.	, then snow by #:#. Dry window: #:# to #:#.	, luego nieve hasta las #:#. Tramo seco: de #:# a #:#.
+Neige prévue dès le départ, pendant à peu près # min et sur environ # km : route glissante, reportez la sortie si vous le pouvez.	Snow forecast from the start, for roughly # min and over about # km: slippery roads, postpone the ride if you can.	Se prevé nieve desde la salida, durante unos # min y en unos # km: calzada resbaladiza, aplaza la salida si puedes.
+Neige prévue dès le départ, pendant à peu près # h # et sur environ # km : route glissante, reportez la sortie si vous le pouvez.	Snow forecast from the start, for roughly # h # and over about # km: slippery roads, postpone the ride if you can.	Se prevé nieve desde la salida, durante unos # h # y en unos # km: calzada resbaladiza, aplaza la salida si puedes.
+Neige prévue vers # h #, pendant à peu près # min et sur environ # km : route glissante, reportez la sortie si vous le pouvez.	Snow forecast around # h #, for roughly # min and over about # km: slippery roads, postpone the ride if you can.	Se prevé nieve hacia las # h #, durante unos # min y en unos # km: calzada resbaladiza, aplaza la salida si puedes.
+Neige prévue vers # h #, pendant à peu près # h # et sur environ # km : route glissante, reportez la sortie si vous le pouvez.	Snow forecast around # h #, for roughly # h # and over about # km: slippery roads, postpone the ride if you can.	Se prevé nieve hacia las # h #, durante unos # h # y en unos # km: calzada resbaladiza, aplaza la salida si puedes.
+Neige attendue	Snow expected	Se espera nieve
+pluie et neige # mm en trois heures	# mm of rain and snow in three hours	# mm de lluvia y nieve en tres horas
+sans neige	no snow	sin nieve
+moins de neige	less snow	menos nieve
+moins de temps sous la neige	less time in the snow	menos tiempo bajo la nieve
+plus de temps sous la neige	more time in the snow	más tiempo bajo la nieve
+et # mm de pluie	and # mm of rain	y # mm de lluvia
+Glissante	Slippery	Resbaladiza
+neige sur # km	snow over # km	nieve en # km
+neige # min	snow # min	nieve # min
+neige # h #	snow # h #	nieve # h #
+*Neige et pluie*	*Snow and rain*	*Nieve y lluvia*
+Pendant la sortie : environ # min sous la neige, route glissante.	During the ride: about # min in the snow, slippery roads.	Durante la salida: unos # min bajo la nieve, calzada resbaladiza.
+Pendant la sortie : environ # h # sous la neige, route glissante.	During the ride: about # h # in the snow, slippery roads.	Durante la salida: unos # h # bajo la nieve, calzada resbaladiza.
+pendant # min, vers # h #	for # min, around # h #	durante # min, hacia las # h #
+pendant # h #, vers # h #	for # h #, around # h #	durante # h #, hacia las # h #
+# min de neige	# min of snow	# min de nieve
+# h # de neige	# h # of snow	# h # de nieve
 sans brouillard	no fog	sin niebla
 moins de brouillard	less fog	menos niebla
 Vent soutenu	Steady wind	Viento sostenido
@@ -851,7 +886,7 @@ Recommandé	Recommended	Recomendado
 Possible	Possible	Posible
 Comparé sur lameteoducyclo.fr/comparer.html	Compared on lameteoducyclo.fr/comparer.html	Comparado en lameteoducyclo.fr/comparer.html
 Quel parcours	Which route	Qué recorrido
-Comment la note est calculée : sur #, le site retire des points pour le temps passé sous la pluie et la quantité tombée, les passages sur route glissante (verglas, givre) ou mouillée, le temps que fait perdre le vent par rapport à une journée sans vent, les rafales au-delà de # km/h, le froid ressenti sous # °C, la chaleur ressentie au-delà de # °C, les orages, le brouillard et la nuit. Les horaires viennent du même modèle que l'analyse de sortie (effort constant selon votre vitesse et votre poids). Un parcours plus long n'est pas pénalisé pour sa longueur, seulement pour la météo qu'il rencontre.	How the score is worked out: out of #, the site takes off points for time spent in the rain and the amount that falls, stretches of slippery (ice, frost) or wet road, the time lost to the wind compared with a windless day, gusts above # km/h, wind chill below # °C, a feels-like above # °C, thunderstorms, fog and darkness. Times come from the same model as the ride analysis (constant effort based on your speed and weight). A longer route is not penalised for its length, only for the weather it meets.	Cómo se calcula la nota: sobre #, la web resta puntos por el tiempo bajo la lluvia y la cantidad caída, los pasos por carretera resbaladiza (hielo, escarcha) o mojada, el tiempo que hace perder el viento respecto a un día sin viento, las rachas por encima de # km/h, la sensación de frío por debajo de # °C, la de calor por encima de # °C, las tormentas, la niebla y la noche. Los horarios vienen del mismo modelo que el análisis de salida (esfuerzo constante según tu velocidad y tu peso). Un recorrido más largo no se penaliza por su longitud, solo por el tiempo que encuentra.
+Comment la note est calculée : sur #, le site retire des points pour le temps passé sous la pluie et la quantité tombée, les passages sur route glissante (verglas, givre) ou mouillée, le temps que fait perdre le vent par rapport à une journée sans vent, les rafales au-delà de # km/h, le froid ressenti sous # °C, la chaleur ressentie au-delà de # °C, la neige, les orages, le brouillard et la nuit. Les horaires viennent du même modèle que l'analyse de sortie (effort constant selon votre vitesse et votre poids). Un parcours plus long n'est pas pénalisé pour sa longueur, seulement pour la météo qu'il rencontre.	How the score is worked out: out of #, the site takes off points for time spent in the rain and the amount that falls, stretches of slippery (ice, frost) or wet road, the time lost to the wind compared with a windless day, gusts above # km/h, wind chill below # °C, a feels-like above # °C, snow, thunderstorms, fog and darkness. Times come from the same model as the ride analysis (constant effort based on your speed and weight). A longer route is not penalised for its length, only for the weather it meets.	Cómo se calcula la nota: sobre #, la web resta puntos por el tiempo bajo la lluvia y la cantidad caída, los pasos por carretera resbaladiza (hielo, escarcha) o mojada, el tiempo que hace perder el viento respecto a un día sin viento, las rachas por encima de # km/h, la sensación de frío por debajo de # °C, la de calor por encima de # °C, la nieve, las tormentas, la niebla y la noche. Los horarios vienen del mismo modelo que el análisis de salida (esfuerzo constante según tu velocidad y tu peso). Un recorrido más largo no se penaliza por su longitud, solo por el tiempo que encuentra.
 #/# · bonnes conditions	#/# · good conditions	#/# · buenas condiciones
 #/# · conditions moyennes	#/# · average conditions	#/# · condiciones regulares
 #/# · conditions difficiles	#/# · tough conditions	#/# · condiciones difíciles
@@ -1039,10 +1074,10 @@ Sec d'ici # h	Dry until #:00	Seco hasta las #:00
 # --- alertes de sortie (notifications) ---
 Me prévenir si la météo change	Tell me if the weather changes	Avísame si cambia el tiempo
 Me prévenir	Notify me	Avísame
-Une notification si la pluie, l'orage, le brouillard, le vent, la chaleur ou le verglas changent la donne avant le départ.	One notification if rain, thunderstorms, fog, wind, heat or ice change the picture before you set off.	Una notificación si la lluvia, la tormenta, la niebla, el viento, el calor o el hielo cambian la situación antes de salir.
+Une notification si la pluie, la neige, l'orage, le brouillard, le vent, la chaleur ou le verglas changent la donne avant le départ.	One notification if rain, snow, thunderstorms, fog, wind, heat or ice change the picture before you set off.	Una notificación si la lluvia, la nieve, la tormenta, la niebla, el viento, el calor o el hielo cambian la situación antes de salir.
 Le nom du parcours, quelques points (à # km près), l'heure et l'adresse de notification de l'appareil sont enregistrés, puis effacés au départ.	The route name, a few points (rounded to # km), the time and this device's notification address are stored, then deleted when you set off.	Se guardan el nombre del recorrido, algunos puntos (con # km de precisión), la hora y la dirección de notificación del dispositivo, y se borran a la hora de salida.
 Alertes activées pour cette sortie	Alerts are on for this ride	Alertas activadas para esta salida
-Vous recevrez une notification si la pluie, l'orage, le brouillard, le vent, la chaleur ou le verglas changent la donne, jusqu'au départ.	You will get a notification if rain, thunderstorms, fog, wind, heat or ice change the picture, until you set off.	Recibirás una notificación si la lluvia, la tormenta, la niebla, el viento, el calor o el hielo cambian la situación, hasta la salida.
+Vous recevrez une notification si la pluie, la neige, l'orage, le brouillard, le vent, la chaleur ou le verglas changent la donne, jusqu'au départ.	You will get a notification if rain, snow, thunderstorms, fog, wind, heat or ice change the picture, until you set off.	Recibirás una notificación si la lluvia, la nieve, la tormenta, la niebla, el viento, el calor o el hielo cambian la situación, hasta la salida.
 Arrêter les alertes	Turn alerts off	Desactivar las alertas
 Sur iPhone, les alertes marchent depuis l'appli : ajoutez-la à l'écran d'accueil, puis refaites l'analyse dans l'appli.	On iPhone, alerts work from the app: add it to your Home Screen, then run the analysis again in the app.	En iPhone, las alertas funcionan desde la app: añádela a la pantalla de inicio y repite el análisis en la app.
 Les alertes demandent iOS #.# ou plus récent.	Alerts need iOS #.# or later.	Las alertas requieren iOS #.# o posterior.

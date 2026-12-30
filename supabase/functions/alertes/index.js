@@ -1,6 +1,6 @@
 // Alertes de sortie de « La météo du cyclo » (Supabase Edge Function).
 // Le site enregistre une sortie ; la tâche planifiée revient toutes les 10 min, relit la prévision des sorties
-// dont l'heure est venue et prévient le téléphone si la pluie, l'orage, le brouillard, le vent, la chaleur ou le verglas changent la donne.
+// dont l'heure est venue et prévient le téléphone si la pluie, la neige, l'orage, le brouillard, le vent, la chaleur ou le verglas changent la donne.
 import postgres from "npm:postgres@3.4.7";
 import { nouvellesCles, envoyer, serviceConnu, unb64 } from "./push.js";
 import { lireMeteo, resumer, comparer, completer, suivant, messageAlerte, messageAccueil, prochaine, silence, instant, LANGUES } from "./meteo.js";

@@ -47,6 +47,10 @@ Chez Open-Meteo, les modèles de Météo-France ne renvoient jamais les codes de
 
 Orages (codes 95 et plus) : Open-Meteo les calcule, et ne dispose pour Météo-France que d'une partie des indices utiles. Il suffit donc qu'un des deux modèles en annonce un. Un orage sur le parcours donne « Conditions difficiles », pèse sur le choix de l'heure et sur la note du comparateur, et peut déclencher une alerte de sortie. Les autres prévisions restent celles de Météo-France.
 
+## Neige
+
+Les modèles de Météo-France donnent la neige (codes 71 à 77, 85 et 86). Le code noté à 15 h décrit ce qui tombe entre 14 h et 15 h, comme la quantité : le site range les deux à l'heure où ça tombe (`h.neige` dans `js/parcours.js`). Une heure compte comme neigeuse à partir de 0,1 mm d'eau. Dès 15 min de neige sur le parcours, l'analyse donne « Conditions difficiles » ; en dessous, « Conditions moyennes ». La neige pèse aussi sur le choix de l'heure, la note du comparateur et peut déclencher une alerte de sortie. Les quantités restent en mm d'eau, neige fondue comprise.
+
 ## Alertes de sortie (notifications)
 
 Après une analyse, « Me prévenir » surveille la sortie jusqu'au départ. Sur iPhone : iOS 16.4 ou plus, et seulement depuis l'appli installée.
@@ -55,7 +59,7 @@ Après une analyse, « Me prévenir » surveille la sortie jusqu'au départ. Sur
 - `supabase/functions/alertes` : fonction du projet Supabase gratuit `cyclo-meteo-alertes` (Paris). `index.js` (inscription, arrêt, vérification), `meteo.js` (résumé, comparaison, textes fr/en/es), `push.js` (chiffrement et signature), `chaussee.js` (copie de `js/chaussee.js` faite par `tools/version.mjs`). Elle n'est **pas** déployée par GitHub : la redéployer sur Supabase après modification, sans vérification JWT.
 - `supabase/migrations` : tables dans le schéma `prive`, absent de l'API publique. La clé privée VAPID et le secret de la tâche planifiée naissent dans la base et n'en sortent pas : rien de secret dans ce dépôt.
 - Rythme : une tâche `pg_cron` passe toutes les 10 min ; chaque sortie est relue toutes les 3 h, puis toutes les heures à moins de 24 h du départ, puis toutes les 30 min à moins de 6 h. Pas de message entre 22 h et 6 h, sauf départ dans moins de 4 h.
-- Une alerte part quand un palier est franchi nettement par rapport à la dernière situation annoncée : pluie 0,3 / 2 / 6 mm (et au moins 0,5 mm d'écart), rafales 45 / 60 / 75 km/h (et au moins 8 km/h d'écart), ressenti maxi 30 / 35 / 40 °C (et au moins 2 °C d'écart), givre ou verglas qui apparaît ou disparaît, orage ou brouillard possible pendant au moins 20 min du parcours (la fin n'est annoncée que s'il n'en reste rien).
+- Une alerte part quand un palier est franchi nettement par rapport à la dernière situation annoncée : pluie 0,3 / 2 / 6 mm (et au moins 0,5 mm d'écart), rafales 45 / 60 / 75 km/h (et au moins 8 km/h d'écart), ressenti maxi 30 / 35 / 40 °C (et au moins 2 °C d'écart), givre ou verglas qui apparaît ou disparaît, orage, brouillard ou neige possible pendant au moins 20 min du parcours (la fin n'est annoncée que s'il n'en reste rien).
 - Tests : `node --test tools/alertes/test.mjs`.
 
 ## Vigilance Météo-France, alertes européennes et radar de pluie

@@ -28,3 +28,10 @@ test("comparer les sens annonce le même résultat que l'analyse de la boucle re
   const faux = ctx.evaluate(inv, M, 15, W, 540, sun);
   assert.ok(Math.abs(faux.rain - vrai.rain) > 0.2 || Math.abs(faux.dur - vrai.dur) > 2, "l'essai doit distinguer l'ancienne erreur");
 });
+
+test("neige : comptée à part de la pluie, et elle pèse sur la note", () => {
+  const avec = n => W.map(w => ({ ...w, h: { ...w.h, neige: C(n) } })), a = ctx.evaluate(r, M, 15, avec(false), 540, sun), b = ctx.evaluate(r, M, 15, avec(true), 540, sun);
+  assert.equal(a.neige, 0); assert.equal(b.neige, b.wet); assert.ok(Math.abs(b.neigeMm - b.rain) < 1e-9); assert.ok(b.tNeige >= 540);
+  assert.equal(a.rain, b.rain); assert.ok(b.score > a.score + 3);
+  assert.equal(ctx.evaluate(r, M, 15, W, 540, sun).neige, 0); // prévision sans le détail de la neige
+});
