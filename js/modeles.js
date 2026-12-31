@@ -3,7 +3,7 @@
 window.Modeles=(function(){
   "use strict";
   const MF="meteofrance_seamless",ICON="icon_seamless",VARS=["temperature_2m","apparent_temperature","precipitation","weather_code","wind_speed_10m","wind_direction_10m","wind_gusts_10m"];
-  // la moyenne des deux vents est 5 % trop faible : ICON souffle moins fort que les anémomètres
+  // la moyenne des deux vents est 5 % trop faible, et celle des rafales adoucit les plus fortes : ICON souffle moins fort que les anémomètres
   const VENT=1.05;
   const ok=v=>v!=null&&isFinite(v),rad=d=>d*Math.PI/180,tombe=c=>c>=51&&c<95,brume=c=>c===45||c===48;
   // Temps affiché, d'accord avec la pluie retenue : un orage ou du brouillard dans un seul modèle suffit
@@ -23,7 +23,7 @@ window.Modeles=(function(){
     for(const k of ["temperature_2m","apparent_temperature"])deux(k,(x,y)=>x*(1-part)+y*part);
     deux("precipitation",(x,y)=>Math.round((x*(1-part)+y*part)*100)/100);
     deux("wind_speed_10m",(x,y)=>(x+y)/2*VENT);
-    deux("wind_gusts_10m",(x,y)=>(x+y)/2);
+    deux("wind_gusts_10m",(x,y)=>(x+y)/2*VENT);
     // direction : celle de la somme des deux vents
     const va=h.wind_speed_10m,vb=b.wind_speed_10m;
     if(va&&vb)deux("wind_direction_10m",(x,y,i)=>{
