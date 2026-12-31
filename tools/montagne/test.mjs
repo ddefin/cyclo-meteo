@@ -78,3 +78,18 @@ test("alertes", () => {
   assert.deepEqual(t({}, { res: 6 }), []); assert.deepEqual(t({}, { res: -1 }), ["froid"]); assert.deepEqual(t({}, { res: -12 }), ["très froid"]);
   assert.deepEqual(t({ gust: 55 }, null), ["vent fort"]); assert.deepEqual(t({ gust: 75 }, null), ["vent très fort"]); assert.deepEqual(t({ neige: true }, null), ["neige"]);
 });
+test("poids d'ICON, pluie d'ICON à l'étranger, orage dans un seul modèle", () => {
+  const C = v => [v, v, v], H = M.parModele(deux({ ...galibier, precipitation: C(0) }, { temperature_2m: C(-10), precipitation: C(2), weather_code: C(95) }), mf);
+  env(M.lireA(H, 0, 2642, 2 / 3).temp, -8, 1e-9);
+  assert.equal(M.lireA(H, 0, 2642).eau, 0); assert.equal(M.lireA(H, 0, 2642, 1 / 2, true).eau, 2);
+  assert.ok(M.lireA(H, 0, 2642).orage);
+  // Météo-France absent : ICON seul, sans changer d'échelle
+  assert.equal(M.lireA(M.parModele(deux({ ...galibier, temperature_2m: C(null) }, { temperature_2m: C(-10) }), mf), 0, 2642, 2 / 3).temp, -10);
+});
+test("zone et poids par massif", () => {
+  const f = vm.runInContext("({deuxModeles,partIcon,isoDay})", ctx), j = n => { const d = new Date(); d.setDate(d.getDate() + n); return f.isoDay(d); };
+  const L = { stelvio: [46.53, 10.45, 2 / 3], pordoi: [46.49, 11.81, 2 / 3], galibier: [45.06, 6.41, 2 / 3], etna: [37.7, 15.0, 1 / 2], blockhaus: [42.15, 14.11, 1 / 2], veleta: [37.06, -3.37, 1 / 2], angliru: [43.22, -5.94, 1 / 2], tourmalet: [42.91, 0.15, 1 / 2], estrela: [40.32, -7.61, 1 / 2] };
+  for (const [n, [lat, lon, w]] of Object.entries(L)) { assert.ok(f.deuxModeles([{ lat, lon }], j(3)), n); assert.equal(f.partIcon({ lat, lon }), w, n); }
+  assert.ok(!f.deuxModeles([{ lat: 46.5, lon: 10.4 }], j(4)));
+  assert.ok(!f.deuxModeles([{ lat: 46.5, lon: 10.4 }, { lat: 28.2, lon: -16.6 }], j(1))); // Teide
+});
