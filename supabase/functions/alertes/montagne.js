@@ -8,7 +8,7 @@ const partIcon=p=>p.lat>=43.2&&p.lat<=58&&p.lon>=-3.9&&p.lon<=20.3?2/3:1/2;
    et ressenti en descente. Se sert de js/parcours.js (rad, PHY) et js/previsions.js, à charger avant. */
 window.Montagne=(function(){
   "use strict";
-  const MARCHE=150,ALT_MIN=600,MAX=10,LOIN=5000,MF="meteofrance_seamless",ICON="icon_seamless",BORNE=1.2;
+  const MARCHE=150,ALT_MIN=600,MAX=10,LOIN=5000,MF="meteofrance_seamless",ICON="icon_seamless",BORNE=1.2,LIBRE=0.8;
   // niveaux de pression d'Open-Meteo (hPa) et leur altitude habituelle (m)
   const NIV=[[950,540],[925,762],[900,988],[850,1457],[800,1949],[750,2466],[700,3012],[650,3590],[600,4206],[500,5574]];
 
@@ -60,8 +60,9 @@ window.Montagne=(function(){
   // Météo-France d'abord, ICON ensuite ; part : poids d'ICON. Règles choisies sur les relevés de stations d'altitude (voir README) :
   // - température et pluie : moyenne pondérée des modèles ;
   // - neige : s'il pleut et qu'il fait 1 °C ou moins au sommet, ou moins de 4 °C et qu'un modèle annonce de la neige ;
-  // - vent : le plus fort entre la moyenne à 10 m, que le relief lissé du modèle freine trop, et le vent libre à l'altitude du sommet ;
-  // - rafales : celles de Météo-France, et au moins 1,5 fois ce vent ; celles d'ICON, plus fortes, comptent jusqu'à BORNE fois ce total,
+  // - vent : la moyenne à 10 m, que le relief lissé du modèle freine trop, relevée de LIBRE fois ce qui la sépare du vent libre à
+  //   l'altitude du sommet, s'il est plus fort ;
+  // - rafales : celles de Météo-France, et au moins 1,5 fois le plus fort de ces deux vents ; celles d'ICON, plus fortes, comptent jusqu'à BORNE fois ce total,
   //   car ICON s'emballe parfois sur les crêtes.
   function lireA(H,t,ele,part=1/2){
     const N=H[0].time.length-1,i=Math.max(0,Math.min(N,Math.floor(t/60))),j=Math.min(N,i+1),f=Math.max(0,Math.min(1,t/60-i));
@@ -74,7 +75,7 @@ window.Montagne=(function(){
       for(const [n] of NIV){const z=L(h,"geopotential_height_"+n+"hPa"),v=L(h,"wind_speed_"+n+"hPa");if(z==null||v==null)continue;
         if(z<ele){if(!bas||z>bas.z)bas={z,v}}else if(!haut||z<haut.z)haut={z,v}}
       if(haut){libre=bas?bas.v+(haut.v-bas.v)*(ele-bas.z)/(haut.z-bas.z):haut.v;break}}
-    const h=X[0],sol=moy("wind_speed_10m"),ws=Math.max(sol,libre??0),base=Math.max(1.5*ws,L(h,"wind_gusts_10m")??0),gust=X[1]?Math.max(base,Math.min(L(X[1],"wind_gusts_10m")??0,BORNE*base)):base;
+    const h=X[0],sol=moy("wind_speed_10m"),fort=Math.max(sol,libre??0),ws=sol+LIBRE*(fort-sol),base=Math.max(1.5*fort,L(h,"wind_gusts_10m")??0),gust=X[1]?Math.max(base,Math.min(L(X[1],"wind_gusts_10m")??0,BORNE*base)):base;
     // ressenti d'Open-Meteo, calculé avec le vent à 10 m, ou refroidissement éolien au vent du sommet s'il est plus bas
     const temp=moy("temperature_2m"),app=Math.min(moy("apparent_temperature")??temp,refroidi(temp,ws));
     // pluie et code notés à 15 h décrivent ce qui tombe entre 14 h et 15 h ; un orage dans un seul modèle suffit
