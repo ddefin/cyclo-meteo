@@ -127,7 +127,7 @@ export function resumer(s, meteo) {
   let gel = null, tGel = null, zGel = null, zRafale = null, zRoute = null, zOrage = null, zNeige = null;
   s.points.forEach((c, k) => {
     if (!c.col) return;
-    const quand = s.depart_min + c.t, t = debut * 60 + quand, H = meteo[k].H || [meteo[k].hourly], lire = x => Montagne.lireA(H, x, c.z, partIcon(c), !enFrance(c));
+    const quand = s.depart_min + c.t, t = debut * 60 + quand, H = meteo[k].H || [meteo[k].hourly], lire = x => Montagne.lireA(H, x, c.z, partIcon(c));
     const m = lire(t); if (!m) throw new Error("prévision incomplète au sommet");
     if (m.gust > rafale) { rafale = m.gust; tRafale = quand; zRafale = c.z; }
     // ressenti : à l'arrêt, ou en descendant à 35 km/h (vent relatif ramené à 10 m, vent de travers)

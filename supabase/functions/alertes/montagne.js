@@ -8,7 +8,7 @@ const partIcon=p=>p.lat>=43.2&&p.lat<=58&&p.lon>=-3.9&&p.lon<=20.3?2/3:1/2;
    et ressenti en descente. Se sert de js/parcours.js (rad, PHY) et js/previsions.js, à charger avant. */
 window.Montagne=(function(){
   "use strict";
-  const MARCHE=150,ALT_MIN=600,MAX=10,LOIN=5000,MF="meteofrance_seamless",ICON="icon_seamless";
+  const MARCHE=150,ALT_MIN=600,MAX=10,LOIN=5000,MF="meteofrance_seamless",ICON="icon_seamless",BORNE=1.2;
   // niveaux de pression d'Open-Meteo (hPa) et leur altitude habituelle (m)
   const NIV=[[950,540],[925,762],[900,988],[850,1457],[800,1949],[750,2466],[700,3012],[650,3590],[600,4206],[500,5574]];
 
@@ -57,11 +57,13 @@ window.Montagne=(function(){
     return [model,ICON].map(m=>{const o={time:h.time};for(const k in h)if(k.endsWith("_"+m))o[k.slice(0,-m.length-1)]=h[k];return o});
   }
   // Prévision au sommet d'altitude ele, à la minute t (depuis 0 h du jour de départ). H : un tableau horaire par modèle,
-  // Météo-France d'abord, ICON ensuite ; part : poids d'ICON ; eauIcon : pluie et neige lues dans ICON. Règles choisies sur les relevés de stations d'altitude (voir README) :
-  // - température : moyenne pondérée des modèles ;
+  // Météo-France d'abord, ICON ensuite ; part : poids d'ICON. Règles choisies sur les relevés de stations d'altitude (voir README) :
+  // - température et pluie : moyenne pondérée des modèles ;
+  // - neige : s'il pleut et qu'il fait 1 °C ou moins au sommet, ou moins de 4 °C et qu'un modèle annonce de la neige ;
   // - vent : le plus fort entre la moyenne à 10 m, que le relief lissé du modèle freine trop, et le vent libre à l'altitude du sommet ;
-  // - rafales : la plus forte annoncée, et au moins 1,5 fois ce vent.
-  function lireA(H,t,ele,part=1/2,eauIcon=false){
+  // - rafales : celles de Météo-France, et au moins 1,5 fois ce vent ; celles d'ICON, plus fortes, comptent jusqu'à BORNE fois ce total,
+  //   car ICON s'emballe parfois sur les crêtes.
+  function lireA(H,t,ele,part=1/2){
     const N=H[0].time.length-1,i=Math.max(0,Math.min(N,Math.floor(t/60))),j=Math.min(N,i+1),f=Math.max(0,Math.min(1,t/60-i));
     const L=(h,k)=>{const a=h[k];if(!a||a[i]==null&&a[j]==null)return null;if(a[i]==null)return a[j];return a[j]==null?a[i]:a[i]+(a[j]-a[i])*f};
     const X=H.filter(h=>L(h,"temperature_2m")!=null&&L(h,"wind_speed_10m")!=null);if(!X.length)return null;
@@ -72,13 +74,15 @@ window.Montagne=(function(){
       for(const [n] of NIV){const z=L(h,"geopotential_height_"+n+"hPa"),v=L(h,"wind_speed_"+n+"hPa");if(z==null||v==null)continue;
         if(z<ele){if(!bas||z>bas.z)bas={z,v}}else if(!haut||z<haut.z)haut={z,v}}
       if(haut){libre=bas?bas.v+(haut.v-bas.v)*(ele-bas.z)/(haut.z-bas.z):haut.v;break}}
-    const h=X[0],p=eauIcon?X[X.length-1]:h,sol=moy("wind_speed_10m"),ws=Math.max(sol,libre??0),gust=Math.max(1.5*ws,...X.map(h=>L(h,"wind_gusts_10m")??0));
+    const h=X[0],sol=moy("wind_speed_10m"),ws=Math.max(sol,libre??0),base=Math.max(1.5*ws,L(h,"wind_gusts_10m")??0),gust=X[1]?Math.max(base,Math.min(L(X[1],"wind_gusts_10m")??0,BORNE*base)):base;
     // ressenti d'Open-Meteo, calculé avec le vent à 10 m, ou refroidissement éolien au vent du sommet s'il est plus bas
     const temp=moy("temperature_2m"),app=Math.min(moy("apparent_temperature")??temp,refroidi(temp,ws));
     // pluie et code notés à 15 h décrivent ce qui tombe entre 14 h et 15 h ; un orage dans un seul modèle suffit
-    const eau=(p.precipitation||[])[j]||0,c=(p.weather_code||[])[j],k=Math.min(N,Math.round(t/60));
+    let eau=0,n=0;for(const h of X){const v=(h.precipitation||[])[j],q=h===H[1]?part:1-part;if(v!=null){eau+=v*q;n+=q}}
+    if(n)eau/=n;
+    const code=h=>(h.weather_code||[])[j],neigeux=c=>c>=71&&c<=77||c===85||c===86,k=Math.min(N,Math.round(t/60));
     return {temp,app,ws,wd:(h.wind_direction_10m||[])[k]??0,gust,
-      eau,neige:eau>=0.1&&(c>=71&&c<=77||c===85||c===86),orage:X.some(h=>(h.weather_code||[])[j]>=95)};
+      eau,neige:eau>=0.1&&(temp<=1||temp<4&&X.some(h=>neigeux(code(h)))),orage:X.some(h=>code(h)>=95)};
   }
 
   // Refroidissement éolien (formule d'Environnement Canada, prévue jusqu'à 10 °C) ; prolongée jusqu'à 20 °C, jamais au-dessus de l'air
@@ -119,7 +123,7 @@ window.Montagne=(function(){
     const {json}=await Previsions.lire(adresse(r.pts,S,date,fin,model)),J=Array.isArray(json)?json:[json];
     if(J.length!==S.length)throw new Error("réponse incomplète");
     const out=[];
-    S.forEach((s,k)=>{const t=start+T[s.i],p=r.pts[s.i],m=lireA(parModele(J[k].hourly,model),t,s.ele,partIcon(p),!inFrance(p));if(!m)return;
+    S.forEach((s,k)=>{const t=start+T[s.i],p=r.pts[s.i],m=lireA(parModele(J[k].hourly,model),t,s.ele,partIcon(p));if(!m)return;
       const desc=descente(r,T,s,m),A=alertes(m,desc);out.push({...s,t,m,desc,A,l:A.reduce((a,x)=>Math.max(a,x.l),0)})});
     if(!out.length)throw new Error("prévision vide");
     return out;

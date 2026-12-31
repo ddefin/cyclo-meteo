@@ -220,14 +220,14 @@ test("montagne : vent, froid, neige, orage et verglas au seul sommet déclenchen
   const T = { temperature_2m: -5, apparent_temperature: -9, dew_point_2m: -12 }, froid = voir(T, T); assert.equal(froid.q, "gel"); assert.ok(froid.b.gel <= -10);
   assert.match(froid.t, /Froid : -1\d °C ressentis au lieu de \d, vers 11 h 00 \(sommet à 2757 m\)\./); assert.match(froid.r, /Froid au sommet : ça remonte à \d °C ressentis/);
   assert.match(messageAccueil(V, froid.b).corps, /-1\d °C ressentis au sommet/);
-  const N = { precipitation: { "2026-12-27T12:00": 0.6 }, weather_code: { "2026-12-27T12:00": 73 } }, neige = voir({}, N); assert.match(neige.q, /neige/); assert.match(neige.t, /Neige possible vers 11 h 00 \(sommet à 2757 m\) : route glissante\./); assert.match(neige.r, /Plus de neige prévue/);
+  const N = { precipitation: { "2026-12-27T12:00": 0.6 }, weather_code: { "2026-12-27T12:00": 73 } }, neige = voir({ temperature_2m: 2 }, { ...N, temperature_2m: 2 }); assert.match(neige.q, /neige/); assert.match(neige.t, /Neige possible vers 11 h 00 \(sommet à 2757 m\) : route glissante\./); assert.match(neige.r, /Plus de neige prévue/);
   assert.match(messageAccueil(V, neige.b).corps, /Au sec, .*neige possible/);
   const orage = voir({ weather_code: { "2026-12-27T12:00": 95 } }, {}); assert.match(orage.t, /Orage possible vers 11 h 00 \(sommet à 2757 m\)\./);
   const G = { ...T, precipitation: { "2026-12-27T10:00": 1 } }, verglas = voir(G, G); assert.equal(verglas.b.route, 2); assert.match(verglas.t, /Risque de verglas vers 11 h 00 \(sommet à 2757 m\)\./);
   for (const l of ["en", "es"]) { const m = voir({ ...T, libre: 60, weather_code: { "2026-12-27T12:00": 95 } }, { ...T, ...N }, l); console.log(m.t.replace("\n", " / ")); assert.doesNotMatch(m.t + m.r, /undefined|null|NaN|sommet/); }
 });
 test("montagne : neige à une heure du passage ou infime, ni alerte ni fausse bonne nouvelle", () => {
-  const n = (t, mm) => resumer(V, deux({}, { precipitation: { [t]: mm }, weather_code: { [t]: 73 } })), a = resumer(V, deux()), oui = n("2026-12-27T12:00", 0.6);
+  const n = (t, mm) => resumer(V, deux({ temperature_2m: 2 }, { temperature_2m: 2, precipitation: { [t]: mm }, weather_code: { [t]: 73 } })), a = resumer(V, deux({ temperature_2m: 2 }, { temperature_2m: 2 })), oui = n("2026-12-27T12:00", 0.6);
   for (const b of [n("2026-12-27T13:00", 0.6), n("2026-12-27T12:00", 0.2)]) { assert.equal(b.neige, 10); assert.ok(!comparer(a, b).some(c => c.quoi === "neige")); assert.ok(!comparer(oui, b).some(c => c.quoi === "neige")); }
 });
 test("montagne : la vigilance ignore les sommets, sans adresse connue", () => {
