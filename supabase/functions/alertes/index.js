@@ -1,6 +1,6 @@
 // Alertes de sortie de « La météo du cyclo » (Supabase Edge Function).
 // Le site enregistre une sortie ; la tâche planifiée revient toutes les 10 min, relit la prévision des sorties
-// dont l'heure est venue et prévient le téléphone si la pluie, la neige, l'orage, le brouillard, le vent, la chaleur, le verglas ou la vigilance Météo-France changent la donne.
+// dont l'heure est venue et prévient le téléphone si la pluie, la neige, l'orage, le brouillard, le vent, la chaleur, le froid des sommets, le verglas ou la vigilance Météo-France changent la donne.
 import postgres from "npm:postgres@3.4.7";
 import { nouvellesCles, envoyer, serviceConnu, unb64 } from "./push.js";
 import { lireMeteo, resumer, comparer, completer, suivant, messageAlerte, messageAccueil, prochaine, silence, instant, LANGUES } from "./meteo.js";
@@ -39,13 +39,13 @@ async function enregistrer(c) {
   const abo = lireAbonnement(c.abonnement), nombre = (x, a, b) => Number.isFinite(x) && x >= a && x <= b;
   exiger(/^20\d\d-\d\d-\d\d$/.test(c.jour) && !isNaN(Date.parse(c.jour)), "jour refusé");
   exiger(nombre(c.depart_min, 0, 1439) && nombre(c.duree_min, 10, 2880), "horaire refusé");
-  exiger(Array.isArray(c.points) && c.points.length >= 1 && c.points.length <= 8 &&
-    c.points.every(p => p && nombre(p.lat, -90, 90) && nombre(p.lon, -180, 180) && nombre(p.t, 0, 2880)), "parcours refusé");
+  exiger(Array.isArray(c.points) && c.points.length >= 1 && c.points.length <= 10 && c.points.some(p => p && !p.col) &&
+    c.points.every(p => p && nombre(p.lat, -90, 90) && nombre(p.lon, -180, 180) && nombre(p.t, 0, 2880) && (p.z === undefined || nombre(p.z, -500, 6000)) && [undefined, 1, 2].includes(p.col) && !(p.col && p.z === undefined)), "parcours refusé");
   const s = {
     ...abo, langue: LANGUES.includes(c.langue) ? c.langue : "fr", titre: String(c.titre || "Sortie").replace(/\s+/g, " ").trim().slice(0, 60) || "Sortie",
     jour: c.jour, depart_min: Math.round(c.depart_min), duree_min: Math.round(c.duree_min),
-    // 1 km près suffit à la prévision
-    points: c.points.map(p => ({ lat: +p.lat.toFixed(2), lon: +p.lon.toFixed(2), t: Math.round(p.t) }))
+    // 1 km près suffit à la prévision ; z : altitude du tracé ; col : sommet, suivi d'une descente (2) ou non (1)
+    points: c.points.map(p => ({ lat: +p.lat.toFixed(2), lon: +p.lon.toFixed(2), t: Math.round(p.t), ...(p.z === undefined ? {} : { z: Math.round(p.z) }), ...(p.col ? { col: p.col } : {}) }))
   };
   const [q] = await sql`select count(*)::int as total, count(*) filter (where cree > now() - interval '1 hour')::int as heure,
     count(*) filter (where endpoint = ${s.endpoint})::int as tel from prive.sorties`;

@@ -185,3 +185,51 @@ test("vigilance : orange et rouge annoncés, jaune ignoré, lecture ratée sans 
     assert.ok(messageAccueil(L, v(3)).corps.includes(mal + " ")); assert.ok(!messageAccueil(L, v(2)).corps.includes("Seine"));
   }
 });
+
+// Montagne : une montée au Stelvio, deux points de route et le sommet à 2 757 m, passé à 11 h
+const { marier } = await import("../../supabase/functions/alertes/meteo.js");
+const V = { ...S, points: [{ lat: 46.53, lon: 10.45, t: 0, z: 950 }, { lat: 46.47, lon: 10.37, t: 240, z: 1200 }, { lat: 46.53, lon: 10.45, t: 120, z: 2757, col: 2 }] };
+const VERS = Date.parse("2026-12-26T12:00Z");
+// une réponse à deux modèles ; mf et ic : valeurs du sommet, par modèle
+const deux = (mf = {}, ic = {}, base = V) => { const u = urlMeteo(base, VERS), vars = u.searchParams.get("hourly").split(",");
+  return marier(base, u, base.points.map(p => { const h = { time: heures }; for (const [nom, o] of [["meteofrance_seamless", mf], ["icon_seamless", ic]]) for (const v of vars) {
+    const n = v.match(/_(\d+)hPa/), d = { temperature_2m: 10, apparent_temperature: 8, relative_humidity_2m: 60, dew_point_2m: 0, wind_gusts_10m: 25, wind_speed_10m: 10, precipitation: 0, weather_code: 1, wind_direction_10m: 270, is_day: 1 }[v]
+      ?? (v.startsWith("geo") ? 44331 * (1 - (n[1] / 1013.25) ** 0.1903) : p.col && o.libre || 15);
+    h[v + "_" + nom] = heures.map(t => { const x = p.col && o[v]; return x == null || x === undefined ? d : typeof x === "object" ? x[t] ?? d : x; }); }
+    return { hourly: h, timezone: "Europe/Rome" }; })); };
+test("montagne : une seule demande, à l'altitude du tracé, aux deux modèles", () => {
+  const q = urlMeteo(V, VERS).searchParams;
+  assert.equal(q.get("elevation"), "950,1200,2757"); assert.equal(q.get("models"), "meteofrance_seamless,icon_seamless"); assert.match(q.get("hourly"), /wind_speed_700hPa,geopotential_height_700hPa/);
+  assert.equal(urlMeteo(V, VERS - 5 * 864e5).searchParams.get("models"), "best_match");
+  // sortie de plaine, ou enregistrée avant la prise en compte de l'altitude : même demande qu'avant
+  const vieux = { ...V, points: V.points.filter(p => !p.col).map(({ z, ...p }) => p) }, o = urlMeteo(vieux, VERS).searchParams;
+  assert.ok(!o.has("elevation")); assert.equal(o.get("models"), "best_match"); assert.doesNotMatch(o.get("hourly"), /hPa/);
+  assert.equal(urlMeteo({ ...S, points: S.points.map(p => ({ ...p, z: 100 })) }, VERS).searchParams.get("models"), "meteofrance_seamless");
+  assert.equal(resumer(S, meteo()).gel, undefined);
+});
+test("montagne : moyenne des deux modèles, ICON pour la pluie à l'étranger", () => {
+  const m = deux({ temperature_2m: 0, precipitation: 9 }, { temperature_2m: -3, precipitation: 1 })[2].hourly;
+  assert.ok(Math.abs(m.temperature_2m[40] + 2) < 1e-9); assert.equal(m.precipitation[40], 1); assert.ok(m.dew_point_2m[40] <= -2);
+  const F = { ...V, points: V.points.map(p => ({ ...p, lat: 42.91, lon: 0.15 })) }, f = deux({ temperature_2m: 0, precipitation: 9 }, { temperature_2m: -3, precipitation: 1 }, F)[2].hourly;
+  assert.equal(f.temperature_2m[40], -1.5); assert.equal(f.precipitation[40], 9);
+});
+test("montagne : vent, froid, neige, orage et verglas au seul sommet déclenchent l'alerte, avec son altitude", () => {
+  const a = resumer(V, deux()), voir = (mf, ic, langue = "fr") => { const b = resumer(V, deux(mf, ic)), c = comparer(a, b), L = { ...V, langue }; return { b, q: c.map(x => x.quoi).sort().join(), t: messageAlerte(L, a, b, c).corps, r: messageAlerte(L, b, a, comparer(b, a)).corps }; };
+  assert.deepEqual(comparer(a, a), []); assert.ok(a.gel > 0, String(a.gel)); assert.equal(a.rafale, 25);
+  const vent = voir({ libre: 60 }, {}); assert.equal(vent.b.rafale, 90); assert.match(vent.t, /Rafales : 90 km\/h au lieu de 25, vers 11 h 00 \(sommet à 2757 m\)\./);
+  const T = { temperature_2m: -5, apparent_temperature: -9, dew_point_2m: -12 }, froid = voir(T, T); assert.equal(froid.q, "gel"); assert.ok(froid.b.gel <= -10);
+  assert.match(froid.t, /Froid : -1\d °C ressentis au lieu de \d, vers 11 h 00 \(sommet à 2757 m\)\./); assert.match(froid.r, /Froid au sommet : ça remonte à \d °C ressentis/);
+  assert.match(messageAccueil(V, froid.b).corps, /-1\d °C ressentis au sommet/);
+  const N = { precipitation: { "2026-12-27T12:00": 0.6 }, weather_code: { "2026-12-27T12:00": 73 } }, neige = voir({}, N); assert.match(neige.q, /neige/); assert.match(neige.t, /Neige possible vers 11 h 00 \(sommet à 2757 m\) : route glissante\./); assert.match(neige.r, /Plus de neige prévue/);
+  assert.match(messageAccueil(V, neige.b).corps, /Au sec, .*neige possible/);
+  const orage = voir({ weather_code: { "2026-12-27T12:00": 95 } }, {}); assert.match(orage.t, /Orage possible vers 11 h 00 \(sommet à 2757 m\)\./);
+  const G = { ...T, precipitation: { "2026-12-27T10:00": 1 } }, verglas = voir(G, G); assert.equal(verglas.b.route, 2); assert.match(verglas.t, /Risque de verglas vers 11 h 00 \(sommet à 2757 m\)\./);
+  for (const l of ["en", "es"]) { const m = voir({ ...T, libre: 60, weather_code: { "2026-12-27T12:00": 95 } }, { ...T, ...N }, l); console.log(m.t.replace("\n", " / ")); assert.doesNotMatch(m.t + m.r, /undefined|null|NaN|sommet/); }
+});
+test("montagne : neige à une heure du passage ou infime, ni alerte ni fausse bonne nouvelle", () => {
+  const n = (t, mm) => resumer(V, deux({}, { precipitation: { [t]: mm }, weather_code: { [t]: 73 } })), a = resumer(V, deux()), oui = n("2026-12-27T12:00", 0.6);
+  for (const b of [n("2026-12-27T13:00", 0.6), n("2026-12-27T12:00", 0.2)]) { assert.equal(b.neige, 10); assert.ok(!comparer(a, b).some(c => c.quoi === "neige")); assert.ok(!comparer(oui, b).some(c => c.quoi === "neige")); }
+});
+test("montagne : la vigilance ignore les sommets, sans adresse connue", () => {
+  assert.equal(pireVigilance(V, ["Paris", "Seine-et-Marne"], [bul(3, 1)], DEP).ouVigi, "Seine-et-Marne");
+});

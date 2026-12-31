@@ -16,11 +16,14 @@ export function niveaux(infos, dep, t) {
   }
   return par;
 }
+// Les sommets sont laissés de côté : l'IGN n'y connaît souvent aucune adresse, donc aucun département.
+const route = s => s.points.filter(p => !p.col);
 // Pire niveau rencontré : vigi 1 à 4 (vert à rouge), tVigi (minutes depuis 0 h), quoiVigi (phénomène), ouVigi (département).
 export function pireVigilance(s, deps, infos, depart) {
   const out = { vigi: 1, tVigi: null, quoiVigi: null, ouVigi: null };
+  const points = route(s);
   for (let t = 0; t <= s.duree_min; t += 10) {
-    let k = 0; s.points.forEach((p, i) => { if (Math.abs(p.t - t) < Math.abs(s.points[k].t - t)) k = i; });
+    let k = 0; points.forEach((p, i) => { if (Math.abs(p.t - t) < Math.abs(points[k].t - t)) k = i; });
     if (!deps[k]) continue;
     for (const [q, { l }] of Object.entries(niveaux(infos, deps[k], depart + t * 6e4)))
       if (l > out.vigi) Object.assign(out, { vigi: l, tVigi: s.depart_min + t, quoiVigi: +q, ouVigi: deps[k] });
@@ -50,7 +53,7 @@ export async function departements(points) {
 export async function lireVigilance(s, deps, depart) {
   const out = {};
   try {
-    out.deps = Array.isArray(deps) ? deps : await departements(s.points);
+    out.deps = Array.isArray(deps) ? deps : await departements(route(s));
     if (out.deps.some(Boolean)) Object.assign(out, pireVigilance(s, out.deps, await bulletins(), depart));
   } catch (e) { console.warn("vigilance absente :", e.message); }
   return out;
