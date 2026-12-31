@@ -1,7 +1,7 @@
 // Ajoute une empreinte du contenu (?v=…) aux fichiers 3D, pour que les navigateurs et les caches
 // ne servent jamais une ancienne version après un déploiement :
 // les paquets de tuiles dans js/relief/tuiles.json, recopié ensuite dans index.html avec l'empreinte du script,
-// et recopie la feuille de style et les scripts communs (css/site.css, js/site.js, js/vigilance.js, js/chaussee.js, js/parcours.js, js/revetement.js) dans chaque page.
+// et recopie la feuille de style et les scripts communs (css/site.css, js/site.js, js/vigilance.js, js/chaussee.js, js/parcours.js, js/montagne.js, js/revetement.js) dans chaque page.
 // Enfin la liste PRECACHE et la VERSION du service worker (sw.js) de l'application installée.
 import { readFileSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
@@ -45,7 +45,7 @@ writeFileSync("js/i18n.js",i18n);
 // et la page restait noire. On modifie css/ et js/, jamais les blocs <inclus> des pages.
 const PAGES={
   "index.html":["js/i18n.js","css/site.css","js/site.js","js/vigilance.js","js/scenarios.js","js/chaussee.js","js/previsions.js"],
-  "analyse.html":["js/i18n.js","css/site.css","js/site.js","js/vigilance.js","js/scenarios.js","js/chaussee.js","js/previsions.js","js/parcours.js","js/revetement.js","js/arrets.js","js/alertes.js"],
+  "analyse.html":["js/i18n.js","css/site.css","js/site.js","js/vigilance.js","js/scenarios.js","js/chaussee.js","js/previsions.js","js/parcours.js","js/montagne.js","js/revetement.js","js/arrets.js","js/alertes.js"],
   "comparer.html":["js/i18n.js","css/site.css","js/site.js","js/chaussee.js","js/previsions.js","js/parcours.js"],
   "hors-ligne.html":["js/i18n.js","css/site.css"],
   "sorties.html":["js/i18n.js","css/site.css","js/site.js"],

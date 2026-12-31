@@ -93,6 +93,15 @@ Après une analyse, « Me prévenir » surveille la sortie jusqu'au départ. Sur
 - Accueil : verdict « Verglas » ou « Givre » dans le compteur, état de la route sous la pluie, badges VERGLAS / GIVRE sur les heures concernées, heures écartées du meilleur créneau, conseil de tenue.
 - Analyse : les heures de passage viennent d'un modèle à effort constant (puissance calée sur la vitesse sur le plat sans vent et le poids cycliste + vélo, CdA 0,36, Crr 0,0055, vent à 10 m × 0,75, descentes plafonnées à 55 km/h). Chaque heure de départ est recalculée avec le vent de son heure. On en tire : le temps que coûte (ou fait gagner) le vent, l'énergie dépensée, la colonne « Route » des tronçons, les descentes sur route mouillée, la tuile « Chaussée », et pour une boucle la comparaison avec l'autre sens (bouton « Analyser dans l'autre sens »). Le bloc « Boire et manger » donne l'eau (selon la température moyenne), les bidons, les glucides et l'énergie.
 
+## Cols et sommets (analyse)
+
+`js/montagne.js` repère les sommets du tracé (150 m de montée avant, 150 m de descente après ou l'arrivée, 600 m d'altitude au moins ; les 10 plus hauts) et lit la prévision à leur position et à leur altitude (`elevation`), à l'heure de passage. La section n'apparaît pas sur un parcours sans sommet.
+
+- Open-Meteo ne corrige selon l'altitude que les valeurs en °C, pas le vent. Le « vent en altitude » est celui du premier niveau de pression situé au moins 100 m au-dessus du sommet : sous le relief du modèle, les niveaux ne donnent que le vent freiné par le sol.
+- Ressenti en descente : refroidissement éolien (formule d'Environnement Canada, prolongée jusqu'à 20 °C) au moment le plus froid des 5 premiers kilomètres, avec la vitesse du modèle et le vent à hauteur de cycliste. C'est une estimation.
+- Alertes, reprises dans le verdict et le message partagé : ressenti ≤ 0 °C puis ≤ -10 °C, rafales ≥ 50 puis 70 km/h, vent en altitude ≥ 60 puis 80 km/h, neige, orage. Elles ne changent ni la note ni l'heure conseillée.
+- Tests : `node --test tools/montagne/test.mjs`.
+
 ## Arrêts utiles (analyse)
 
 - `js/arrets.js` lit dans OpenStreetMap (API Overpass, mêmes serveurs et même reprise que `js/revetement.js`) l'eau potable, les boulangeries, cafés et toilettes à moins de 250 m du tracé, les réparateurs vélo à moins de 1 km et les gares à moins de 3 km : une requête par tranche de 40 km, deux à la fois. Un résultat complet est gardé 14 jours dans le navigateur (localStorage « arrets:… », 8 parcours au plus) ; une tranche illisible est signalée, avec un bouton « Réessayer ».

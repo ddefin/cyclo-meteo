@@ -1414,3 +1414,40 @@ serait plus favorable :	would be better:	sería más favorable:
 y obtient #/#, contre #/# au mieux le jour choisi.	scores #/#, against #/# at best on the day you picked.	obtiene #/#, frente a #/# como mucho el día elegido.
 Touchez une note pour refaire la comparaison ce jour-là. Au-delà de quatre jours, la prévision peut encore beaucoup changer.	Tap a score to redo the comparison for that day. Beyond four days, the forecast can still change a lot.	Toca una nota para repetir la comparación ese día. Más allá de cuatro días, la previsión aún puede cambiar mucho.
 % du temps sous la pluie au lieu de	% of the time in the rain instead of	% del tiempo bajo la lluvia en lugar de
+# --- analyse : cols et sommets ---
+Cols	Passes	Puertos
+Cols et sommets	Passes and summits	Puertos y cimas
+Lecture de la météo des sommets…	Reading the summit weather…	Leyendo el tiempo de las cimas…
+La météo des sommets n'a pas pu être lue.	The summit weather could not be loaded.	No se ha podido leer el tiempo de las cimas.
+Un sommet sur le parcours.	One summit on the route.	Una cima en el recorrido.
+# sommets sur le parcours.	# summits on the route.	# cimas en el recorrido.
+Les # plus hauts sommets du parcours, sur #.	The # highest summits on the route, out of #.	Las # cimas más altas del recorrido, de #.
+Sommet à # m	Summit at # m	Cima a # m
+Sommet à # m, vers # h #	Summit at # m, around # h #	Cima a # m, hacia las # h #
+passage vers # h #	passing around # h #	paso hacia las # h #
+# m de montée	# m of climbing	# m de subida
+Rien à signaler	Nothing to report	Sin novedad
+À surveiller	Keep an eye on it	A vigilar
+Ressenti à l'arrêt	Feels like, standing still	Sensación en parado
+Ressenti en descente	Feels like, descending	Sensación bajando
+à environ # km/h	at about # km/h	a unos # km/h
+Vent au sol	Wind near the ground	Viento a ras de suelo
+rafales # km/h	gusts # km/h	rachas # km/h
+Vent en altitude	Wind aloft	Viento en altura
+vers # m	at around # m	hacia los # m
+Voir la météo des sommets	See the summit weather	Ver el tiempo de las cimas
+Là-haut	Up there	Allá arriba
+neige	snow	nieve
+très froid	very cold	mucho frío
+froid	cold	frío
+vent très fort	very strong wind	viento muy fuerte
+vent fort	strong wind	viento fuerte
+Neige au sommet : route glissante, reportez la sortie ou évitez ce passage.	Snow at the summit: slippery road, postpone the ride or avoid this section.	Nieve en la cima: calzada resbaladiza, aplaza la salida o evita este paso.
+Orage possible au sommet : passez plus tôt ou renoncez, une crête n'offre aucun abri.	Possible thunderstorm at the summit: go earlier or give it a miss, a ridge offers no shelter.	Posible tormenta en la cima: pasa antes o renuncia, una cresta no ofrece refugio.
+Très froid là-haut : gants d'hiver, tour de cou et coupe-vent avant de descendre.	Very cold up there: winter gloves, neck warmer and windproof before descending.	Mucho frío arriba: guantes de invierno, braga de cuello y cortavientos antes de bajar.
+Froid là-haut : enfilez coupe-vent et gants longs avant de descendre.	Cold up there: put on a windproof and long gloves before descending.	Frío arriba: ponte cortavientos y guantes largos antes de bajar.
+Vent très fort possible au sommet et sur les crêtes : écarts dangereux, reportez si vous le pouvez.	Very strong wind possible at the summit and on ridges: dangerous swerves, postpone if you can.	Posible viento muy fuerte en la cima y en las crestas: bandazos peligrosos, aplaza si puedes.
+Vent fort possible au sommet et sur les crêtes : évitez les jantes hautes et gardez les mains sur le guidon.	Strong wind possible at the summit and on ridges: avoid deep-section rims and keep your hands on the bars.	Posible viento fuerte en la cima y en las crestas: evita las llantas de perfil alto y mantén las manos en el manillar.
+Prévision à l'altitude de chaque sommet, à votre heure de passage. Le vent en altitude souffle librement au-dessus du relief : une crête ou un col exposé peut s'en approcher, alors que le vent au sol est calculé à # m, sur un relief simplifié. Le ressenti en descente ajoute votre vitesse au vent : c'est une estimation, mouillé vous aurez plus froid. Beaucoup de cols ferment en hiver : vérifiez leur ouverture avant de partir.	Forecast at the altitude of each summit, at the time you pass. The wind aloft blows freely above the terrain: an exposed ridge or pass can come close to it, whereas the wind near the ground is calculated at # m over simplified terrain. The descending feels-like adds your speed to the wind: it is an estimate, and you will be colder if wet. Many passes close in winter: check that they are open before you set off.	Previsión a la altitud de cada cima, a tu hora de paso. El viento en altura sopla libremente por encima del relieve: una cresta o un puerto expuesto puede acercarse a él, mientras que el viento a ras de suelo se calcula a # m, sobre un relieve simplificado. La sensación bajando suma tu velocidad al viento: es una estimación, y mojado tendrás más frío. Muchos puertos cierran en invierno: comprueba que estén abiertos antes de salir.
+Prudence	Take care	Prudencia
+en descente	descending	bajando
