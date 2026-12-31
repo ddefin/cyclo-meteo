@@ -37,7 +37,7 @@
 (function(){
   "use strict";
   // <dict-v>
-  const DICT_V = {"en":"74c67bcecc","es":"fc9eab4c9e"};
+  const DICT_V = {"en":"8427c07c1b","es":"1e56927477"};
   // </dict-v>
   const LANGS = ["fr","en","es"];
   const NAMES = {fr:"Français",en:"English",es:"Español"};
@@ -2044,7 +2044,7 @@ window.Previsions=(function(){
     list.innerHTML=items.map((x,i)=>`<li role="option" id="opt${i}" aria-selected="${i===active}" data-i="${i}"><span>${x.name.replace(/</g,"&lt;")}</span><small>${(x.sub||"").replace(/</g,"&lt;")}</small></li>`).join("");
     list.hidden=!items.length;q.setAttribute("aria-expanded",String(!!items.length));if(items.length)q.setAttribute("aria-activedescendant","opt0");else q.removeAttribute("aria-activedescendant")}
   function mark(){[...list.children].forEach((li,i)=>li.setAttribute("aria-selected",String(i===active)));if(active>=0)q.setAttribute("aria-activedescendant","opt"+active)}
-  function pick(x){show([]);$("whereMsg").textContent="Météo pour "+x.name+".";setPlace({name:x.name,lat:x.lat,lon:x.lon},true)}
+  function pick(x){show([]);noter("choix");$("whereMsg").textContent="Météo pour "+x.name+".";setPlace({name:x.name,lat:x.lat,lon:x.lon},true)}
   q.addEventListener("input",()=>{clearTimeout(timer);const s=q.value.trim();if(s.length<2){show([]);return}timer=setTimeout(async()=>{const o=await search(s);if(o)show(o)},220)});
   q.addEventListener("keydown",e=>{if(list.hidden)return;
     if(e.key==="ArrowDown"){e.preventDefault();active=(active+1)%items.length;mark()}
@@ -2057,14 +2057,66 @@ window.Previsions=(function(){
     const s=q.value.trim();if(!s){q.focus();return}
     $("whereMsg").textContent="Recherche…";const o=await search(s);
     if(o&&o.length)pick(o[0]);else $("whereMsg").textContent="Commune introuvable. Essayez un code postal ou un autre nom."});
-  $("geo").addEventListener("click",()=>{
-    if(!navigator.geolocation){$("whereMsg").textContent="Votre navigateur ne donne pas la position.";return}
-    const b=$("geo");b.classList.add("busy");$("whereMsg").textContent="Recherche de votre position…";
+  $("geo").addEventListener("click",()=>situer(true));
+
+  /* --- ma position : lue à l'ouverture, au retour après une longue absence, ou avec le bouton ---
+     Le dernier lieu connu s'affiche tout de suite ; la position le remplace dès qu'elle arrive.
+     Une commune choisie à la main reste jusqu'à la prochaine ouverture. */
+  const ABSENCE=30*60e3,FRAICHE=10*60e3;
+  let geoSeq=0,geoAttente=false,parti=0;
+  // sessionStorage « position » : ce qui vient d'être fait (choix, lue, refus) et quand, pour ne pas relire à chaque page
+  function note(){try{return JSON.parse(sessionStorage.getItem("position")||"null")}catch(e){return null}}
+  function noter(m){geoAttente=false;if(m==="choix"){geoSeq++;$("geo").classList.remove("busy")}
+    try{sessionStorage.setItem("position",JSON.stringify({m,t:Date.now()}))}catch(e){}}
+  const ecartKm=(a,b)=>{const k=Math.PI/180,x=(b.lon-a.lon)*k*Math.cos((a.lat+b.lat)/2*k),y=(b.lat-a.lat)*k;return Math.hypot(x,y)*6371};
+  async function commune(lat,lon){
+    const c=new AbortController(),t=setTimeout(()=>c.abort(),4000);
+    try{const r=await fetch(`https://data.geopf.fr/geocodage/reverse?lon=${lon.toFixed(5)}&lat=${lat.toFixed(5)}&limit=1`,{signal:c.signal});
+      if(r.ok){const j=await r.json();return j.features[0]&&j.features[0].properties.city||""}}catch(e){}finally{clearTimeout(t)}
+    return "";
+  }
+  function situer(bouton){
+    const msg=x=>{$("whereMsg").textContent=x},b=$("geo");
+    if(!navigator.geolocation){if(bouton)msg("Votre navigateur ne donne pas la position.");return}
+    // sans réseau, la météo d'un autre lieu ne pourrait pas se charger : on garde celle qui est là
+    if(!bouton&&!navigator.onLine){geoAttente=true;return}
+    const id=++geoSeq;geoAttente=false;b.classList.add("busy");msg("Recherche de votre position…");
+    // demande d'autorisation laissée sans réponse : on n'affiche pas « Recherche… » sans fin
+    const veille=setTimeout(()=>{if(id===geoSeq){b.classList.remove("busy");msg("")}},20000);
     navigator.geolocation.getCurrentPosition(async pos=>{
-      const lat=pos.coords.latitude,lon=pos.coords.longitude;let name="Ma position";
-      try{const r=await fetch(`https://data.geopf.fr/geocodage/reverse?lon=${lon.toFixed(5)}&lat=${lat.toFixed(5)}&limit=1`);if(r.ok){const j=await r.json();if(j.features[0])name=j.features[0].properties.city||name}}catch(e){}
-      b.classList.remove("busy");$("whereMsg").textContent="Météo pour "+name+".";setPlace({name,lat,lon},true);
-    },err=>{b.classList.remove("busy");$("whereMsg").textContent=err.code===1?"Position refusée : tapez plutôt une commune.":"Position introuvable : tapez plutôt une commune."},{timeout:10000,maximumAge:600000});
+      clearTimeout(veille);
+      const lat=+pos.coords.latitude.toFixed(3),lon=+pos.coords.longitude.toFixed(3),ville=await commune(pos.coords.latitude,pos.coords.longitude);
+      if(id!==geoSeq)return;
+      b.classList.remove("busy");
+      // une recherche est en cours de saisie : on ne l'efface pas
+      if(!bouton&&q.value.trim()){msg("");return}
+      noter("lue");
+      const p={name:ville||"Ma position",lat,lon};
+      if(!bouton&&saved()&&ecartKm(place,p)<2&&(!ville||ville===place.name)){msg("");return}
+      msg("Météo pour "+p.name+".");setPlace(p,true);
+    },err=>{
+      clearTimeout(veille);if(id!==geoSeq)return;
+      b.classList.remove("busy");
+      if(err.code===1)noter("refus");
+      if(!bouton&&q.value.trim()){msg("");return}
+      msg(err.code===1?"Position refusée : tapez plutôt une commune.":bouton?"Position introuvable : tapez plutôt une commune.":"Position introuvable : météo pour "+place.name+".");
+    },{timeout:10000,maximumAge:bouton?60e3:FRAICHE});
+  }
+  async function ouvrir(){
+    const n=note(),age=n?Date.now()-n.t:Infinity;
+    if(age<(n&&n.m==="lue"?FRAICHE:ABSENCE))return;
+    // déjà refusée dans les réglages : on reste sur le dernier lieu, sans message à chaque ouverture
+    const id=geoSeq;let etat="";
+    try{etat=(await navigator.permissions.query({name:"geolocation"})).state}catch(e){}
+    if(etat!=="denied"&&id===geoSeq)situer(false);
+  }
+  document.addEventListener("visibilitychange",()=>{if(!document.hidden)return;parti=Date.now();
+    // le choix d'une commune ou un refus compte à partir du moment où l'on quitte la page
+    const n=note();if(n&&n.m!=="lue")noter(n.m)});
+  Previsions.auRetour(()=>{
+    const long=parti&&Date.now()-parti>=ABSENCE;parti=0;
+    if(long){try{sessionStorage.removeItem("position")}catch(e){}ouvrir()}
+    else if(geoAttente&&navigator.onLine)situer(false);
   });
 
   /* --- le vent réel en fond du héros --- */
@@ -2099,7 +2151,7 @@ window.Previsions=(function(){
   })();
 
   const s=saved();if(s){place=s;$("cPlace").textContent=s.name;$("xPlace").textContent=s.name+" · 36 prochaines heures";$("rPlace").textContent=s.name+" · radar et pluie au quart d'heure";}
-  load();vigi();nowcast();
+  load();vigi();nowcast();ouvrir();
 })();
 </script>
 
