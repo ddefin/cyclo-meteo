@@ -47,7 +47,7 @@ const galibier = { time: ["2027-01-02T10:00", "2027-01-02T11:00", "2027-01-02T12
   geopotential_height_700hPa: [2854, 2852.75, 2849], wind_speed_700hPa: [50.5, 43.8, 48.8], geopotential_height_650hPa: [3431, 3429.75, 3424], wind_speed_650hPa: [66, 69, 75.2] };
 const mf = "meteofrance_seamless", deux = (a, b) => Object.fromEntries([["time", a.time], ...Object.keys(a).filter(k => k !== "time").flatMap(k => [[k + "_" + mf, a[k]], [k + "_icon_seamless", (b[k] || a[k])]])]);
 test("vent au sommet : vent libre interpolé à son altitude, ou vent à 10 m s'il est plus fort", () => {
-  const m = M.lireA([galibier], 0, 2642); env(m.ws, 17.5 + (50.5 - 17.5) * (2642 - 2311) / (2854 - 2311), 0.01); env(m.gust, 1.5 * m.ws, 1e-9); assert.ok(m.neige);
+  const m = M.lireA([galibier], 0, 2642); const libre = 17.5 + (50.5 - 17.5) * (2642 - 2311) / (2854 - 2311); env(m.ws, 4.3 + 0.8 * (libre - 4.3), 0.01); env(m.gust, 1.5 * libre, 0.01); assert.ok(m.neige);
   assert.equal(m.app, M.refroidi(-4, m.ws)); assert.ok(m.app < -7.4);
   const C = v => [v, v, v], fort = M.lireA([{ ...galibier, wind_speed_10m: C(60), wind_gusts_10m: C(110) }], 0, 2642); assert.equal(fort.ws, 60); assert.equal(fort.gust, 110); assert.ok(fort.app < -7.4);
   const sans = Object.fromEntries(Object.entries(galibier).filter(([k]) => !k.includes("hPa"))); assert.equal(M.lireA([sans], 0, 2642).ws, 4.3); assert.equal(M.lireA([sans], 0, 2642).app, -7.4);
@@ -57,7 +57,7 @@ test("deux modèles : températures moyennées, un modèle muet est ignoré", ()
   const C = v => [v, v, v], H = M.parModele(deux(galibier, { temperature_2m: C(-8), wind_gusts_10m: C(120) }), mf);
   assert.equal(H.length, 2); const m = M.lireA(H, 0, 2642); assert.equal(m.temp, -6);
   // rafales d'ICON bornées à 1,2 fois celles de Météo-France ou 1,5 fois le vent
-  env(m.gust, 1.2 * 1.5 * m.ws, 1e-9);
+  env(m.gust, 1.2 * M.lireA([galibier], 0, 2642).gust, 1e-9);
   const g = (a, b) => M.lireA(M.parModele(deux({ ...galibier, wind_gusts_10m: C(a) }, { wind_gusts_10m: C(b) }), mf), 0, 2642).gust;
   env(g(100, 144), 120, 1e-9); assert.equal(g(100, 110), 110); assert.equal(g(100, 60), 100);
   assert.equal(M.lireA(M.parModele(deux(galibier, { temperature_2m: C(null) }), mf), 0, 2642).temp, -4);

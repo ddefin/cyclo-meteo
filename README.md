@@ -99,7 +99,7 @@ Après une analyse, « Me prévenir » surveille la sortie jusqu'au départ. Sur
 
 `js/modeles.js` (accueil, analyse, comparateur, copié dans le service d'alertes) croise la prévision de Météo-France (`meteofrance_seamless`) avec ICON (`icon_seamless`) : `icon(u)` relit la même demande dans ICON (facultatif, 4 s : sans réponse, Météo-France seul, et la source affichée le dit), `croiser()` mélange.
 
-- Température, ressenti, pluie : moyenne (en montagne, ICON compte pour deux tiers là où sa maille est de 2 km). Rafales : moyenne. Vent : moyenne × 1,05 (`VENT`), car la moyenne seule est trop faible. Direction : celle de la somme des deux vents.
+- Température, ressenti, pluie : moyenne (en montagne, ICON compte pour deux tiers là où sa maille est de 2 km). Vent et rafales : moyenne × 1,05 (`VENT`), car la moyenne seule est trop faible. Direction : celle de la somme des deux vents.
 - Temps affiché : d'accord avec la pluie retenue (0,1 mm) ; un orage ou du brouillard dans un seul modèle suffit.
 - Restent de Météo-France seul : la pluie au quart d'heure des 6 prochaines heures, la pluie du moment, les nuages. La prévision à 7 jours de l'accueil et tout ce qui est hors de France ne changent pas.
 - Alertes : les deux modèles sont lus en une seule demande, pour ne jamais passer d'une règle à l'autre.
@@ -116,7 +116,16 @@ Mesuré sur 82 stations françaises sous 600 m (NOAA GHCNh, surtout des aérodro
 | Température, erreur | 0,88 °C | 0,83 °C |
 | Autour de Paris (6 stations) : vent, température | 3,2 km/h, 0,69 °C | 2,8 km/h, 0,60 °C |
 
-Les rafales ne sont notées par ces stations que si elles dépassent nettement le vent moyen : les fausses annonces sont surestimées, dans les deux colonnes.
+Contrôle sur 57 stations de plaine de Météo-France (data.gouv.fr, rafale maximale de chaque heure), mêmes 8 périodes ; il a fait ajouter le facteur 1,05 aux rafales, moyenne simple dans le premier tableau :
+
+| | Météo-France seul | Croisé, rafales sans facteur | Croisé, rafales × 1,05 |
+|---|---|---|---|
+| Rafales, erreur | 6,1 km/h | 5,60 km/h | 5,53 km/h |
+| Rafales ≥ 60 km/h : annoncées parmi les mesurées / annoncées à tort | 59 % / 20 % | 57 % / 15 % | 65 % / 22 % |
+| Vent moyen, erreur | 3,9 km/h | 3,7 km/h | 3,7 km/h |
+| Heures de pluie annoncées | 73 % | 82 % | 82 % |
+
+Dans le premier tableau, les rafales ne sont notées par les stations que si elles dépassent nettement le vent moyen : les fausses annonces sont surestimées, dans les deux colonnes.
 
 L'archive contient surtout des prévisions à courte échéance : l'erreur grandit la veille et l'avant-veille, et le gain n'y a pas été mesuré.
 
@@ -126,7 +135,7 @@ L'archive contient surtout des prévisions à courte échéance : l'erreur grand
 
 - Température : moyenne de Météo-France et d'ICON (`icon_seamless`), de la péninsule Ibérique aux Alpes, à l'Italie et à la Slovénie (`enEurope()`), jusqu'à 3 jours à l'avance. ICON compte pour deux tiers là où sa maille est de 2 km (`partIcon()` : au nord de 43,2° N, donc Alpes, Dolomites, Massif central) et pour moitié là où elle est de 7 km (Pyrénées, Espagne, centre et sud de l'Italie). Ailleurs, ou plus tard, le meilleur modèle seul.
 - Pluie : moyenne des deux modèles, avec les mêmes poids. Neige : s'il pleut (0,1 mm/h ou plus) et qu'il fait 1 °C ou moins au sommet, ou moins de 4 °C et qu'un des modèles annonce de la neige. Orage : un seul des deux modèles suffit.
-- Vent : le plus fort entre le vent moyen à 10 m et le vent libre interpolé à l'altitude du sommet (niveaux de pression). Rafales : celles de Météo-France, au moins 1,5 fois ce vent ; celles d'ICON, si elles sont plus fortes, comptent jusqu'à 1,2 fois ce total (`BORNE`), car ICON s'emballe parfois sur les crêtes. Open-Meteo ne corrige que les °C selon l'altitude, pas le vent.
+- Vent : le vent moyen à 10 m, relevé de 80 % (`LIBRE`) de ce qui le sépare du vent libre interpolé à l'altitude du sommet (niveaux de pression) si celui-ci est plus fort. Rafales : celles de Météo-France, au moins 1,5 fois le plus fort de ces deux vents ; celles d'ICON, si elles sont plus fortes, comptent jusqu'à 1,2 fois ce total (`BORNE`), car ICON s'emballe parfois sur les crêtes. Open-Meteo ne corrige que les °C selon l'altitude, pas le vent.
 - Ressenti en descente : refroidissement éolien (formule d'Environnement Canada, prolongée jusqu'à 20 °C) au moment le plus froid des 5 premiers kilomètres, avec la vitesse du modèle et le vent à hauteur de cycliste. C'est une estimation.
 
 Ces règles viennent d'une comparaison avec les relevés de 75 stations entre 1 124 et 3 576 m (Suisse, Autriche, Italie, Slovénie ; NOAA Global Hourly), sur onze périodes de 4,5 jours de janvier à août 2025, avec les archives d'Open-Meteo. Erreur absolue moyenne :
@@ -159,9 +168,20 @@ Pluie, neige et rafales, réglées sur 16 périodes de 4,5 jours (septembre 2025
 | Rafales, 26 stations : erreur moyenne | 7,5 km/h | 7,0 km/h |
 | Rafales ≥ 70 km/h : annoncées à tort / annoncées parmi les mesurées | 64 % / 49 % | 58 % / 47 % |
 
-Vent moyen : aucune règle essayée ne réduit l'erreur (vent libre augmenté de 10 à 30 %, somme quadratique des deux vents, maximum des modèles). Au-delà de 40 km/h mesurés, il est annoncé environ 13 km/h trop faible, mais au-delà de 40 km/h annoncés il est mesuré 12 à 15 km/h plus faible : l'écart moyen est presque nul, c'est l'heure et le lieu des coups de vent que les modèles manquent. L'augmenter en annoncerait plus, avec une erreur moyenne plus forte.
+Contrôle en France, sur les relevés horaires publiés par Météo-France (data.gouv.fr, 276 stations au-dessus de 800 m : Alpes, Pyrénées, Massif central, Vosges, Jura, Corse), mêmes 8 périodes de vérification :
 
-Limites : ces archives contiennent surtout des prévisions à courte échéance, l'erreur grandit plusieurs jours avant ; aucune station des Pyrénées ni des Alpes françaises n'a pu être utilisée ; la règle de neige de Météo-France n'a pas pu être comparée (neige absente des archives).
+| | Avant | Règle retenue |
+|---|---|---|
+| Température | 1,25 °C (Météo-France seul) | 1,15 °C |
+| Heures de pluie annoncées (≥ 0,2 mm), Alpes / Pyrénées | 78 % / 74 % | 86 % / 85 % |
+| Erreur moyenne de pluie, par heure | 0,201 mm | 0,174 mm |
+| Vent moyen, 35 stations exposées (dont Galibier, Aigoual, pic du Midi) | 8,1 km/h (3,2 trop fort) | 7,4 km/h (1,7 trop fort) |
+| Rafales, mêmes stations | 10,1 km/h | 9,1 km/h |
+| Rafales ≥ 70 km/h : annoncées parmi les mesurées / annoncées à tort | 65 % / 44 % | 61 % / 35 % |
+
+Vent moyen : le vent libre pris en entier est trop fort en France ; à 80 %, l'erreur baisse partout (aussi à l'étranger, de 8,5 à 8,2 km/h), mais les vents moyens de plus de 40 km/h sont annoncés un peu moins souvent (43 % au lieu de 52 % en France). Les rafales, dont dépendent les alertes, gardent le vent libre entier. Sur les sommets abrités, tout est annoncé trop fort (vent d'environ 4 km/h).
+
+Limites : ces archives contiennent surtout des prévisions à courte échéance, l'erreur grandit plusieurs jours avant ; la règle de neige de Météo-France n'a pas pu être comparée (neige absente des archives).
 
 ### Tout le parcours (`js/parcours.js`)
 

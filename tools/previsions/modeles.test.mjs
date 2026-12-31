@@ -12,7 +12,7 @@ const c = (a, b, p) => { const o = M.croiser(un(a), un(b), p); return Object.fro
 
 test("moyennes, poids, vent et direction", () => {
   const o = c({ temperature_2m: 10, precipitation: 1 }, { temperature_2m: 13, precipitation: 2, wind_speed_10m: 10, wind_gusts_10m: 30 }, 2 / 3);
-  pres(o.temperature_2m, 12); pres(o.precipitation, 1.67); pres(o.wind_speed_10m, 15 * 1.05); assert.equal(o.wind_gusts_10m, 35);
+  pres(o.temperature_2m, 12); pres(o.precipitation, 1.67); pres(o.wind_speed_10m, 15 * 1.05); pres(o.wind_gusts_10m, 35 * 1.05);
   pres(c({ wind_direction_10m: 350 }, { wind_direction_10m: 10 }).wind_direction_10m % 360, 0, 1e-6); pres(c({ wind_direction_10m: 80 }, { wind_direction_10m: 100 }).wind_direction_10m, 90);
   assert.equal(c({ wind_direction_10m: 90 }, { wind_direction_10m: 270 }).wind_direction_10m, 90); // vents opposés : celui de Météo-France
 });
