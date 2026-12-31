@@ -67,7 +67,7 @@ function reverseRoute(r){
   return {...r,pts,trace,up:r.dn,dn:r.up,reversed:!r.reversed};
 }
 // La prévision W d'une boucle, pour la rouler dans l'autre sens : mêmes points, distances comptées depuis l'autre bout.
-function reverseWeather(W,total){return W.map(w=>({...w,d:total-w.d}))}
+function reverseWeather(W,total){return W.map(w=>({...w,d:total-w.d,z:w.z&&(d=>w.z(total-d))}))}
 
 // ---------- météo ----------
 function samplePoints(r){
@@ -117,7 +117,23 @@ async function fetchCiel(pts,date,fin){
     return js.length===pts.length?js.map(j=>j.hourly.weather_code):null;
   }catch(e){return null}finally{clearTimeout(to)}
 }
-async function fetchPoints(pts,date,days){
+// Montagne : température du modèle allemand ICON (2 km dans les Alpes, 7 km ailleurs en Europe), à moyenner avec celle de
+// Météo-France. Sur 75 stations d'altitude, la moyenne réduit l'erreur d'un quart (voir README). Facultatif, comme fetchQuarts.
+const MONTS=600;
+async function fetchIcon(pts,deb,fin){
+  const u=new URL("https://api.open-meteo.com/v1/forecast");
+  u.searchParams.set("latitude",pts.map(p=>p.lat.toFixed(4)).join(","));
+  u.searchParams.set("longitude",pts.map(p=>p.lon.toFixed(4)).join(","));
+  u.searchParams.set("hourly","temperature_2m");u.searchParams.set("models","icon_seamless");u.searchParams.set("timezone","auto");
+  u.searchParams.set("start_date",deb);u.searchParams.set("end_date",fin);
+  const c=new AbortController(),to=setTimeout(()=>c.abort(),6000);
+  try{
+    const res=await fetch(u,{signal:c.signal});if(!res.ok)return null;
+    let js=await res.json();if(!Array.isArray(js))js=[js];
+    return js.length===pts.length?js.map(j=>j.hourly.temperature_2m):null;
+  }catch(e){return null}finally{clearTimeout(to)}
+}
+async function fetchPoints(pts,date,days,monts){
   days=Math.max(1,Math.min(16,Math.round(days)||1));
   const today=new Date();today.setHours(0,0,0,0);const dd=(new Date(date+"T00:00")-today)/864e5;
   // la prévision gratuite ne va pas au-delà de 16 jours
@@ -136,12 +152,16 @@ async function fetchPoints(pts,date,days){
   u.searchParams.set("start_date",isoDay(pv));u.searchParams.set("end_date",isoDay(ed));
   const quarts=dd===0?fetchQuarts(pts,date,days):null;
   const ciel=model==="meteofrance_seamless"?fetchCiel(pts,date,isoDay(ed)):null;
+  const icon=monts&&model==="meteofrance_seamless"?fetchIcon(pts,isoDay(pv),isoDay(ed)):null;
   const rep=await Previsions.lire(u);
   let js=rep.json;if(!Array.isArray(js))js=[js];
   const fill=a=>{let last=null;for(let i=0;i<a.length;i++){if(a[i]==null)a[i]=last;else last=a[i]}let nx=null;for(let i=a.length-1;i>=0;i--){if(a[i]==null)a[i]=nx;else nx=a[i]}return a};
-  const Q=await quarts,B=await ciel;
+  const Q=await quarts,B=await ciel,I=await icon;
   const P=js.map((j,n)=>{
     const full=j.hourly;for(const key in full)if(key!=="time")fill(full[key]);
+    // le ressenti suit la température ; le point de rosée ne peut pas la dépasser
+    if(I&&I[n].length===full.time.length)I[n].forEach((v,x)=>{const t=full.temperature_2m[x];if(v==null||t==null)return;
+      const e=(v-t)/2;full.temperature_2m[x]=t+e;full.apparent_temperature[x]+=e;if(full.dew_point_2m)full.dew_point_2m[x]=Math.min(full.dew_point_2m[x],t+e)});
     const off=Math.max(0,full.time.findIndex(s=>s.startsWith(date)));const h={};
     for(const key in full)h[key]=full[key].slice(off,off+24*days);
     // Open-Meteo note à 15 h la pluie tombée entre 14 h et 15 h : on la range à l'heure où elle tombe
@@ -154,7 +174,8 @@ async function fetchPoints(pts,date,days){
     if(B)for(let x=0;x<24*days;x++)if(estOrage(B[n][x])||estBrume(B[n][x])&&!(h.weather_code[x]>=51))h.weather_code[x]=B[n][x];
     const road=[];for(let x=0;x<24*days;x++)road.push(window.Chaussee?Chaussee.etat(full,off+x):null);
     const di=Math.max(0,j.daily.time.indexOf(date));
-    return {h,q,road,sunrise:j.daily.sunrise[di],sunset:j.daily.sunset[di]};
+    // alt : altitude de la prévision ; brut et off : la veille comprise, pour l'état de la route à une autre altitude
+    return {h,q,road,alt:j.elevation,brut:full,off,sunrise:j.daily.sunrise[di],sunset:j.daily.sunset[di]};
   });
   if(!P.length||P[0].h.temperature_2m.every(v=>v==null))throw new Error("Pas encore de prévision disponible pour ce jour.");
   return {P,model,recu:rep.recu,vieux:rep.vieux};
@@ -162,8 +183,28 @@ async function fetchPoints(pts,date,days){
 // Prévision aux points d'échantillonnage d'un parcours : W = [{idx, d, h, road, sunrise, sunset}].
 async function fetchWeather(r,date,days){
   const idx=samplePoints(r);
-  const {P,model,recu,vieux}=await fetchPoints(idx.map(i=>r.pts[i]),date,days);
-  return {W:P.map((p,k)=>({idx:idx[k],d:r.pts[idx[k]].d,...p})),model,recu,vieux};
+  const {P,model,recu,vieux}=await fetchPoints(idx.map(i=>r.pts[i]),date,days,enMontagne(r));
+  // l'altitude du tracé lui-même : un décalage constant du GPX reste sans effet
+  return {W:P.map((p,k)=>({idx:idx[k],d:r.pts[idx[k]].d,...p,z:profil(r),alt:r.pts[idx[k]].ele})),model,recu,vieux};
+}
+const enMontagne=r=>r.hasEle&&r.pts.some(p=>p.ele>=MONTS);
+// altitude du tracé au mètre d ; null sans altitude dans le fichier : aucune correction
+const profil=r=>r.hasEle?d=>r.pts[Math.max(0,Math.min(r.pts.length-1,Math.round(d/100)))].ele:null;
+// Écart de température (°C) entre le point de prévision w et le passage au mètre d : 0,65 °C par 100 m
+const ecartAlt=(w,d)=>w.z&&w.alt!=null?(w.alt-w.z(d))*0.0065:0;
+// État de la route à une autre altitude que le point de prévision, au degré près (gardé : wx est appelé des milliers de fois)
+function routeA(w,i,e){
+  const k=Math.round(e);if(!k||!w.brut||!window.Chaussee)return w.road?w.road[i]:null;
+  const M=w.sols||(w.sols=new Map()),c=k+"|"+(w.off+i);if(M.has(c))return M.get(c);
+  const b=w.brut,x=w.off+i,h={...b};
+  if(b.temperature_2m[x]!=null){
+    // l'air perd 0,18 °C de point de rosée par 100 m, jusqu'à saturation
+    const T=b.temperature_2m[x]+k,sat=t=>Math.exp(17.62*t/(243.12+t)),td=b.dew_point_2m&&b.dew_point_2m[x];
+    const un=v=>{const a=[];a.length=b.temperature_2m.length;a[x]=v;return a};
+    h.temperature_2m=un(T);
+    if(td!=null){const D=Math.min(T,td+k*0.28);h.dew_point_2m=un(D);h.relative_humidity_2m=un(100*sat(D)/sat(T))}
+  }
+  const v=Chaussee.etat(h,x);M.set(c,v);return v;
 }
 const toMin=s=>{const t=s.slice(11,16).split(":");return +t[0]*60+ +t[1]};
 // pluie (mm/h) à la minute t : quart d'heure AROME s'il existe, sinon prévision horaire
@@ -176,10 +217,17 @@ function wx(W,d,tMin){
   // tMin peut dépasser 24 h (sortie de nuit) : les tableaux couvrent alors plusieurs jours
   const h=best.h,N=h.temperature_2m.length-1,i=Math.max(0,Math.min(N,Math.floor(tMin/60))),j=Math.min(N,i+1),f=Math.max(0,Math.min(1,tMin/60-i));
   const L=k=>h[k][i]+(h[k][j]-h[k][i])*f;
+  // température et ressenti : ramenés à l'altitude du passage, puis mélangés entre le point de prévision d'avant et celui d'après
+  let A=null,B=null;for(const w of W){if(w.d<=d&&(!A||w.d>A.d))A=w;if(w.d>=d&&(!B||w.d<B.d))B=w}
+  A=A||B;B=B||A;const m=B.d>A.d?(d-A.d)/(B.d-A.d):0;
+  const V=k=>{const v=w=>{const a=w.h[k];return a[i]+(a[j]-a[i])*f+ecartAlt(w,d)};return m?v(A)+(v(B)-v(A))*m:v(A)};
+  const temp=V("temperature_2m"),e=ecartAlt(best,d);
   const rain=rainAt(best,tMin);
   // rain : mm d'eau par heure, neige fondue comprise ; neige : vrai si ce qui tombe est de la neige
-  return {temp:L("temperature_2m"),app:L("apparent_temperature"),rain,neige:rain>=0.1&&!!(h.neige&&h.neige[i]),
-    ws:L("wind_speed_10m"),wd:h.wind_direction_10m[Math.min(N,Math.round(tMin/60))],gust:L("wind_gusts_10m"),code:h.weather_code[Math.min(N,Math.round(tMin/60))],road:best.road?best.road[i]:null};
+  // Plus de 150 m au-dessus ou au-dessous du point de prévision, la limite pluie-neige peut être franchie.
+  let blanc=!!(h.neige&&h.neige[i]);if(Math.abs(e)>=1)blanc=e<0?blanc||temp<=0.5:blanc&&temp<2.5;
+  return {temp,app:V("apparent_temperature"),rain,neige:rain>=0.1&&blanc,
+    ws:L("wind_speed_10m"),wd:h.wind_direction_10m[Math.min(N,Math.round(tMin/60))],gust:L("wind_gusts_10m"),code:h.weather_code[Math.min(N,Math.round(tMin/60))],road:routeA(best,i,e)};
 }
 // nuit à la minute t (comptée depuis 0 h du jour de départ, peut dépasser 24 h) ; lever et coucher varient peu d'un jour à l'autre
 function isNight(sun,t){const m=((t%1440)+1440)%1440;return m<sun.rise||m>sun.set
