@@ -1,6 +1,7 @@
 // Météo d'une sortie surveillée : résumé pendant le passage, comparaison avec la dernière situation annoncée, texte.
 // Mêmes sources et mêmes règles que le site (js/parcours.js, js/montagne.js, js/chaussee.js).
 import "./chaussee.js";
+import { Modeles } from "./modeles.js";
 import { Montagne, inFrance as enFrance, enEurope, partIcon, MONTS } from "./montagne.js";
 const Chaussee = globalThis.Chaussee;
 
@@ -17,9 +18,9 @@ export function urlMeteo(s, maintenant = Date.now()) {
   const haut = s.points.every(p => p.z != null), cols = s.points.filter(p => p.col);
   if (haut) u.searchParams.set("elevation", s.points.map(p => p.z).join(","));
   u.searchParams.set("hourly", ["temperature_2m,apparent_temperature,precipitation,weather_code,wind_gusts_10m,relative_humidity_2m,dew_point_2m,is_day",
-    ...(cols.length ? ["wind_speed_10m,wind_direction_10m", ...Montagne.niveaux(cols.map(p => ({ ele: p.z }))).flatMap(n => [`wind_speed_${n}hPa`, `geopotential_height_${n}hPa`])] : [])].join(","));
-  // montagne : Météo-France et ICON en une seule demande, pour ne jamais juger tantôt avec l'un, tantôt avec les deux
-  const duo = haut && dans <= 3 && s.points.some(p => p.z >= MONTS) && s.points.every(enEurope);
+    "wind_speed_10m,wind_direction_10m", ...(cols.length ? [...Montagne.niveaux(cols.map(p => ({ ele: p.z }))).flatMap(n => [`wind_speed_${n}hPa`, `geopotential_height_${n}hPa`])] : [])].join(","));
+  // France et montagnes voisines : Météo-France et ICON en une seule demande, pour ne jamais juger tantôt avec l'un, tantôt avec les deux
+  const duo = dans <= 3 && (s.points.every(enFrance) || haut && s.points.some(p => p.z >= MONTS) && s.points.every(enEurope));
   u.searchParams.set("models", duo ? MF + "," + ICON : s.points.every(enFrance) && dans <= 3 ? MF : "best_match");
   u.searchParams.set("timezone", "auto");
   u.searchParams.set("start_date", plusJours(s.jour, -1)); // la veille dit si la route est mouillée
@@ -51,11 +52,13 @@ export async function lireMeteo(s) {
   return fr ? ajouterCiel(m, await autre) : m;
 }
 // Deux modèles demandés : H garde les deux (sommets), hourly devient la prévision du point, comme fetchPoints sur le site :
-// Météo-France en France, ICON à l'étranger, température et ressenti moyens des deux.
+// en France, les deux modèles croisés (modeles.js) ; à l'étranger, ICON, avec température et ressenti moyens des deux.
 export function marier(s, u, meteo) {
   if (!u.searchParams.get("models").includes(",")) return meteo;
+  const haut = s.points.some(p => p.z >= MONTS), france = s.points.every(enFrance);
   meteo.forEach((m, k) => {
-    const p = s.points[k], [a, b] = m.H = Montagne.parModele(m.hourly, MF), part = partIcon(p), [un, autre] = enFrance(p) ? [a, b] : [b, a], h = { time: m.hourly.time };
+    const p = s.points[k], [a, b] = m.H = Montagne.parModele(m.hourly, MF), part = haut ? partIcon(p) : 1 / 2, [un, autre] = france ? [a, b] : [b, a], h = { time: m.hourly.time };
+    if (france) { m.hourly = Modeles.croiser(a, b, part); return; }
     for (const v of Object.keys(un)) if (v !== "time") h[v] = un[v].map((x, i) => x ?? autre[v]?.[i] ?? null);
     for (const v of ["temperature_2m", "apparent_temperature"]) h[v] = h[v].map((x, i) => a[v]?.[i] == null || b[v]?.[i] == null ? x : a[v][i] * (1 - part) + b[v][i] * part);
     h.dew_point_2m = h.dew_point_2m.map((x, i) => x == null || h.temperature_2m[i] == null ? x : Math.min(x, h.temperature_2m[i]));

@@ -163,13 +163,16 @@ async function fetchPoints(pts,date,days,monts){
   u.searchParams.set("start_date",isoDay(pv));u.searchParams.set("end_date",isoDay(ed));
   const quarts=dd===0?fetchQuarts(pts,date,days):null;
   const ciel=model==="meteofrance_seamless"?fetchCiel(pts,date,isoDay(ed)):null;
-  const duo=monts&&deuxModeles(pts,isoDay(ed))?fetchMonts(pts,isoDay(pv),isoDay(ed),model):null;
+  // en France, tout est croisé avec ICON (js/modeles.js) ; en montagne ailleurs, la température seulement
+  const croise=model==="meteofrance_seamless"&&window.Modeles?Modeles.icon(u):null;
+  const duo=!croise&&monts&&deuxModeles(pts,isoDay(ed))?fetchMonts(pts,isoDay(pv),isoDay(ed),model):null;
   const rep=await Previsions.lire(u);
   let js=rep.json;if(!Array.isArray(js))js=[js];
   const fill=a=>{let last=null;for(let i=0;i<a.length;i++){if(a[i]==null)a[i]=last;else last=a[i]}let nx=null;for(let i=a.length-1;i>=0;i--){if(a[i]==null)a[i]=nx;else nx=a[i]}return a};
-  const Q=await quarts,B=await ciel,D=await duo;
+  const Q=await quarts,B=await ciel,D=await duo,X=await croise,deux=!!X&&X.length===js.length;
   const P=js.map((j,n)=>{
-    const full=j.hourly;for(const key in full)if(key!=="time")fill(full[key]);
+    let full=j.hourly;if(deux)full=Modeles.croiser(full,X[n],monts?partIcon(pts[n]):1/2);
+    for(const key in full)if(key!=="time")fill(full[key]);
     // le ressenti suit la température ; le point de rosée ne peut pas la dépasser
     const I=D&&D[n].icon,M=D&&D[n].mf||full.temperature_2m,part=partIcon(pts[n]);
     if(I&&I.length===full.time.length)I.forEach((v,x)=>{const t=full.temperature_2m[x];if(v==null||M[x]==null||t==null)return;
@@ -190,14 +193,14 @@ async function fetchPoints(pts,date,days,monts){
     return {h,q,road,alt:j.elevation,brut:full,off,sunrise:j.daily.sunrise[di],sunset:j.daily.sunset[di]};
   });
   if(!P.length||P[0].h.temperature_2m.every(v=>v==null))throw new Error("Pas encore de prévision disponible pour ce jour.");
-  return {P,model,recu:rep.recu,vieux:rep.vieux};
+  return {P,model,deux,recu:rep.recu,vieux:rep.vieux};
 }
 // Prévision aux points d'échantillonnage d'un parcours : W = [{idx, d, h, road, sunrise, sunset}].
 async function fetchWeather(r,date,days){
   const idx=samplePoints(r);
-  const {P,model,recu,vieux}=await fetchPoints(idx.map(i=>r.pts[i]),date,days,enMontagne(r));
+  const {P,model,deux,recu,vieux}=await fetchPoints(idx.map(i=>r.pts[i]),date,days,enMontagne(r));
   // l'altitude du tracé lui-même : un décalage constant du GPX reste sans effet
-  return {W:P.map((p,k)=>({idx:idx[k],d:r.pts[idx[k]].d,...p,z:profil(r),alt:r.pts[idx[k]].ele})),model,recu,vieux};
+  return {W:P.map((p,k)=>({idx:idx[k],d:r.pts[idx[k]].d,...p,z:profil(r),alt:r.pts[idx[k]].ele})),model,deux,recu,vieux};
 }
 const enMontagne=r=>r.hasEle&&r.pts.some(p=>p.ele>=MONTS);
 // altitude du tracé au mètre d ; null sans altitude dans le fichier : aucune correction

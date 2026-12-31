@@ -44,9 +44,9 @@ writeFileSync("js/i18n.js",i18n);
 // Feuille et scripts communs, intégrés dans chaque page : l'hébergement laisse parfois un fichier sans réponse,
 // et la page restait noire. On modifie css/ et js/, jamais les blocs <inclus> des pages.
 const PAGES={
-  "index.html":["js/i18n.js","css/site.css","js/site.js","js/vigilance.js","js/scenarios.js","js/chaussee.js","js/previsions.js"],
-  "analyse.html":["js/i18n.js","css/site.css","js/site.js","js/vigilance.js","js/scenarios.js","js/chaussee.js","js/previsions.js","js/parcours.js","js/montagne.js","js/revetement.js","js/arrets.js","js/alertes.js"],
-  "comparer.html":["js/i18n.js","css/site.css","js/site.js","js/chaussee.js","js/previsions.js","js/parcours.js"],
+  "index.html":["js/i18n.js","css/site.css","js/site.js","js/vigilance.js","js/scenarios.js","js/chaussee.js","js/previsions.js","js/modeles.js"],
+  "analyse.html":["js/i18n.js","css/site.css","js/site.js","js/vigilance.js","js/scenarios.js","js/chaussee.js","js/previsions.js","js/modeles.js","js/parcours.js","js/montagne.js","js/revetement.js","js/arrets.js","js/alertes.js"],
+  "comparer.html":["js/i18n.js","css/site.css","js/site.js","js/chaussee.js","js/previsions.js","js/modeles.js","js/parcours.js"],
   "hors-ligne.html":["js/i18n.js","css/site.css"],
   "sorties.html":["js/i18n.js","css/site.css","js/site.js"],
   "mentions-legales.html":["js/i18n.js","css/site.css","js/site.js"]
@@ -65,6 +65,8 @@ for (const [page, files] of Object.entries(PAGES)) {
 
 // Le service d'alertes (Supabase) juge l'état de la route avec les mêmes règles que le site.
 writeFileSync("supabase/functions/alertes/chaussee.js","// Copie de js/chaussee.js, faite par « node tools/version.mjs » : ne pas modifier ici.\nglobalThis.window ??= globalThis;\n"+readFileSync("js/chaussee.js","utf8"));
+// il croise les deux modèles comme le site
+writeFileSync("supabase/functions/alertes/modeles.js","// Copie de js/modeles.js, faite par « node tools/version.mjs » : ne pas modifier ici.\nglobalThis.window ??= globalThis;\n"+readFileSync("js/modeles.js","utf8").trim()+"\nexport const Modeles=window.Modeles;\n");
 // et la météo des sommets avec les mêmes règles : js/montagne.js, avec les zones de js/parcours.js
 const parcours=readFileSync("js/parcours.js","utf8"),zones=["function inFrance(","const MONTS=","const enEurope=","const partIcon="].map(d=>{
   const l=parcours.split("\n").filter(x=>x.startsWith(d));if(l.length!==1)throw new Error("« "+d+" » introuvable dans js/parcours.js");return l[0]});
