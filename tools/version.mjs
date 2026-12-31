@@ -65,6 +65,11 @@ for (const [page, files] of Object.entries(PAGES)) {
 
 // Le service d'alertes (Supabase) juge l'état de la route avec les mêmes règles que le site.
 writeFileSync("supabase/functions/alertes/chaussee.js","// Copie de js/chaussee.js, faite par « node tools/version.mjs » : ne pas modifier ici.\nglobalThis.window ??= globalThis;\n"+readFileSync("js/chaussee.js","utf8"));
+// et la météo des sommets avec les mêmes règles : js/montagne.js, avec les zones de js/parcours.js
+const parcours=readFileSync("js/parcours.js","utf8"),zones=["function inFrance(","const MONTS=","const enEurope=","const partIcon="].map(d=>{
+  const l=parcours.split("\n").filter(x=>x.startsWith(d));if(l.length!==1)throw new Error("« "+d+" » introuvable dans js/parcours.js");return l[0]});
+writeFileSync("supabase/functions/alertes/montagne.js","// Copie de js/montagne.js et des zones de js/parcours.js, faite par « node tools/version.mjs » : ne pas modifier ici.\nglobalThis.window ??= globalThis;\n"
+  +zones.join("\n")+"\n"+readFileSync("js/montagne.js","utf8").trim()+"\nconst Montagne=window.Montagne;\nexport {Montagne,inFrance,enEurope,partIcon,MONTS};\n");
 
 // Application installée : liste des fichiers mis en cache à l'installation du service worker (sw.js),
 // avec leur empreinte, et une VERSION qui change dès qu'une page ou un fichier commun change.
