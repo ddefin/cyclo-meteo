@@ -55,7 +55,11 @@ test("vent au sommet : vent libre interpolé à son altitude, ou vent à 10 m s'
 });
 test("deux modèles : températures moyennées, un modèle muet est ignoré", () => {
   const C = v => [v, v, v], H = M.parModele(deux(galibier, { temperature_2m: C(-8), wind_gusts_10m: C(120) }), mf);
-  assert.equal(H.length, 2); const m = M.lireA(H, 0, 2642); assert.equal(m.temp, -6); assert.equal(m.gust, 120);
+  assert.equal(H.length, 2); const m = M.lireA(H, 0, 2642); assert.equal(m.temp, -6);
+  // rafales d'ICON bornées à 1,2 fois celles de Météo-France ou 1,5 fois le vent
+  env(m.gust, 1.2 * 1.5 * m.ws, 1e-9);
+  const g = (a, b) => M.lireA(M.parModele(deux({ ...galibier, wind_gusts_10m: C(a) }, { wind_gusts_10m: C(b) }), mf), 0, 2642).gust;
+  env(g(100, 144), 120, 1e-9); assert.equal(g(100, 110), 110); assert.equal(g(100, 60), 100);
   assert.equal(M.lireA(M.parModele(deux(galibier, { temperature_2m: C(null) }), mf), 0, 2642).temp, -4);
   assert.equal(M.parModele(galibier, "best_match").length, 1);
 });
@@ -78,13 +82,17 @@ test("alertes", () => {
   assert.deepEqual(t({}, { res: 6 }), []); assert.deepEqual(t({}, { res: -1 }), ["froid"]); assert.deepEqual(t({}, { res: -12 }), ["très froid"]);
   assert.deepEqual(t({ gust: 55 }, null), ["vent fort"]); assert.deepEqual(t({ gust: 75 }, null), ["vent très fort"]); assert.deepEqual(t({ neige: true }, null), ["neige"]);
 });
-test("poids d'ICON, pluie d'ICON à l'étranger, orage dans un seul modèle", () => {
+test("poids d'ICON, pluie moyenne, orage dans un seul modèle", () => {
   const C = v => [v, v, v], H = M.parModele(deux({ ...galibier, precipitation: C(0) }, { temperature_2m: C(-10), precipitation: C(2), weather_code: C(95) }), mf);
   env(M.lireA(H, 0, 2642, 2 / 3).temp, -8, 1e-9);
-  assert.equal(M.lireA(H, 0, 2642).eau, 0); assert.equal(M.lireA(H, 0, 2642, 1 / 2, true).eau, 2);
+  assert.equal(M.lireA(H, 0, 2642).eau, 1); env(M.lireA(H, 0, 2642, 2 / 3).eau, 4 / 3, 1e-9);
   assert.ok(M.lireA(H, 0, 2642).orage);
   // Météo-France absent : ICON seul, sans changer d'échelle
   assert.equal(M.lireA(M.parModele(deux({ ...galibier, temperature_2m: C(null) }, { temperature_2m: C(-10) }), mf), 0, 2642, 2 / 3).temp, -10);
+});
+test("neige : dès 1 °C au sommet s'il pleut, au-dessus si un modèle l'annonce, jamais par temps sec ou doux", () => {
+  const C = v => [v, v, v], n = (t, eau, a, b) => M.lireA(M.parModele(deux({ ...galibier, temperature_2m: C(t), precipitation: C(eau), weather_code: C(a) }, { weather_code: C(b) }), mf), 0, 2642).neige;
+  assert.ok(n(1, 1, 61, 61)); assert.ok(!n(2, 1, 61, 61)); assert.ok(n(2, 1, 61, 71)); assert.ok(n(2, 1, 85, 61)); assert.ok(!n(5, 1, 61, 71)); assert.ok(!n(-3, 0, 3, 3));
 });
 test("zone et poids par massif", () => {
   const f = vm.runInContext("({deuxModeles,partIcon,isoDay})", ctx), j = n => { const d = new Date(); d.setDate(d.getDate() + n); return f.isoDay(d); };
