@@ -117,7 +117,7 @@ test("orage : ni oscillation autour du seuil, ni fausse bonne nouvelle quand un 
 });
 test("orage : la seconde lecture demande les mêmes points et les mêmes jours au meilleur modèle", () => {
   const u = urlMeteo(S, Date.parse("2026-12-26T12:00Z")), o = urlCiel(u);
-  assert.equal(u.searchParams.get("models"), "meteofrance_seamless"); assert.ok(!o.searchParams.has("models"));
+  assert.equal(u.searchParams.get("models"), "meteofrance_seamless,icon_seamless"); assert.ok(!o.searchParams.has("models"));
   assert.equal(o.searchParams.get("hourly"), "weather_code");
   for (const k of ["latitude", "longitude", "start_date", "end_date", "timezone"]) assert.equal(o.searchParams.get(k), u.searchParams.get(k));
 });
@@ -204,14 +204,14 @@ test("montagne : une seule demande, à l'altitude du tracé, aux deux modèles",
   // sortie de plaine, ou enregistrée avant la prise en compte de l'altitude : même demande qu'avant
   const vieux = { ...V, points: V.points.filter(p => !p.col).map(({ z, ...p }) => p) }, o = urlMeteo(vieux, VERS).searchParams;
   assert.ok(!o.has("elevation")); assert.equal(o.get("models"), "best_match"); assert.doesNotMatch(o.get("hourly"), /hPa/);
-  assert.equal(urlMeteo({ ...S, points: S.points.map(p => ({ ...p, z: 100 })) }, VERS).searchParams.get("models"), "meteofrance_seamless");
+  assert.equal(urlMeteo({ ...S, points: S.points.map(p => ({ ...p, z: 100 })) }, VERS).searchParams.get("models"), "meteofrance_seamless,icon_seamless");
   assert.equal(resumer(S, meteo()).gel, undefined);
 });
-test("montagne : moyenne des deux modèles, ICON pour la pluie à l'étranger", () => {
+test("montagne : moyenne des deux modèles, sauf la pluie d'ICON à l'étranger", () => {
   const m = deux({ temperature_2m: 0, precipitation: 9 }, { temperature_2m: -3, precipitation: 1 })[2].hourly;
   assert.ok(Math.abs(m.temperature_2m[40] + 2) < 1e-9); assert.equal(m.precipitation[40], 1); assert.ok(m.dew_point_2m[40] <= -2);
   const F = { ...V, points: V.points.map(p => ({ ...p, lat: 42.91, lon: 0.15 })) }, f = deux({ temperature_2m: 0, precipitation: 9 }, { temperature_2m: -3, precipitation: 1 }, F)[2].hourly;
-  assert.equal(f.temperature_2m[40], -1.5); assert.equal(f.precipitation[40], 9);
+  assert.equal(f.temperature_2m[40], -1.5); assert.equal(f.precipitation[40], 5);
 });
 test("montagne : vent, froid, neige, orage et verglas au seul sommet déclenchent l'alerte, avec son altitude", () => {
   const a = resumer(V, deux()), voir = (mf, ic, langue = "fr") => { const b = resumer(V, deux(mf, ic)), c = comparer(a, b), L = { ...V, langue }; return { b, q: c.map(x => x.quoi).sort().join(), t: messageAlerte(L, a, b, c).corps, r: messageAlerte(L, b, a, comparer(b, a)).corps }; };

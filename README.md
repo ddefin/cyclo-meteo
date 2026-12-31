@@ -95,6 +95,31 @@ Après une analyse, « Me prévenir » surveille la sortie jusqu'au départ. Sur
 - Accueil : verdict « Verglas » ou « Givre » dans le compteur, état de la route sous la pluie, badges VERGLAS / GIVRE sur les heures concernées, heures écartées du meilleur créneau, conseil de tenue.
 - Analyse : les heures de passage viennent d'un modèle à effort constant (puissance calée sur la vitesse sur le plat sans vent et le poids cycliste + vélo, CdA 0,36, Crr 0,0055, vent à 10 m × 0,75, descentes plafonnées à 55 km/h). Chaque heure de départ est recalculée avec le vent de son heure. On en tire : le temps que coûte (ou fait gagner) le vent, l'énergie dépensée, la colonne « Route » des tronçons, les descentes sur route mouillée, la tuile « Chaussée », et pour une boucle la comparaison avec l'autre sens (bouton « Analyser dans l'autre sens »). Le bloc « Boire et manger » donne l'eau (selon la température moyenne), les bidons, les glucides et l'énergie.
 
+## Deux modèles croisés (France, jusqu'à 3 jours)
+
+`js/modeles.js` (accueil, analyse, comparateur, copié dans le service d'alertes) croise la prévision de Météo-France (`meteofrance_seamless`) avec ICON (`icon_seamless`) : `icon(u)` relit la même demande dans ICON (facultatif, 4 s : sans réponse, Météo-France seul, et la source affichée le dit), `croiser()` mélange.
+
+- Température, ressenti, pluie : moyenne (en montagne, ICON compte pour deux tiers là où sa maille est de 2 km). Rafales : moyenne. Vent : moyenne × 1,05 (`VENT`), car la moyenne seule est trop faible. Direction : celle de la somme des deux vents.
+- Temps affiché : d'accord avec la pluie retenue (0,1 mm) ; un orage ou du brouillard dans un seul modèle suffit.
+- Restent de Météo-France seul : la pluie au quart d'heure des 6 prochaines heures, la pluie du moment, les nuages. La prévision à 7 jours de l'accueil et tout ce qui est hors de France ne changent pas.
+- Alertes : les deux modèles sont lus en une seule demande, pour ne jamais passer d'une règle à l'autre.
+
+Mesuré sur 82 stations françaises sous 600 m (NOAA GHCNh, surtout des aérodromes), réglé sur 16 périodes de 4,5 jours (septembre 2025 à décembre 2026), vérifié sur 8 autres (septembre 2025 à mars 2026). Chiffres de la vérification :
+
+| | Météo-France seul | Croisé |
+|---|---|---|
+| Vent moyen, erreur | 3,6 km/h | 3,2 km/h |
+| Vent moyen, écart systématique | +0,4 km/h | -0,1 km/h |
+| Rafales, erreur quand elles sont mesurées (≥ 30 km/h) | 9,6 km/h | 8,2 km/h |
+| Rafales ≥ 60 km/h : annoncées parmi les mesurées / annoncées à tort | 91 % / 59 % | 88 % / 52 % |
+| Heures de pluie annoncées / annoncées à tort | 66 % / 40 % | 77 % / 40 % |
+| Température, erreur | 0,88 °C | 0,83 °C |
+| Autour de Paris (6 stations) : vent, température | 3,2 km/h, 0,69 °C | 2,8 km/h, 0,60 °C |
+
+Les rafales ne sont notées par ces stations que si elles dépassent nettement le vent moyen : les fausses annonces sont surestimées, dans les deux colonnes.
+
+L'archive contient surtout des prévisions à courte échéance : l'erreur grandit la veille et l'avant-veille, et le gain n'y a pas été mesuré.
+
 ## Cols et sommets (analyse)
 
 `js/montagne.js` repère les sommets du tracé (150 m de montée avant, 150 m de descente après ou l'arrivée, 600 m d'altitude au moins ; les 10 plus hauts) et lit la prévision à leur position et à leur altitude (`elevation`), à l'heure de passage. La section n'apparaît pas sur un parcours sans sommet.
