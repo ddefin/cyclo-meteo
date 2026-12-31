@@ -36,7 +36,7 @@
 (function(){
   "use strict";
   // <dict-v>
-  const DICT_V = {"en":"d67f1e7985","es":"26ec21fb66"};
+  const DICT_V = {"en":"cb53b2f063","es":"9500e81896"};
   // </dict-v>
   const LANGS = ["fr","en","es"];
   const NAMES = {fr:"Français",en:"English",es:"Español"};
@@ -1009,20 +1009,31 @@ async function fetchCiel(pts,date,fin){
     return js.length===pts.length?js.map(j=>j.hourly.weather_code):null;
   }catch(e){return null}finally{clearTimeout(to)}
 }
-// Montagne : température du modèle allemand ICON (2 km dans les Alpes, 7 km ailleurs en Europe), à moyenner avec celle de
-// Météo-France. Sur 75 stations d'altitude, la moyenne réduit l'erreur d'un quart (voir README). Facultatif, comme fetchQuarts.
+// Montagne : deux modèles à maille fine, Météo-France et l'allemand ICON, valent mieux qu'un. Réglé sur les relevés de stations
+// d'altitude des Alpes, d'Italie, de Slovénie et d'Espagne (voir README) ; au-delà de cette zone ou de 3 jours, un seul modèle.
 const MONTS=600;
-async function fetchIcon(pts,deb,fin){
-  const u=new URL("https://api.open-meteo.com/v1/forecast");
+const enEurope=p=>inFrance(p)||p.lat>=35.9&&p.lat<=49.1&&p.lon>=-10&&p.lon<=19;
+// de la péninsule Ibérique aux Alpes et à la Sicile, jusqu'au jour « fin » compris
+function deuxModeles(pts,fin){
+  const t=new Date();t.setHours(0,0,0,0);return Math.round((new Date(fin+"T00:00")-t)/864e5)<=3&&pts.every(enEurope);
+}
+// Part d'ICON dans la moyenne : deux tiers là où sa maille est de 2 km (Alpes, nord de l'Italie, Massif central), la moitié
+// là où elle est de 7 km (Pyrénées, Espagne, centre et sud de l'Italie)
+const partIcon=p=>p.lat>=43.2&&p.lat<=58&&p.lon>=-3.9&&p.lon<=20.3?2/3:1/2;
+// Températures des deux modèles, par point : {icon, mf}. En France, Météo-France est déjà la prévision de base (mf absent).
+// Facultatif, comme fetchQuarts.
+async function fetchMonts(pts,deb,fin,base){
+  const u=new URL("https://api.open-meteo.com/v1/forecast"),MF="meteofrance_seamless",IC="icon_seamless",seul=base===MF;
   u.searchParams.set("latitude",pts.map(p=>p.lat.toFixed(4)).join(","));
   u.searchParams.set("longitude",pts.map(p=>p.lon.toFixed(4)).join(","));
-  u.searchParams.set("hourly","temperature_2m");u.searchParams.set("models","icon_seamless");u.searchParams.set("timezone","auto");
+  u.searchParams.set("hourly","temperature_2m");u.searchParams.set("models",seul?IC:MF+","+IC);u.searchParams.set("timezone","auto");
   u.searchParams.set("start_date",deb);u.searchParams.set("end_date",fin);
   const c=new AbortController(),to=setTimeout(()=>c.abort(),6000);
   try{
     const res=await fetch(u,{signal:c.signal});if(!res.ok)return null;
     let js=await res.json();if(!Array.isArray(js))js=[js];
-    return js.length===pts.length?js.map(j=>j.hourly.temperature_2m):null;
+    // Open-Meteo ajoute le nom du modèle à la variable quand il y en a deux
+    return js.length===pts.length?js.map(j=>seul?{icon:j.hourly.temperature_2m}:{icon:j.hourly["temperature_2m_"+IC],mf:j.hourly["temperature_2m_"+MF]}):null;
   }catch(e){return null}finally{clearTimeout(to)}
 }
 async function fetchPoints(pts,date,days,monts){
@@ -1044,16 +1055,17 @@ async function fetchPoints(pts,date,days,monts){
   u.searchParams.set("start_date",isoDay(pv));u.searchParams.set("end_date",isoDay(ed));
   const quarts=dd===0?fetchQuarts(pts,date,days):null;
   const ciel=model==="meteofrance_seamless"?fetchCiel(pts,date,isoDay(ed)):null;
-  const icon=monts&&model==="meteofrance_seamless"?fetchIcon(pts,isoDay(pv),isoDay(ed)):null;
+  const duo=monts&&deuxModeles(pts,isoDay(ed))?fetchMonts(pts,isoDay(pv),isoDay(ed),model):null;
   const rep=await Previsions.lire(u);
   let js=rep.json;if(!Array.isArray(js))js=[js];
   const fill=a=>{let last=null;for(let i=0;i<a.length;i++){if(a[i]==null)a[i]=last;else last=a[i]}let nx=null;for(let i=a.length-1;i>=0;i--){if(a[i]==null)a[i]=nx;else nx=a[i]}return a};
-  const Q=await quarts,B=await ciel,I=await icon;
+  const Q=await quarts,B=await ciel,D=await duo;
   const P=js.map((j,n)=>{
     const full=j.hourly;for(const key in full)if(key!=="time")fill(full[key]);
     // le ressenti suit la température ; le point de rosée ne peut pas la dépasser
-    if(I&&I[n].length===full.time.length)I[n].forEach((v,x)=>{const t=full.temperature_2m[x];if(v==null||t==null)return;
-      const e=(v-t)/2;full.temperature_2m[x]=t+e;full.apparent_temperature[x]+=e;if(full.dew_point_2m)full.dew_point_2m[x]=Math.min(full.dew_point_2m[x],t+e)});
+    const I=D&&D[n].icon,M=D&&D[n].mf||full.temperature_2m,part=partIcon(pts[n]);
+    if(I&&I.length===full.time.length)I.forEach((v,x)=>{const t=full.temperature_2m[x];if(v==null||M[x]==null||t==null)return;
+      const e=v*part+M[x]*(1-part)-t;full.temperature_2m[x]=t+e;full.apparent_temperature[x]+=e;if(full.dew_point_2m)full.dew_point_2m[x]=Math.min(full.dew_point_2m[x],t+e)});
     const off=Math.max(0,full.time.findIndex(s=>s.startsWith(date)));const h={};
     for(const key in full)h[key]=full[key].slice(off,off+24*days);
     // Open-Meteo note à 15 h la pluie tombée entre 14 h et 15 h : on la range à l'heure où elle tombe

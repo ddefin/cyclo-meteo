@@ -97,7 +97,8 @@ Après une analyse, « Me prévenir » surveille la sortie jusqu'au départ. Sur
 
 `js/montagne.js` repère les sommets du tracé (150 m de montée avant, 150 m de descente après ou l'arrivée, 600 m d'altitude au moins ; les 10 plus hauts) et lit la prévision à leur position et à leur altitude (`elevation`), à l'heure de passage. La section n'apparaît pas sur un parcours sans sommet.
 
-- Température : moyenne de Météo-France et d'ICON (`icon_seamless`) en France ; ailleurs, le meilleur modèle seul.
+- Température : moyenne de Météo-France et d'ICON (`icon_seamless`), de la péninsule Ibérique aux Alpes, à l'Italie et à la Slovénie (`enEurope()`), jusqu'à 3 jours à l'avance. ICON compte pour deux tiers là où sa maille est de 2 km (`partIcon()` : au nord de 43,2° N, donc Alpes, Dolomites, Massif central) et pour moitié là où elle est de 7 km (Pyrénées, Espagne, centre et sud de l'Italie). Ailleurs, ou plus tard, le meilleur modèle seul.
+- Pluie et neige : Météo-France en France, ICON à l'étranger. Orage : un seul des deux modèles suffit.
 - Vent : le plus fort entre le vent moyen à 10 m et le vent libre interpolé à l'altitude du sommet (niveaux de pression). Rafales : la plus forte annoncée, au moins 1,5 fois ce vent. Open-Meteo ne corrige que les °C selon l'altitude, pas le vent.
 - Ressenti en descente : refroidissement éolien (formule d'Environnement Canada, prolongée jusqu'à 20 °C) au moment le plus froid des 5 premiers kilomètres, avec la vitesse du modèle et le vent à hauteur de cycliste. C'est une estimation.
 
@@ -105,16 +106,26 @@ Ces règles viennent d'une comparaison avec les relevés de 75 stations entre 1 
 
 | | Météo-France seul | Règle retenue |
 |---|---|---|
-| Température, toutes les heures | 1,8 °C | 1,3 °C |
+| Température, toutes les heures | 1,8 °C | 1,2 °C |
 | Température, avril à août, 7 h-17 h UTC | 1,2 °C | 1,0 °C |
 | Vent moyen, 26 cols et sommets exposés | 8,8 km/h (7,7 trop faible) | 6,7 km/h (1,5 trop faible) |
 | Rafales, 12 de ces stations, quand elles sont notées | 14 km/h | 10 km/h |
+
+Espagne et Italie, mêmes périodes, température comparée au modèle qu'Open-Meteo choisit seul (ICON) :
+
+| | ICON seul | Règle retenue | En journée, 7 h-17 h UTC |
+|---|---|---|---|
+| Espagne, 8 stations (860 à 1 888 m) | 1,8 °C | 1,6 °C | 1,2 → 1,1 °C |
+| Centre et sud de l'Italie, 7 stations (896 à 1 875 m) | 1,8 °C | 1,6 °C | 1,3 → 1,1 °C |
+| Nord de l'Italie et Slovénie, 12 stations | 1,0 °C | 1,1 °C | 1,1 → 1,1 °C |
+
+Le modèle italien ICON-2I et l'européen IFS ont été essayés : le premier n'apporte rien de net en journée, le second dégrade. Vent, 7 cols et sommets italiens et slovènes : erreur de 8,6 → 6,8 km/h, et l'écart moyen de 6,7 km/h trop faible disparaît. En Espagne, une seule station de col a servi (Navacerrada) : la règle y donne 5 km/h de trop en moyenne.
 
 Limites : ces archives contiennent surtout des prévisions à courte échéance, l'erreur grandit plusieurs jours avant ; aucune station des Pyrénées ni des Alpes françaises n'a pu être utilisée ; au-delà de 40 km/h mesurés, le vent reste sous-estimé d'environ 13 km/h.
 
 ### Tout le parcours (`js/parcours.js`)
 
-Dès que le tracé porte des altitudes, `wx()` ramène température et ressenti à celle du passage (0,65 °C par 100 m), puis les mélange entre les deux points de prévision voisins. L'état de la route et la limite pluie-neige (0,5 °C en montant, 2,5 °C en descendant) suivent. Au-dessus de 600 m en France, la température est aussi la moyenne des deux modèles (`fetchIcon()`, facultatif). Le comparateur utilise les mêmes règles.
+Dès que le tracé porte des altitudes, `wx()` ramène température et ressenti à celle du passage (0,65 °C par 100 m), puis les mélange entre les deux points de prévision voisins. L'état de la route et la limite pluie-neige (0,5 °C en montant, 2,5 °C en descendant) suivent. Si le tracé dépasse 600 m, la température est aussi la moyenne des deux modèles, dans la même zone et avec les mêmes poids (`fetchMonts()`, facultatif). Le comparateur utilise les mêmes règles.
 
 - Alertes, reprises dans le verdict et le message partagé : ressenti ≤ 0 °C puis ≤ -10 °C, rafales ≥ 50 puis 70 km/h, neige, orage. Elles ne changent pas la note, qui tient déjà compte de l'altitude du parcours.
 - Tests : `node --test tools/montagne/test.mjs`.
