@@ -12,7 +12,7 @@ Site statique : `index.html` et `analyse.html`, servis tels quels.
 - `js/site.js` : thème, menu mobile, apparitions au défilement.
 - `js/vigilance.js` : vigilance Météo-France et alertes officielles européennes (voir plus bas).
 - Accueil (`index.html`) :
-  1. héros avec un « compteur de vélo » (météo actuelle et verdict) et le vent réel animé en fond ; recherche de commune (géocodage IGN `data.geopf.fr`, puis Open-Meteo hors de France) ou position du navigateur, mémorisée ;
+  1. héros avec un « compteur de vélo » (météo actuelle et verdict) et le vent réel animé en fond ; recherche de commune (géocodage IGN `data.geopf.fr`, puis Open-Meteo hors de France) ou position du navigateur. À l'ouverture, le dernier lieu connu s'affiche tout de suite, puis la position le remplace (`situer()`, `ouvrir()`). Une commune choisie à la main reste jusqu'à la prochaine ouverture ou un retour après 30 min d'absence. Position refusée, introuvable ou hors ligne : le dernier lieu reste ;
   2. « Quand rouler » : chaque heure des 36 prochaines est notée pour le vélo (pluie, vent, rafales, froid, chaleur, nuit), le site cherche le meilleur créneau pour la durée choisie, plus 7 jours et la tenue ;
   3. la sortie du club en 3D (inchangée côté fonctionnement) ;
   4. l'exemple d'analyse GPX, l'espace Entre cyclos, PBP 2027 et la FAQ.
