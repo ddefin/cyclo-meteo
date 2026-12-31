@@ -1,11 +1,10 @@
-/* Météo des cols et sommets d'un parcours : prévision lue à l'altitude exacte de chaque sommet, vent en altitude
+/* Météo des cols et sommets d'un parcours : prévision lue à l'altitude exacte de chaque sommet, vent au sommet
    et ressenti en descente. Se sert de js/parcours.js (rad, PHY) et js/previsions.js, à charger avant. */
 window.Montagne=(function(){
   "use strict";
-  const MARCHE=150,ALT_MIN=600,MAX=10,LOIN=5000;
+  const MARCHE=150,ALT_MIN=600,MAX=10,LOIN=5000,ICON="icon_seamless";
   // niveaux de pression d'Open-Meteo (hPa) et leur altitude habituelle (m)
   const NIV=[[950,540],[925,762],[900,988],[850,1457],[800,1949],[750,2466],[700,3012],[650,3590],[600,4206],[500,5574]];
-  const AU_DESSUS=100;
 
   // Sommets : au moins 150 m de montée avant, 150 m de descente après (ou l'arrivée), à 600 m d'altitude ou plus.
   // Renvoie [{i, fin, d, ele, gain}] : i = indice du sommet, fin = bas de la descente (= i si l'on s'arrête en haut).
@@ -27,12 +26,13 @@ window.Montagne=(function(){
   // niveaux à demander : ceux qui encadrent chaque sommet, l'altitude d'un niveau variant avec la pression du jour
   function niveaux(S){
     const L=new Set();
-    for(const s of S){const k=NIV.findIndex(n=>n[1]>=s.ele+AU_DESSUS);if(k<0){L.add(500);continue}
+    for(const s of S){const k=NIV.findIndex(n=>n[1]>=s.ele);if(k<0){L.add(500);continue}
       for(const q of [k-1,k,k+1])if(NIV[q])L.add(NIV[q][0]);
       // tous les modèles n'ont pas les niveaux intermédiaires : 850, 700 et 500 existent partout
       const c=NIV.slice(k).find(n=>[850,700,500].includes(n[0]));if(c)L.add(c[0])}
     return [...L].sort((a,b)=>b-a);
   }
+  const deux=model=>model==="meteofrance_seamless";
   function adresse(P,S,date,fin,model){
     const u=new URL("https://api.open-meteo.com/v1/forecast"),q=u.searchParams;
     q.set("latitude",S.map(s=>P[s.i].lat.toFixed(4)).join(","));
@@ -41,22 +41,38 @@ window.Montagne=(function(){
     q.set("elevation",S.map(s=>Math.round(s.ele)).join(","));
     q.set("hourly","temperature_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,"
       +niveaux(S).flatMap(n=>["wind_speed_"+n+"hPa","geopotential_height_"+n+"hPa"]).join(","));
-    q.set("models",model);q.set("timezone","auto");q.set("start_date",date);q.set("end_date",fin);
+    // en France, une moyenne de deux modèles à maille fine ; ailleurs, le meilleur modèle du lieu, seul
+    q.set("models",deux(model)?model+","+ICON:model);q.set("timezone","auto");q.set("start_date",date);q.set("end_date",fin);
     return u;
   }
-  // prévision h (tableaux horaires depuis 0 h du jour de départ) à la minute t, au sommet d'altitude ele
-  function lireA(h,t,ele){
-    const N=h.time.length-1,i=Math.max(0,Math.min(N,Math.floor(t/60))),j=Math.min(N,i+1),f=Math.max(0,Math.min(1,t/60-i));
-    const L=k=>{const a=h[k];if(!a||a[i]==null&&a[j]==null)return null;if(a[i]==null)return a[j];return a[j]==null?a[i]:a[i]+(a[j]-a[i])*f};
-    // premier niveau nettement au-dessus du sommet ; plus bas, le modèle donne le vent freiné par le relief
-    let haut=null;
-    for(const [n] of NIV){const z=L("geopotential_height_"+n+"hPa"),v=L("wind_speed_"+n+"hPa");if(z!=null&&v!=null&&z>=ele+AU_DESSUS&&(!haut||z<haut.alt))haut={alt:z,ws:v}}
+  // une prévision par modèle : Open-Meteo ajoute le nom du modèle à chaque variable quand il y en a deux
+  function parModele(h,model){
+    if(!deux(model))return [h];
+    return [model,ICON].map(m=>{const o={time:h.time};for(const k in h)if(k.endsWith("_"+m))o[k.slice(0,-m.length-1)]=h[k];return o});
+  }
+  // Prévision au sommet d'altitude ele, à la minute t (depuis 0 h du jour de départ). H : un tableau horaire par modèle,
+  // Météo-France d'abord. Règles choisies sur les relevés de stations d'altitude (voir README) :
+  // - température : moyenne des modèles ;
+  // - vent : le plus fort entre la moyenne à 10 m, que le relief lissé du modèle freine trop, et le vent libre à l'altitude du sommet ;
+  // - rafales : la plus forte annoncée, et au moins 1,5 fois ce vent.
+  function lireA(H,t,ele){
+    const N=H[0].time.length-1,i=Math.max(0,Math.min(N,Math.floor(t/60))),j=Math.min(N,i+1),f=Math.max(0,Math.min(1,t/60-i));
+    const L=(h,k)=>{const a=h[k];if(!a||a[i]==null&&a[j]==null)return null;if(a[i]==null)return a[j];return a[j]==null?a[i]:a[i]+(a[j]-a[i])*f};
+    const X=H.filter(h=>L(h,"temperature_2m")!=null&&L(h,"wind_speed_10m")!=null);if(!X.length)return null;
+    const moy=k=>{const v=X.map(h=>L(h,k)).filter(x=>x!=null);return v.length?v.reduce((a,b)=>a+b)/v.length:null};
+    // vent libre : interpolé entre les deux niveaux de pression qui encadrent le sommet
+    let libre=null;
+    for(const h of X){let bas=null,haut=null;
+      for(const [n] of NIV){const z=L(h,"geopotential_height_"+n+"hPa"),v=L(h,"wind_speed_"+n+"hPa");if(z==null||v==null)continue;
+        if(z<ele){if(!bas||z>bas.z)bas={z,v}}else if(!haut||z<haut.z)haut={z,v}}
+      if(haut){libre=bas?bas.v+(haut.v-bas.v)*(ele-bas.z)/(haut.z-bas.z):haut.v;break}}
+    const h=X[0],sol=moy("wind_speed_10m"),ws=Math.max(sol,libre??0),gust=Math.max(1.5*ws,...X.map(h=>L(h,"wind_gusts_10m")??0));
+    // ressenti d'Open-Meteo, calculé avec le vent à 10 m, ou refroidissement éolien au vent du sommet s'il est plus bas
+    const temp=moy("temperature_2m"),app=Math.min(moy("apparent_temperature")??temp,refroidi(temp,ws));
     // pluie et code notés à 15 h décrivent ce qui tombe entre 14 h et 15 h
     const eau=(h.precipitation||[])[j]||0,c=(h.weather_code||[])[j],k=Math.min(N,Math.round(t/60));
-    const temp=L("temperature_2m"),ws=L("wind_speed_10m");
-    if(temp==null||ws==null)return null;
-    return {temp,app:L("apparent_temperature")??temp,ws,wd:(h.wind_direction_10m||[])[k]??0,gust:L("wind_gusts_10m")??ws,
-      eau,neige:eau>=0.1&&(c>=71&&c<=77||c===85||c===86),orage:c>=95,haut};
+    return {temp,app,ws,wd:(h.wind_direction_10m||[])[k]??0,gust,
+      eau,neige:eau>=0.1&&(c>=71&&c<=77||c===85||c===86),orage:c>=95};
   }
 
   // Refroidissement éolien (formule d'Environnement Canada, prévue jusqu'à 10 °C) ; prolongée jusqu'à 20 °C, jamais au-dessus de l'air
@@ -65,13 +81,14 @@ window.Montagne=(function(){
     const p=Math.pow(kmh,0.16);return Math.min(temp,13.12+0.6215*temp-11.37*p+0.3965*temp*p);
   }
   // Moment le plus froid des 5 premiers kilomètres de descente : air qui se réchauffe de 0,65 °C par 100 m perdus,
-  // vitesse du modèle de l'analyse, vent du sommet à hauteur de cycliste. {res, v} ; null si l'on s'arrête en haut.
+  // vitesse du modèle de l'analyse, vent du sommet à hauteur de cycliste ; la formule attend un vent à 10 m, d'où la
+  // division par 0,75. {res, v} ; null si l'on s'arrête en haut.
   function descente(r,T,s,m){
     const P=r.pts;let pire=null;
     for(let k=s.i+1;k<=s.fin&&P[k].d-s.d<=LOIN;k++){
       const dt=(T[k]-T[k-1])*60;if(!(dt>0)||P[k].ele>s.ele-10)continue;
       const v=Math.min(PHY.vmax,(P[k].d-P[k-1].d)/dt),w=m.ws/3.6*PHY.vent,a=rad(m.wd-P[k].brg);
-      const air=Math.hypot(v+w*Math.cos(a),w*Math.sin(a))*3.6,x=refroidi(m.temp+(s.ele-P[k].ele)*0.0065,air);
+      const air=Math.hypot(v+w*Math.cos(a),w*Math.sin(a))*3.6/PHY.vent,x=refroidi(m.temp+(s.ele-P[k].ele)*0.0065,air);
       if(!pire||x<pire.res)pire={res:x,v:v*3.6};
     }
     // jamais plus chaud qu'à l'arrêt au sommet : le ressenti d'Open-Meteo suit une autre formule
@@ -80,13 +97,13 @@ window.Montagne=(function(){
 
   // Alertes : [{l: 1 à surveiller, 2 prudence, t: court (verdict, partage), s: conseil}]
   function alertes(m,desc){
-    const A=[],froid=desc?desc.res:m.app,h=m.haut?m.haut.ws:0;
+    const A=[],froid=desc?desc.res:m.app;
     if(m.neige)A.push({l:2,t:"neige",s:"Neige au sommet : route glissante, reportez la sortie ou évitez ce passage."});
     if(m.orage)A.push({l:2,t:"orage possible",s:"Orage possible au sommet : passez plus tôt ou renoncez, une crête n'offre aucun abri."});
     if(froid<=-10)A.push({l:2,t:"très froid",s:"Très froid là-haut : gants d'hiver, tour de cou et coupe-vent avant de descendre."});
     else if(froid<=0)A.push({l:1,t:"froid",s:"Froid là-haut : enfilez coupe-vent et gants longs avant de descendre."});
-    if(m.gust>=70||h>=80)A.push({l:2,t:"vent très fort",s:"Vent très fort possible au sommet et sur les crêtes : écarts dangereux, reportez si vous le pouvez."});
-    else if(m.gust>=50||h>=60)A.push({l:1,t:"vent fort",s:"Vent fort possible au sommet et sur les crêtes : évitez les jantes hautes et gardez les mains sur le guidon."});
+    if(m.gust>=70)A.push({l:2,t:"vent très fort",s:"Vent très fort possible au sommet et sur les crêtes : écarts dangereux, reportez si vous le pouvez."});
+    else if(m.gust>=50)A.push({l:1,t:"vent fort",s:"Vent fort possible au sommet et sur les crêtes : évitez les jantes hautes et gardez les mains sur le guidon."});
     return A;
   }
   // Analyse complète : [{...sommet, t, m, desc, A, l}], null si la prévision ne couvre pas ces heures
@@ -95,10 +112,10 @@ window.Montagne=(function(){
     const {json}=await Previsions.lire(adresse(r.pts,S,date,fin,model)),J=Array.isArray(json)?json:[json];
     if(J.length!==S.length)throw new Error("réponse incomplète");
     const out=[];
-    S.forEach((s,k)=>{const t=start+T[s.i],m=lireA(J[k].hourly,t,s.ele);if(!m)return;
+    S.forEach((s,k)=>{const t=start+T[s.i],m=lireA(parModele(J[k].hourly,model),t,s.ele);if(!m)return;
       const desc=descente(r,T,s,m),A=alertes(m,desc);out.push({...s,t,m,desc,A,l:A.reduce((a,x)=>Math.max(a,x.l),0)})});
     if(!out.length)throw new Error("prévision vide");
     return out;
   }
-  return {sommets,garder,niveaux,adresse,lireA,refroidi,descente,alertes,analyser,MAX};
+  return {sommets,garder,niveaux,adresse,parModele,lireA,refroidi,descente,alertes,analyser,MAX};
 })();

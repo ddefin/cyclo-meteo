@@ -45,12 +45,19 @@ const galibier = { time: ["2027-01-02T10:00", "2027-01-02T11:00", "2027-01-02T12
   wind_speed_10m: [4.3, 4.7, 8.9], wind_direction_10m: [180, 180, 180], wind_gusts_10m: [14, 13, 34.9], weather_code: [75, 75, 75], precipitation: [1.9, 2.05, 1.25],
   geopotential_height_800hPa: [1797, 1795, 1792], wind_speed_800hPa: [16.9, 12.8, 14.6], geopotential_height_750hPa: [2311, 2309.75, 2306], wind_speed_750hPa: [17.5, 13.3, 14.7],
   geopotential_height_700hPa: [2854, 2852.75, 2849], wind_speed_700hPa: [50.5, 43.8, 48.8], geopotential_height_650hPa: [3431, 3429.75, 3424], wind_speed_650hPa: [66, 69, 75.2] };
-test("vent en altitude : premier niveau au-dessus du sommet, jamais un niveau sous le relief", () => {
-  const m = M.lireA(galibier, 0, 2642); assert.equal(m.haut.ws, 50.5); assert.equal(m.haut.alt, 2854); assert.ok(m.neige);
-  assert.equal(M.lireA(galibier, 30, 2642).temp, -3.95);
-  const { geopotential_height_700hPa, geopotential_height_650hPa, ...sans } = galibier;
-  assert.equal(M.lireA(sans, 0, 2642).haut, null); // niveaux absents : on n'affiche rien
-  assert.equal(M.lireA({ ...galibier, temperature_2m: [null, null, null] }, 0, 2642), null);
+const mf = "meteofrance_seamless", deux = (a, b) => Object.fromEntries([["time", a.time], ...Object.keys(a).filter(k => k !== "time").flatMap(k => [[k + "_" + mf, a[k]], [k + "_icon_seamless", (b[k] || a[k])]])]);
+test("vent au sommet : vent libre interpolé à son altitude, ou vent à 10 m s'il est plus fort", () => {
+  const m = M.lireA([galibier], 0, 2642); env(m.ws, 17.5 + (50.5 - 17.5) * (2642 - 2311) / (2854 - 2311), 0.01); env(m.gust, 1.5 * m.ws, 1e-9); assert.ok(m.neige);
+  assert.equal(m.app, M.refroidi(-4, m.ws)); assert.ok(m.app < -7.4);
+  const C = v => [v, v, v], fort = M.lireA([{ ...galibier, wind_speed_10m: C(60), wind_gusts_10m: C(110) }], 0, 2642); assert.equal(fort.ws, 60); assert.equal(fort.gust, 110); assert.ok(fort.app < -7.4);
+  const sans = Object.fromEntries(Object.entries(galibier).filter(([k]) => !k.includes("hPa"))); assert.equal(M.lireA([sans], 0, 2642).ws, 4.3); assert.equal(M.lireA([sans], 0, 2642).app, -7.4);
+  assert.equal(M.lireA([{ ...galibier, temperature_2m: [null, null, null] }], 0, 2642), null);
+});
+test("deux modèles : températures moyennées, un modèle muet est ignoré", () => {
+  const C = v => [v, v, v], H = M.parModele(deux(galibier, { temperature_2m: C(-8), wind_gusts_10m: C(120) }), mf);
+  assert.equal(H.length, 2); const m = M.lireA(H, 0, 2642); assert.equal(m.temp, -6); assert.equal(m.gust, 120);
+  assert.equal(M.lireA(M.parModele(deux(galibier, { temperature_2m: C(null) }), mf), 0, 2642).temp, -4);
+  assert.equal(M.parModele(galibier, "best_match").length, 1);
 });
 test("niveaux demandés : ils encadrent le sommet", () => {
   assert.ok([700, 750].every(n => M.niveaux([{ ele: 2642 }]).includes(n)));
@@ -67,7 +74,7 @@ test("descente : plus froid qu'à l'arrêt, et le vent de face refroidit davanta
   const h = trace([[0, 700], [20, 2000]]); assert.equal(M.descente(h, ctx.timeline(h, ctx.rider(25, 85), 0, null, 0).T, M.sommets(h)[0], m(0)), null);
 });
 test("alertes", () => {
-  const m = x => ({ app: 10, gust: 20, neige: false, orage: false, haut: { ws: 20 }, ...x }), t = (x, d) => [...M.alertes(m(x), d)].map(a => a.t);
+  const m = x => ({ app: 10, gust: 20, neige: false, orage: false, ...x }), t = (x, d) => [...M.alertes(m(x), d)].map(a => a.t);
   assert.deepEqual(t({}, { res: 6 }), []); assert.deepEqual(t({}, { res: -1 }), ["froid"]); assert.deepEqual(t({}, { res: -12 }), ["très froid"]);
-  assert.deepEqual(t({ haut: { ws: 67 } }, null), ["vent fort"]); assert.deepEqual(t({ gust: 75 }, null), ["vent très fort"]); assert.deepEqual(t({ neige: true, haut: null }, null), ["neige"]);
+  assert.deepEqual(t({ gust: 55 }, null), ["vent fort"]); assert.deepEqual(t({ gust: 75 }, null), ["vent très fort"]); assert.deepEqual(t({ neige: true }, null), ["neige"]);
 });

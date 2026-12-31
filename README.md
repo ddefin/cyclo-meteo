@@ -97,9 +97,26 @@ Après une analyse, « Me prévenir » surveille la sortie jusqu'au départ. Sur
 
 `js/montagne.js` repère les sommets du tracé (150 m de montée avant, 150 m de descente après ou l'arrivée, 600 m d'altitude au moins ; les 10 plus hauts) et lit la prévision à leur position et à leur altitude (`elevation`), à l'heure de passage. La section n'apparaît pas sur un parcours sans sommet.
 
-- Open-Meteo ne corrige selon l'altitude que les valeurs en °C, pas le vent. Le « vent en altitude » est celui du premier niveau de pression situé au moins 100 m au-dessus du sommet : sous le relief du modèle, les niveaux ne donnent que le vent freiné par le sol.
+- Température : moyenne de Météo-France et d'ICON (`icon_seamless`) en France ; ailleurs, le meilleur modèle seul.
+- Vent : le plus fort entre le vent moyen à 10 m et le vent libre interpolé à l'altitude du sommet (niveaux de pression). Rafales : la plus forte annoncée, au moins 1,5 fois ce vent. Open-Meteo ne corrige que les °C selon l'altitude, pas le vent.
 - Ressenti en descente : refroidissement éolien (formule d'Environnement Canada, prolongée jusqu'à 20 °C) au moment le plus froid des 5 premiers kilomètres, avec la vitesse du modèle et le vent à hauteur de cycliste. C'est une estimation.
-- Alertes, reprises dans le verdict et le message partagé : ressenti ≤ 0 °C puis ≤ -10 °C, rafales ≥ 50 puis 70 km/h, vent en altitude ≥ 60 puis 80 km/h, neige, orage. Elles ne changent ni la note ni l'heure conseillée.
+
+Ces règles viennent d'une comparaison avec les relevés de 75 stations entre 1 124 et 3 576 m (Suisse, Autriche, Italie, Slovénie ; NOAA Global Hourly), sur onze périodes de 4,5 jours de janvier à août 2025, avec les archives d'Open-Meteo. Erreur absolue moyenne :
+
+| | Météo-France seul | Règle retenue |
+|---|---|---|
+| Température, toutes les heures | 1,8 °C | 1,3 °C |
+| Température, avril à août, 7 h-17 h UTC | 1,2 °C | 1,0 °C |
+| Vent moyen, 26 cols et sommets exposés | 8,8 km/h (7,7 trop faible) | 6,7 km/h (1,5 trop faible) |
+| Rafales, 12 de ces stations, quand elles sont notées | 14 km/h | 10 km/h |
+
+Limites : ces archives contiennent surtout des prévisions à courte échéance, l'erreur grandit plusieurs jours avant ; aucune station des Pyrénées ni des Alpes françaises n'a pu être utilisée ; au-delà de 40 km/h mesurés, le vent reste sous-estimé d'environ 13 km/h.
+
+### Tout le parcours (`js/parcours.js`)
+
+Dès que le tracé porte des altitudes, `wx()` ramène température et ressenti à celle du passage (0,65 °C par 100 m), puis les mélange entre les deux points de prévision voisins. L'état de la route et la limite pluie-neige (0,5 °C en montant, 2,5 °C en descendant) suivent. Au-dessus de 600 m en France, la température est aussi la moyenne des deux modèles (`fetchIcon()`, facultatif). Le comparateur utilise les mêmes règles.
+
+- Alertes, reprises dans le verdict et le message partagé : ressenti ≤ 0 °C puis ≤ -10 °C, rafales ≥ 50 puis 70 km/h, neige, orage. Elles ne changent pas la note, qui tient déjà compte de l'altitude du parcours.
 - Tests : `node --test tools/montagne/test.mjs`.
 
 ## Arrêts utiles (analyse)
