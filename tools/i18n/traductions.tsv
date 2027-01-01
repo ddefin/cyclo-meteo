@@ -1455,3 +1455,43 @@ ICON et ECMWF	ICON and ECMWF	ICON y ECMWF
 , modèles Météo-France, ICON et ECMWF	, Météo-France, ICON and ECMWF models	, modelos Météo-France, ICON y ECMWF
 , modèles ICON et ECMWF	, ICON and ECMWF models	, modelos ICON y ECMWF
 Prévision Météo-France, ICON et ECMWF via Open-Meteo, consultée à # h #. Brouillard et orages : aussi le meilleur modèle disponible. Les notes et la tenue sont des estimations.	Météo-France, ICON and ECMWF forecast via Open-Meteo, retrieved at # h #. Fog and thunderstorms: also the best available model. Scores and clothing advice are estimates.	Previsión de Météo-France, ICON y ECMWF vía Open-Meteo, consultada a las # h #. Niebla y tormentas: también el mejor modelo disponible. Las notas y la ropa son estimaciones.
+# --- suivi en direct (suivi.html) ---
+Suivi en direct · La météo du cyclo	Live tracking · La météo du cyclo	Seguimiento en directo · La météo du cyclo
+Suivi en direct	Live tracking	Seguimiento en directo
+Suivi	Live	Seguimiento
+En direct	Live	En directo
+En pause	Paused	En pausa
+Connexion perdue	Connection lost	Conexión perdida
+Recherche du tracker…	Looking for the tracker…	Buscando el rastreador…
+Suivi protégé	Protected tracking	Seguimiento protegido
+Il faut le lien de suivi	You need the tracking link	Hace falta el enlace de seguimiento
+Cette page montre une position en temps réel : elle s'ouvre avec le lien donné par le cycliste. Vous pouvez aussi coller ici le lien ou son code.	This page shows a position in real time: it opens with the link given by the cyclist. You can also paste the link or its code here.	Esta página muestra una posición en tiempo real: se abre con el enlace que da el ciclista. También puedes pegar aquí el enlace o su código.
+Lien ou code de suivi	Tracking link or code	Enlace o código de seguimiento
+Ouvrir le suivi	Open tracking	Abrir el seguimiento
+Carte du suivi	Tracking map	Mapa del seguimiento
+Suivre le cycliste	Follow the cyclist	Seguir al ciclista
+Voir toute la trace	Show the whole track	Ver todo el recorrido
+Partager le suivi	Share tracking	Compartir el seguimiento
+Altitude	Elevation	Altitud
+Profil d'altitude de la trace	Elevation profile of the track	Perfil de altitud del recorrido
+La position passe par le téléphone du cycliste : sans réseau, elle s'arrête puis reprend. Un silence ne veut donc pas dire qu'il y a un problème. Distance, vitesse et dénivelé sont estimés.	The position goes through the cyclist's phone: without a network it stops, then resumes. Silence therefore doesn't mean there is a problem. Distance, speed and climbing are estimates.	La posición pasa por el teléfono del ciclista: sin red, se detiene y luego se reanuda. Un silencio no significa, pues, que haya un problema. La distancia, la velocidad y el desnivel son estimaciones.
+Position reçue à l'instant	Position received just now	Posición recibida ahora mismo
+Dernière position il y a # min	Last position # min ago	Última posición hace # min
+Dernière position il y a # h	Last position # h ago	Última posición hace # h
+Dernière position le	Last position on	Última posición el
+En mouvement	Moving time	En movimiento
+Vitesse moyenne	Average speed	Velocidad media
+Dénivelé positif	Total climbing	Desnivel positivo
+Batterie du tracker	Tracker battery	Batería del rastreador
+Ce lien n'est pas ou plus valable. Demandez-en un nouveau au cycliste.	This link is not valid, or no longer valid. Ask the cyclist for a new one.	Este enlace no es válido o ha dejado de serlo. Pide uno nuevo al ciclista.
+Ce code n'est pas complet.	This code is incomplete.	Este código está incompleto.
+Le tracker n'a pas encore envoyé de position précise.	The tracker has not sent a precise position yet.	El rastreador aún no ha enviado una posición precisa.
+Connexion impossible, nouvel essai dans quelques secondes…	Cannot connect, trying again in a few seconds…	No hay conexión, nuevo intento en unos segundos…
+Lien copié. Toute personne qui l'a voit la position.	Link copied. Anyone who has it can see the position.	Enlace copiado. Quien lo tenga ve la posición.
+Copie impossible sur cet appareil.	Copying is not possible on this device.	No se puede copiar en este dispositivo.
+La position du cycliste et sa trace du jour, pour ceux qui ont reçu le lien.	The cyclist's position and today's track, for those who received the link.	La posición del ciclista y su recorrido del día, para quienes recibieron el enlace.
+Le suivi en direct	Live tracking	El seguimiento en directo
+La page de suivi montre la position du tracker GPS de l'éditeur du site, à ceux qui ont reçu son lien. Ces positions sont gardées dans la même base, à Paris.	The tracking page shows the position of the site publisher's GPS tracker to those who received its link. These positions are kept in the same database, in Paris.	La página de seguimiento muestra la posición del rastreador GPS del editor del sitio a quienes recibieron su enlace. Estas posiciones se guardan en la misma base de datos, en París.
+Elle n'enregistre rien sur vous : votre navigateur garde seulement le code du lien, pour rouvrir la page.	It stores nothing about you: your browser only keeps the link's code, to reopen the page.	No guarda nada sobre ti: tu navegador solo conserva el código del enlace, para volver a abrir la página.
+Sur la page de suivi, le code du lien, pour lire la position du tracker.	On the tracking page, the link's code, to read the tracker's position.	En la página de seguimiento, el código del enlace, para leer la posición del rastreador.
+Mis à jour le #er janvier #	Updated on # January #	Actualizado el # de enero de #

@@ -30,6 +30,14 @@ Le site est écrit en français et se lit aussi en anglais et en espagnol. Un pe
 - **Ajouter ou corriger une traduction** : `tools/i18n/traductions.tsv` (français, anglais, espagnol séparés par une tabulation), puis `npm run langues` (ou `node tools/i18n/build.mjs && node tools/version.mjs`). Les combinaisons répétitives (directions du vent, niveaux de vigilance) sont générées dans `tools/i18n/build.mjs`.
 - Repérer un texte oublié : dans la console du navigateur, `localStorage.setItem("i18n-collect","1")`, choisir l'anglais, parcourir la page, puis `I18N.missing()` liste les phrases sans traduction entière.
 
+## Suivi en direct du tracker (suivi.html)
+
+`suivi.html` montre la dernière journée du tracker GPS T1000-E (Meshtastic), à ceux qui ont le lien `suivi.html#c=<code>`. Elle n'est liée depuis aucune page et n'est pas indexée.
+
+- Chemin : tracker → iPhone (appli Meshtastic) → EMQX (MQTT) → relais sur le NAS → Supabase (`cyclo-meteo-alertes`) → page, relue toutes les 30 s.
+- `supabase/migrations/003_tracker.sql` (tables et réception) et `004_suivi.sql` (lecture) : les tables sont fermées à l'API publique ; la fonction `t1000e_suivi(code, depuis)` ne répond qu'avec un code valable et ne donne que la dernière journée, sans les points floutés par Meshtastic.
+- **Changer ou couper le lien** : le code n'est nulle part dans ce dépôt, seule son empreinte SHA-256 est dans `t1000e_partage`. Effacer la ligne coupe le lien tout de suite ; un nouveau lien = une nouvelle ligne.
+
 ## Application iPhone et Android (PWA)
 
 Le site s'installe sur l'écran d'accueil (Safari : Partager puis « Sur l'écran d'accueil » ; Chrome : « Installer l'application »).
