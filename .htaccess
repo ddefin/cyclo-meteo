@@ -3,6 +3,8 @@
 AddType application/manifest+json .webmanifest
 # Parcours du club à télécharger (dossier gpx/)
 AddType application/gpx+xml .gpx
+# Décodeur de la pluie prévue (compressé : 755 Ko → 176 Ko)
+AddType application/wasm .wasm
 <IfModule mod_headers.c>
   <Files "sw.js">
     Header set Cache-Control "no-cache"
@@ -18,5 +20,5 @@ AddType application/gpx+xml .gpx
 </IfModule>
 <IfModule mod_deflate.c>
   # Cette liste remplace celle d'OVH, elle ne s'y ajoute pas : tout type à compresser doit y figurer.
-  AddOutputFilterByType DEFLATE text/html text/css text/plain text/xml text/javascript application/javascript application/x-javascript application/json application/manifest+json application/xml application/gpx+xml image/svg+xml
+  AddOutputFilterByType DEFLATE text/html text/css text/plain text/xml text/javascript application/javascript application/x-javascript application/json application/manifest+json application/xml application/gpx+xml application/wasm image/svg+xml
 </IfModule>

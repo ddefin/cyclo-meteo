@@ -94,7 +94,24 @@ from prive.avis group by 1, 2 order by 1, 2;
 - Zone d'un point hors de France : pays par `data/vigilance/pays.json` (contours Natural Earth), puis zone d'alerte MeteoAlarm (code EMMA_ID et ses alias NUTS/FIPS/WARNCELLID) par `data/vigilance/zones-xx.json`. Les pays qui envoient des polygones (Suisse, Norvège, Suède, Estonie, Andorre…) sont lus directement sur les polygones des alertes. Ces fichiers se reconstruisent avec `node tools/vigilance/zones.mjs` (télécharge les géocodes MeteoAlarm sur gitlab.com/meteoalarm-pm-group/documents et Natural Earth ; `tools/vigilance/noms.json` corrige les noms dont les accents sont perdus dans le fichier officiel).
 - **États-Unis et Canada** : `api/alertes-amerique.php?pays=us|ca&lat=…&lon=…&lang=…` lit les alertes du point (National Weather Service, `api.weather.gov/alerts/active?point=`, qui exige un User-Agent ; Environnement Canada, OGC API `api.weather.gc.ca/collections/weather-alerts/items?bbox=`), point arrondi au quart de degré, cache 10 min. Niveaux : NWS Extreme → rouge, Severe → orange, Moderate/Minor → jaune ; ECCC couleur `risk_colour_en` (sinon avertissement → orange, veille/avis → jaune). Pays du point : `data/vigilance/pays-amerique.json`.
 - Le Royaume-Uni n'est pas couvert : son flux MeteoAlarm ne contient que les crues de l'Environment Agency, pas les alertes du Met Office.
-- **Radar** (accueil, section 2) : images RainViewer des 2 dernières heures (`api.rainviewer.com/public/weather-maps.json`, une image toutes les 10 min, zoom natif 7 au maximum, usage personnel et non commercial), animées sur une carte Leaflet chargée à l'approche de la section. À côté, la pluie par quart d'heure (Open-Meteo `minutely_15`) : 6 heures en France avec `meteofrance_arome_france_hd_15min` (la fin est vide tant que le dernier calcul n'est pas arrivé, on coupe), 2 heures ailleurs. Sur l'analyse, un bouton « Radar pluie » affiche la dernière image sur la carte du parcours.
+- **Radar** (accueil, section 2) : images RainViewer des 2 dernières heures (`api.rainviewer.com/public/weather-maps.json`, une image toutes les 10 min, zoom natif 7 au maximum, usage personnel et non commercial), animées sur une carte Leaflet chargée à l'approche de la section. À côté, la pluie par quart d'heure (Open-Meteo `minutely_15`) : 6 heures en France avec `meteofrance_arome_france_hd_15min` (la fin est vide tant que le dernier calcul n'est pas arrivé, on coupe), 2 heures ailleurs. Après le radar, la carte montre la pluie prévue (voir ci-dessous). Sur l'analyse, un bouton « Radar pluie » affiche la dernière image sur la carte du parcours.
+
+### Pluie prévue sur la carte radar
+
+- **Source** : AROME au quart d'heure de Météo-France (`meteofrance_arome_france_hd_15min`, 0,01°, un calcul par heure, 6 h d'échéance, disponible environ 40 min après son heure), lu dans les fichiers ouverts d'Open-Meteo sur Amazon S3 (`openmeteo.s3.amazonaws.com/data_spatial/`, CORS ouvert, CC BY 4.0). Une grille demandée à l'API coûterait des milliers de points ; ici on lit deux morceaux par fichier, 1,7 à 2 Mo pour les 20 images d'une zone de 300 km, sans toucher au quota de l'API. Il reste donc 4 à 5 h de prévision devant soi.
+- **Code** : `src/pluie-prevue.js` (lecture, voile, calque Leaflet) et `src/om-wasm.js`, construits par `npm run build` en `js/pluie-prevue.js` et `js/pluie-prevue.wasm` (décodeur MIT d'Open-Meteo). Rien n'est chargé avant que la carte soit à l'écran, ni en mode économie de données. Sans prévision (étranger, panne, calcul trop vieux), la carte reste celle du radar ; sans radar, elle montre la prévision seule.
+- **Lecture** : hachures = pluie du quart d'heure, mêmes couleurs que le radar ; voile mauve = au moins 0,2 mm prévus en une heure à moins de 10 km.
+- **Fiabilité** (`tools/pluie-prevue/mesurer.py`, 355 calculs du 2 octobre au 29 décembre 2026 contre les pluviomètres horaires de Météo-France, 625 000 comparaisons par échéance, pluie à partir de 0,2 mm/h ; l'avance compte depuis le moment où on regarde, une heure après le calcul) :
+
+| Avance | Pluie vue au point exact | Annoncée à tort | Sec hors du voile | Si on suppose que le temps ne change pas : vue / à tort |
+|---|---|---|---|---|
+| 0 à 1 h | 57 % | 30 % | 96,7 % | 63 % / 37 % |
+| 1 à 2 h | 56 % | 33 % | 96,6 % | 54 % / 46 % |
+| 2 à 3 h | 55 % | 34 % | 96,3 % | 48 % / 52 % |
+| 3 à 4 h | 55 % | 35 % | 96,4 % | 44 % / 56 % |
+| 4 à 5 h | 55 % | 35 % | 96,3 % | 41 % / 59 % |
+
+  La pluie d'au moins 1 mm/h tombait dans le voile 96 fois sur 100. Mesuré en automne seulement : Open-Meteo ne garde que trois mois de calculs, les orages d'été restent à vérifier.
 
 ## Pluie au quart d'heure et indice de confiance
 

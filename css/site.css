@@ -188,15 +188,31 @@ a{color:var(--accent);text-underline-offset:3px}
 .radar-bar{position:absolute;left:10px;right:10px;bottom:10px;z-index:500;display:flex;align-items:center;gap:10px;background:color-mix(in srgb,#0b0d0c 82%,transparent);color:#eef1ea;border-radius:12px;padding:8px 12px;backdrop-filter:blur(6px)}
 .radar-bar button{flex:none;width:36px;height:36px;border-radius:50%;border:0;background:var(--fluo);color:var(--fluo-ink);display:grid;place-items:center;cursor:pointer}
 .radar-bar button svg{width:16px;height:16px}
-.radar-bar input[type=range]{flex:1;min-width:0;accent-color:var(--fluo)}
+.radar-fil{flex:1;min-width:0}
+.radar-bar input[type=range]{display:block;width:100%;margin:0;accent-color:var(--fluo)}
+/* sous le curseur : ce qui est observé, puis ce qui est prévu */
+.radar-part{display:flex;gap:3px;margin:5px 7px 0;font:600 .62rem/1 var(--f-mono);color:#c3cbc2}
+.radar-part[hidden],.radar-etat[hidden]{display:none}
+.radar-part span{min-width:0;overflow:hidden;white-space:nowrap;padding-top:7px;background:linear-gradient(#8fa0a6,#8fa0a6) top/100% 4px no-repeat}
+.radar-part span+span{color:var(--fluo);background:repeating-linear-gradient(135deg,var(--fluo) 0 3px,transparent 3px 6px) top/100% 4px no-repeat}
+.radar-etat{position:absolute;right:10px;top:10px;z-index:500;margin:0;padding:8px 11px;border-radius:99px;background:color-mix(in srgb,#0b0d0c 82%,transparent);color:#eef1ea;font:700 .76rem/1 var(--f-mono);backdrop-filter:blur(6px)}
+.radar-etat.prevu{background:var(--fluo);color:var(--fluo-ink)}
 .radar-bar output{flex:none;font:700 .8rem/1 var(--f-mono);min-width:7.5em;text-align:right}
 .radar-scale{display:flex;align-items:center;gap:8px;font:500 .7rem/1 var(--f-mono);color:var(--muted);margin-top:10px}
 .radar-scale i{flex:1;max-width:220px;height:8px;border-radius:4px;background:linear-gradient(90deg,#88ddee,#0099cc,#0077aa,#ffee00,#ffaa00,#ff4400,#c10000,#ff99ff)}
+.radar-cles{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:8px;font-size:.86rem;line-height:1.4}
+.radar-cles li{display:grid;grid-template-columns:34px 1fr;gap:10px;align-items:center;margin:0}
+.radar-cles i{height:18px;border-radius:5px;border:1px solid var(--line)}
+.radar-cles .obs{background:#0099cc}
+.radar-cles .prv{background:repeating-linear-gradient(135deg,#0099cc 0 3px,transparent 3px 6px),rgba(146,118,255,.24)}
+.radar-cles .pos{background:rgba(146,118,255,.3)}
 .nowcast{display:grid;grid-template-columns:repeat(var(--n,8),minmax(0,1fr));gap:var(--nc-gap,4px);align-items:end;height:110px;margin:12px 0 6px}
 .nowcast span{position:relative;display:block;height:100%;background:color-mix(in srgb,var(--fg) 6%,transparent);border-radius:6px 6px 3px 3px;overflow:hidden}
 .nowcast span i{position:absolute;left:0;right:0;bottom:0;background:var(--rain);border-radius:6px 6px 0 0}
 .nowcast-lab{display:grid;grid-template-columns:repeat(var(--n,8),minmax(0,1fr));gap:var(--nc-gap,4px);white-space:nowrap;font:500 .66rem/1 var(--f-mono);color:var(--muted);text-align:center}
 .leaflet-pane.leaflet-radar-pane{pointer-events:none}
+/* img,svg,canvas{max-width:100%} vaut zéro dans un calque Leaflet : le repère du lieu et la pluie prévue disparaissaient */
+.leaflet-container svg,.leaflet-container canvas{max-width:none}
 .radar-toggle{background:var(--surface);color:var(--fg);border:2px solid rgba(0,0,0,.2);border-radius:8px;padding:6px 10px;font:700 .74rem/1 var(--f-mono);cursor:pointer}
 .radar-toggle[aria-pressed="true"]{background:var(--fluo);color:var(--fluo-ink)}
 

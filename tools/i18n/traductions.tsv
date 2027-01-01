@@ -355,7 +355,7 @@ pendant la sortie ·	during the ride ·	durante la salida ·
 # --- radar ---
 Radar de pluie	Rain radar	Radar de lluvia
 La pluie arrive ?	Is rain coming?	¿Llega la lluvia?
-Le radar rejoue les averses des deux dernières heures, image par image : on voit d'où elles viennent et à quelle vitesse. À côté, la pluie prévue quart d'heure par quart d'heure.	The radar replays the showers of the last two hours, frame by frame: you can see where they come from and how fast. Next to it, the rain forecast quarter-hour by quarter-hour.	El radar reproduce los chubascos de las dos últimas horas, imagen a imagen: se ve de dónde vienen y a qué velocidad. Al lado, la lluvia prevista cuarto de hora a cuarto de hora.
+Le radar rejoue les averses des deux dernières heures, image par image : on voit d'où elles viennent et à quelle vitesse. En France et tout autour, la carte continue avec la pluie prévue des # à # prochaines heures, en hachures.	The radar replays the showers of the last two hours, frame by frame: you can see where they come from and how fast. In and around France, the map carries on with the rain forecast for the next # to # hours, shown hatched.	El radar reproduce los chubascos de las dos últimas horas, imagen a imagen: se ve de dónde vienen y a qué velocidad. En Francia y alrededores, el mapa continúa con la lluvia prevista para las próximas # a # horas, con rayas.
 Carte radar de la pluie	Rain radar map	Mapa radar de lluvia
 Chargement du radar…	Loading radar…	Cargando el radar…
 Mettre en pause	Pause	Pausar
@@ -363,7 +363,7 @@ Lancer l'animation	Play the animation	Iniciar la animación
 · dernière	· latest	· última
 radar et # prochaines heures	radar and next # hours	radar y próximas # horas
 Pluie (plus foncé = plus fort)	Rain (darker = heavier)	Lluvia (más oscuro = más fuerte)
-Radar : faible	Radar: light	Radar: débil
+Pluie : faible	Rain: light	Lluvia: débil
 forte	heavy	fuerte
 Pas de pluie	No rain	Sin lluvia
 prévue dans les # prochaines heures.	expected in the next # hours.	prevista en las próximas # horas.
@@ -376,9 +376,19 @@ Pluie attendue vers # h #	Rain expected around # h #	Lluvia prevista hacia las #
 Prévision par quart d'heure indisponible pour le moment.	Quarter-hourly forecast unavailable for now.	Previsión por cuartos de hora no disponible por ahora.
 La carte n'a pas pu se charger.	The map could not load.	No se pudo cargar el mapa.
 Le radar ne répond pas pour le moment. Réessayez dans quelques minutes.	The radar is not responding right now. Try again in a few minutes.	El radar no responde por ahora. Inténtalo de nuevo en unos minutos.
-, une image toutes les # minutes. Pluie par quart d'heure : Météo-France AROME via Open-Meteo.	, one frame every # minutes. Quarter-hourly rain: Météo-France AROME via Open-Meteo.	, una imagen cada # minutos. Lluvia por cuartos de hora: Météo-France AROME vía Open-Meteo.
+, une image toutes les # minutes. Pluie prévue, sur la carte et par quart d'heure : Météo-France AROME via Open-Meteo, recalculée toutes les heures. Loin de la France, la carte s'arrête au radar et le détail à # heures.	, one frame every # minutes. Rain forecast, on the map and by quarter-hour: Météo-France AROME via Open-Meteo, recalculated every hour. Far from France, the map stops at the radar and the detail at # hours.	, una imagen cada # minutos. Lluvia prevista, en el mapa y por cuartos de hora: Météo-France AROME vía Open-Meteo, recalculada cada hora. Lejos de Francia, el mapa termina en el radar y el detalle a las # horas.
 Images radar	Radar images	Imágenes radar
 Image radar	Radar image	Imagen radar
+Heure de la carte	Map time	Hora del mapa
+Radar observé	Radar, observed	Radar observado
+Pluie prévue	Forecast rain	Lluvia prevista
+radar	radar	radar
+prévu	forecast	previsto
+Couleur pleine : pluie observée par le radar	Solid colour: rain observed by the radar	Color liso: lluvia observada por el radar
+Hachures : pluie prévue par Météo-France	Hatching: rain forecast by Météo-France	Rayas: lluvia prevista por Météo-France
+Voile mauve : pluie possible, à # km près	Mauve veil: rain possible, within # km	Velo malva: lluvia posible, a menos de # km
+Comparée aux pluviomètres d'octobre à décembre #, jusqu'à # heures à l'avance : hors du voile mauve, il n'a pas plu # fois sur #. Mais là où les hachures annonçaient de la pluie, il n'a pas plu une fois sur trois. Les orages d'été n'ont pas encore pu être vérifiés.	Checked against rain gauges from October to December #, up to # hours ahead: outside the mauve veil, it stayed dry # times out of #. But where the hatching forecast rain, it stayed dry one time in three. Summer thunderstorms could not be checked yet.	Comparada con los pluviómetros de octubre a diciembre de #, hasta # horas antes: fuera del velo malva, no llovió # de cada # veces. Pero donde las rayas anunciaban lluvia, no llovió una de cada tres veces. Las tormentas de verano aún no se han podido comprobar.
+La zone affichée, pour la pluie prévue sur la carte radar.	The area displayed, for the forecast rain on the radar map.	La zona mostrada, para la lluvia prevista en el mapa del radar.
 Radar indisponible	Radar unavailable	Radar no disponible
 Radar pluie	Rain radar	Radar de lluvia
 Radar…	Radar…	Radar…
@@ -1044,7 +1054,7 @@ Vitesse très lente	Very slow speed	Velocidad muy lenta
 Vitesse rapide	Fast speed	Velocidad rápida
 Vitesse du survol : plus lent pour mieux voir les bâtiments et les forêts	Flyover speed: slower to see buildings and forests better	Velocidad del sobrevuelo: más lenta para ver mejor los edificios y los bosques
 · radar et pluie au quart d'heure	· radar and quarter-hourly rain	· radar y lluvia por cuartos de hora
-, une image toutes les # minutes. Pluie par quart d'heure : Météo-France AROME via Open-Meteo, recalculée toutes les heures. Hors de France, # heures seulement.	, one frame every # minutes. Quarter-hourly rain: Météo-France AROME via Open-Meteo, recalculated every hour. Outside France, # hours only.	, una imagen cada # minutos. Lluvia por cuartos de hora: Météo-France AROME vía Open-Meteo, recalculada cada hora. Fuera de Francia, solo # horas.
+, une image toutes les # minutes. Pluie prévue, sur la carte et par quart d'heure : Météo-France AROME via Open-Meteo, recalculée toutes les heures. Loin de la France, la carte s'arrête au radar et le détail à # heures.	, one frame every # minutes. Rain forecast, on the map and by quarter-hour: Météo-France AROME via Open-Meteo, recalculated every hour. Far from France, the map stops at the radar and the detail at # hours.	, una imagen cada # minutos. Lluvia prevista, en el mapa y por cuartos de hora: Météo-France AROME vía Open-Meteo, recalculada cada hora. Lejos de Francia, el mapa termina en el radar y el detalle a las # horas.
 Quelques gouttes possibles, rien de sérieux d'ici # h #.	A few drops possible, nothing serious before #:#.	Posibles gotas, nada serio hasta las #:#.
 prévue d'ici # h #.	expected before #:#.	prevista hasta las #:#.
 , et ça continue jusqu'à # h # au moins. Fenêtre au sec : de # h # à # h #.	, and it continues until at least #:#. Dry window: #:# to #:#.	, y sigue al menos hasta las #:#. Tramo seco: de #:# a #:#.

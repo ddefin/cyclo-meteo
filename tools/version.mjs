@@ -20,6 +20,10 @@ html = html.replace(re, `js/relief3d.js?v=${h("js/relief3d.js")}`);
 const reM = /js\/relief\/modeles\.bin\?v=[0-9a-f]+/g, modeles = `js/relief/modeles.bin?v=${h("js/relief/modeles.bin")}`;
 if (!html.match(reM)) throw new Error("js/relief/modeles.bin?v=… absent de index.html");
 html = html.replace(reM, modeles);
+// pluie prévue de la carte radar
+const reP = /js\/pluie-prevue\.js\?v=[0-9a-f]+/g;
+if (!html.match(reP)) throw new Error("js/pluie-prevue.js?v=… absent de index.html");
+html = html.replace(reP, `js/pluie-prevue.js?v=${h("js/pluie-prevue.js")}`);
 // le manifeste est recopié dans la page : un aller-retour de moins avec le serveur
 const bm = /\/\*<tuiles>\*\/[\s\S]*?\/\*<\/tuiles>\*\//;
 if (!bm.test(html)) throw new Error("bloc <tuiles> absent de index.html");
