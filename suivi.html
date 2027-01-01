@@ -35,7 +35,7 @@
 (function(){
   "use strict";
   // <dict-v>
-  const DICT_V = {"en":"6ad70eba25","es":"81612e4dc0"};
+  const DICT_V = {"en":"08205a12a4","es":"101fce5c4b"};
   // </dict-v>
   const LANGS = ["fr","en","es"];
   const NAMES = {fr:"Français",en:"English",es:"Español"};
@@ -979,15 +979,19 @@ const f=pts[pts.length-1],d0=arr[0]&&arr[0][5]===0?arr[0]:null,a=d0?[T0.depart||
     if(pts.length)etat();
   }
 
+  // ---------- autonomie du tracker : heures restantes au dernier relevé, moins le temps écoulé depuis
+  const autonomie=()=>batterie&&batterie[2]!=null&&batterie[0]<=100?Math.max(0,batterie[2]-(Date.now()/1000-batterie[1])/3600):null;
+  const reste=()=>{const h=autonomie();return h==null?"":h<1?"moins d'une heure restante":h<1.5?"environ une heure restante":`environ ${Math.round(h)} heures restantes`};
   // ---------- tableau de bord du cycliste : vue admin seulement, en français
   function pilote(){
     $("pilote").hidden=!admin;$("merci").hidden=!code||!!admin;if(!admin)return;
     const now=Date.now()/1000,f=pts[pts.length-1],a=now-contact,g=f?now-f[0]:1e9,sats=track&&track[0],bat=batterie&&batterie[0]<=100?batterie[0]:null;
     const d=panne?"Cette page n'a plus de réseau : l'affichage date un peu.":!contact||a>900?"Rien ne sort du téléphone"+(contact?" depuis "+duree(a):"")+" : rouvrez Meshtastic, vérifiez le Bluetooth et le réseau.":
-      g>1200?"Pas de signal GPS"+(f?" depuis "+duree(g):"")+" : mettez le tracker à ciel ouvert.":bat!=null&&bat<20?"Batterie du tracker faible : "+bat+" %.":track&&track[1]?"Tout fonctionne. Vous êtes dans votre zone privée : vos suiveurs ne voient pas la carte.":"Tout fonctionne : vos suiveurs vous voient.";
+      g>1200?"Pas de signal GPS"+(f?" depuis "+duree(g):"")+" : mettez le tracker à ciel ouvert.":bat!=null&&bat<20?"Batterie du tracker faible : "+bat+" %, "+reste()+".":
+      prevision&&prevision.length&&autonomie()!=null&&prevision[prevision.length-1].t-now>autonomie()*3240?"La batterie du tracker risque de s'arrêter avant l'arrivée ("+reste()+") : pensez à la recharger.":track&&track[1]?"Tout fonctionne. Vous êtes dans votre zone privée : vos suiveurs ne voient pas la carte.":"Tout fonctionne : vos suiveurs vous voient.";
     $("tEtat").textContent=d;$("tEtat").classList.toggle("souci",!d.startsWith("Tout"));
     tuiles("tVals",[["Dernier message, il y a",contact?(a<90?"1 min":duree(a)):"–","",""],["Dernière position, il y a",f?(g<90?"1 min":g<86400?duree(g):"–"):"–","",""],["Satellites",sats==null?"–":String(sats),"",sats!=null&&sats<5?"c'est peu":""],
-      marge!=null?["Pause possible",marge>60?duree(marge):"0 min","",marge>60?"avant d'être hors délai au prochain contrôle":"vous êtes hors délai","hors".repeat(marge>60?0:1)]:batterie&&bat==null?["Batterie du tracker","Branché","","relevé à "+heure(batterie[1])]:["Batterie du tracker",bat==null?"–":String(bat),bat==null?"":"%",bat==null?"inconnue":"relevée à "+heure(batterie[1])]]);
+      marge!=null?["Pause possible",marge>60?duree(marge):"0 min","",marge>60?"avant d'être hors délai au prochain contrôle":"vous êtes hors délai","hors".repeat(marge>60?0:1)]:batterie&&bat==null?["Batterie du tracker","Branché","","relevé à "+heure(batterie[1])]:["Batterie du tracker",bat==null?"–":String(bat),bat==null?"":"%",bat==null?"inconnue":reste()+(reste()?", ":"")+"relevée à "+heure(batterie[1])]]);
   }
   function encourages(l){
     const z=$("encs"),cle=JSON.stringify(l);$("encBloc").hidden=!l.length;if(z.dataset.cle===cle)return;z.dataset.cle=cle;
@@ -1058,8 +1062,8 @@ const f=pts[pts.length-1],d0=arr[0]&&arr[0][5]===0?arr[0]:null,a=d0?[T0.depart||
     if(P.length)l.push([P.length>1?P.length+" pauses":"1 pause",duree(P.reduce((a,x)=>a+x[1]-x[0],0)),""]);
     if(etapes.length)l.push([etapes.length>1?etapes.length+" étapes prévues":"1 étape prévue",duree(etapes.reduce((a,e)=>a+(e[2]||Date.now()/1000)-e[1],0)),""]);
     // la batterie arrive rarement : trop ancienne, elle tromperait. 101 = branché, le tracker ne donne alors pas sa charge
-    if(batterie&&batterie[1]>pts[pts.length-1][0]-7200)l.push(batterie[0]>100?["Batterie du tracker","Branché",""]:["Batterie du tracker",nf(batterie[0]),"%"]);
-    $("chiffres").replaceChildren(...l.map(([n,v,u])=>{const d=document.createElement("div"),a=document.createElement("dt"),b=document.createElement("dd");a.textContent=n;b.append(v);if(u){const s=document.createElement("small");s.textContent=u;b.append(s)}d.append(a,b);return d}));
+    if(batterie&&batterie[1]>pts[pts.length-1][0]-7200)l.push(batterie[0]>100?["Batterie du tracker","Branché",""]:["Batterie du tracker",nf(batterie[0]),"%",reste()]);
+    tuiles("chiffres",l);
   }
   function finAdmin(){try{localStorage.removeItem("admin")}catch(e){}admin="";const m=lireCode(memo());if(m)setTimeout(()=>ouvrir(m));else fermer("La session admin est terminée : reconnectez-vous.")}
   // ---------- parcours prévu : [lat, lon, km, altitude], null dans la zone privée
