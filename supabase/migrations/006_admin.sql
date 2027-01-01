@@ -81,7 +81,8 @@ begin
     insert into prive.admin_essais (visiteur) values (prive.visiteur());
     return json_build_object('erreur', 'code');
   end if;
-  delete from prive.admin_sessions;
+  -- Supabase (safeupdate) refuse un delete sans where
+  delete from prive.admin_sessions where empreinte is not null;
   return json_build_object('jeton', prive.ouvrir());
 end $fn$;
 
