@@ -88,8 +88,11 @@ export function possible(q, i, m) {
   const H = q.slice(Math.max(0, i - 1), i + 3).filter(Boolean);
   for (let k = 0; k < N; k++) { let s = 0; for (const a of H) if (a.q[k] !== MANQUE) s += a.q[k]; h[k] = s >= SEUIL_HEURE ? 1 : 0; }
   const km = 111.2 * G.pas, ry = Math.round(MARGE_KM / km), rx = Math.round(MARGE_KM / (km * Math.cos((G.lat + (m.i0 + m.i1) / 2 * G.pas) * Math.PI / 180)));
-  // dilatation en deux passes (lignes puis colonnes) par distance au dernier point mouillé
-  const passe = (a, b, n, l, pn, pl, r) => {
+  return elargir(h, ny, nx, ry, rx);
+}
+/** Élargit les points à 1 de ry lignes et rx colonnes, en deux passes, par distance au dernier point mouillé. */
+function elargir(h, ny, nx, ry, rx) {
+  const t = new Uint8Array(ny * nx), z = new Uint8Array(ny * nx), passe = (a, b, n, l, pn, pl, r) => {
     for (let u = 0; u < n; u++) {
       let d = 1e9;
       for (let w = 0; w < l; w++) { const k = u * pn + w * pl; d = a[k] ? 0 : d + 1; if (d <= r) b[k] = 1; }
@@ -97,11 +100,9 @@ export function possible(q, i, m) {
       for (let w = l - 1; w >= 0; w--) { const k = u * pn + w * pl; d = a[k] ? 0 : d + 1; if (d <= r) b[k] = 1; }
     }
   };
-  const t = new Uint8Array(N), z = new Uint8Array(N);
   passe(h, t, ny, nx, nx, 1, rx); passe(t, z, nx, ny, 1, nx, ry);
   return z;
 }
-
 
 /* ---------- images à dessiner ---------- */
 // Radar et prévision sont ramenés à une même forme : l'intensité en demi-dBZ (l'unité du radar) sur une grille
@@ -143,14 +144,19 @@ async function tuile(u, signal, essais = 1) {
     return await createImageBitmap(await r.blob(), { colorSpaceConversion: "none" });
   } catch (e) { if (!essais || signal?.aborted) throw e; return tuile(u, signal, essais - 1); }
 }
-export async function radar(base, t, signal) {
-  const T = 512, w = (t.x1 - t.x0 + 1) * T, h = (t.y1 - t.y0 + 1) * T, N = 2 ** t.z, v = new Uint8Array(w * h), n = new Uint8Array(w * h), L = [];
+/** Pixels de toutes les tuiles d'une zone. */
+async function pixels(t, url, signal) {
+  const T = 512, L = [];
   for (let y = t.y0; y <= t.y1; y++) for (let x = t.x0; x <= t.x1; x++) L.push((async () => {
-    const im = await tuile(`${base}/${T}/${t.z}/${x}/${y}/2/0_1.png`, signal), c = document.createElement("canvas"); c.width = c.height = T;
+    const im = await tuile(url(x, y), signal), c = document.createElement("canvas"); c.width = c.height = T;
     const g = c.getContext("2d", { willReadFrequently: true }); g.drawImage(im, 0, 0); im.close();
-    decoder(g.getImageData(0, 0, T, T).data, v, n, w, (x - t.x0) * T, (y - t.y0) * T, T);
+    return { d: g.getImageData(0, 0, T, T).data, x0: (x - t.x0) * T, y0: (y - t.y0) * T };
   })());
-  await Promise.all(L);
+  return { L: await Promise.all(L), w: (t.x1 - t.x0 + 1) * T, h: (t.y1 - t.y0 + 1) * T };
+}
+export async function radar(base, t, signal) {
+  const { L, w, h } = await pixels(t, (x, y) => `${base}/512/${t.z}/${x}/${y}/2/0_1.png`, signal), N = 2 ** t.z, v = new Uint8Array(w * h), n = new Uint8Array(w * h);
+  for (const { d, x0, y0 } of L) decoder(d, v, n, w, x0, y0, 512);
   return { v: adoucir(v, w, h, 1), n: adoucir(n, w, h, 1), w, h, o: t.x0 / N * 360 - 180, e: (t.x1 + 1) / N * 360 - 180, a: t.y0 / N, b: (t.y1 + 1) / N };
 }
 /** Moyenne glissante sur (2r+1)² points : efface les marches des mailles de 1 km du radar. */
@@ -202,6 +208,77 @@ export function mouvement(A, B, minutes) {
     d[(j * bw + i) * 2] = sx / sp * F / A.w; d[(j * bw + i) * 2 + 1] = sy / sp * F / A.h;
   }
   return { bw, bh, sx: bw * T * F / A.w, sy: bh * T * F / A.h, d };
+}
+
+/* ---------- radar prolongé ---------- */
+// Pendant la première heure, avancer le dernier radar selon son propre mouvement est bien plus juste qu'AROME (README).
+// Le radar compte seul jusqu'à 1 h, puis laisse peu à peu la place à AROME, seul à partir de 2 h 30.
+export const poids = minutes => Math.max(0, Math.min(1, (150 - minutes) / 90));
+const LARGE = 100; // km de radar lus autour de la zone : la pluie qui arrivera dans l'heure est encore dehors
+
+/** Vitesse de la pluie, par minute, sur des images du radar qui se suivent ; temps : leurs heures en secondes.
+    La moyenne de plusieurs écarts est plus sûre qu'un seul. */
+export function vitesse(images, temps) {
+  const L = images.slice(1).map((B, i) => { const dt = (temps[i + 1] - temps[i]) / 60; return { dt, M: mouvement(images[i], B, dt) }; }), d = new Float32Array(L[0].M.d.length);
+  for (const { dt, M } of L) for (let k = 0; k < d.length; k++) d[k] += M.d[k] / L.length / dt;
+  return { ...L[0].M, d };
+}
+/** Radar A avancé de « minutes » à la vitesse V, sur la grille G. Rend { v, n, c } ; c : confiance de 0 à 255, nulle là où la pluie viendrait de hors de l'image ou de hors de portée des radars. */
+export function prolonger(A, V, minutes, G = A) {
+  const { w, h } = G, v = new Uint8Array(w * h), n = new Uint8Array(w * h), c = new Uint8Array(w * h), pas = Math.max(1, Math.ceil(minutes / 20)), dt = minutes / pas, P = 8;
+  const gx = Math.ceil(w / P) + 1, gy = Math.ceil(h / P) + 1, D = new Float32Array(gx * gy * 2), i1 = Math.min(1, V.bw - 1), j1 = Math.min(1, V.bh - 1);
+  // vitesse en un point (fractions de l'image), entre les centres des blocs
+  const lire = (x, y, k) => {
+    const a = Math.max(0, Math.min(V.bw - 1, x / V.sx * V.bw - 0.5)), b = Math.max(0, Math.min(V.bh - 1, y / V.sy * V.bh - 0.5)), i = Math.min(V.bw - 1 - i1, a | 0), j = Math.min(V.bh - 1 - j1, b | 0), fx = a - i, fy = b - j;
+    const g = (i, j) => V.d[(j * V.bw + i) * 2 + k];
+    return (g(i, j) * (1 - fx) + g(i + i1, j) * fx) * (1 - fy) + (g(i, j + j1) * (1 - fx) + g(i + i1, j + j1) * fx) * fy;
+  };
+  // trajet remonté depuis un point sur 8, puis interpolé entre eux
+  for (let j = 0; j < gy; j++) for (let i = 0; i < gx; i++) {
+    let x = (G.o + (i * P + 0.5) / w * (G.e - G.o) - A.o) / (A.e - A.o), y = (G.a + (j * P + 0.5) / h * (G.b - G.a) - A.a) / (A.b - A.a);
+    for (let s = 0; s < pas; s++) { const a = lire(x, y, 0), b = lire(x, y, 1); x -= a * dt; y -= b * dt; }
+    D[(j * gx + i) * 2] = x * A.w - 0.5; D[(j * gx + i) * 2 + 1] = y * A.h - 0.5;
+  }
+  for (let y = 0; y < h; y++) for (let x = 0, l = y * w; x < w; x++, l++) {
+    const i = x / P | 0, j = y / P | 0, fx = x / P - i, fy = y / P - j, k = (j * gx + i) * 2, a = (1 - fx) * (1 - fy), b = fx * (1 - fy), e = (1 - fx) * fy, f = fx * fy, g = gx * 2;
+    const X = D[k] * a + D[k + 2] * b + D[k + g] * e + D[k + g + 2] * f, Y = D[k + 1] * a + D[k + 3] * b + D[k + g + 1] * e + D[k + g + 3] * f;
+    const bord = Math.min(X, Y, A.w - 1.01 - X, A.h - 1.01 - Y);
+    if (bord < 0) continue;
+    const p = X | 0, q = Y | 0, u = X - p, t = Y - q, o = q * A.w + p;
+    c[l] = Math.max(0, Math.min(255, bord * 16, A.k ? (A.k[o] - 128) * 2.5 : 255));
+    v[l] = (A.v[o] * (1 - u) + A.v[o + 1] * u) * (1 - t) + (A.v[o + A.w] * (1 - u) + A.v[o + A.w + 1] * u) * t + 0.5;
+    n[l] = A.n[o];
+  }
+  return { v, n, c };
+}
+/** Tuiles du radar à lire pour le prolonger sur une zone : plus larges qu'elle, à la finesse de la prévision (1 km). */
+export function tuilesLarges(s, o, n, e, zoom) {
+  const y = LARGE / 111.2, x = y / Math.cos((s + n) / 2 * Math.PI / 180);
+  return tuiles(Math.max(-84, s - y), o - x, Math.min(84, n + y), e + x, Math.min(6, zoom - 1));
+}
+/** Ce que les radars voient : 255 à leur portée, 0 au-delà (au large, une carte vide ne veut pas dire qu'il fait sec). */
+async function portee(hote, t, signal) {
+  const px = await pixels(t, (x, y) => `${hote}/v2/coverage/0/512/${t.z}/${x}/${y}/0/0_0.png`, signal), k = new Uint8Array(px.w * px.h);
+  for (const { d, x0, y0 } of px.L) for (let y = 0, i = 3; y < 512; y++) for (let x = 0; x < 512; x++, i += 4) k[(y0 + y) * px.w + x0 + x] = 255 - d[i];
+  return adoucir(k, px.w, px.h, 8);
+}
+/** Radar prêt à être prolongé : ses dernières images { url, t } (t en secondes), dans l'ordre du temps. */
+export async function suivre(hote, images, t, signal) {
+  const [k, ...I] = await Promise.all([portee(hote, t, signal).catch(() => null), ...images.map(x => radar(x.url, t, signal))]), T = images.map(x => x.t);
+  I[I.length - 1].k = k;
+  return { t: T[T.length - 1], A: I[I.length - 1], V: vitesse(I, T) };
+}
+/** Image prévue P (rendue par prevue) corrigée par le radar R (rendu par suivre) avancé jusqu'à t, en secondes. */
+export function corriger(P, R, t) {
+  const m = (t - R.t) / 60, W = poids(m); if (!W || m < 0) return P;
+  const { w, h } = P, E = prolonger(R.A, R.V, m, P), v = new Uint8Array(w * h), n = new Uint8Array(w * h), z = new Uint8Array(w * h);
+  for (let k = 0; k < v.length; k++) {
+    const x = W * E.c[k] / 255, a = x * E.v[k], b = (1 - x) * P.v[k];
+    v[k] = a + b + 0.5; n[k] = a > b ? E.n[k] : P.n[k]; z[k] = E.c[k] && E.v[k] >= 30 ? 1 : 0;
+  }
+  // le voile entoure aussi la pluie que le radar amène
+  const km = (P.e - P.o) / w * 111.2 * Math.cos(latitude((P.a + P.b) / 2) * Math.PI / 180), r = Math.round(MARGE_KM / km), d = adoucir(elargir(z, h, w, r, r).map(x => x * 255), w, h, 3);
+  return { ...P, v, n, p: P.p.map((x, k) => Math.max(x, d[k])), mouv: undefined };
 }
 
 /* ---------- dessin ---------- */

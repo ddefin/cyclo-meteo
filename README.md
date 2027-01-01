@@ -78,9 +78,21 @@ Après une analyse, « Me prévenir » surveille la sortie jusqu'au départ. Sur
 
 - **Source** : AROME au quart d'heure de Météo-France (`meteofrance_arome_france_hd_15min`, 0,01°, un calcul par heure, 6 h d'échéance, disponible environ 40 min après son heure), lu dans les fichiers ouverts d'Open-Meteo sur Amazon S3 (`openmeteo.s3.amazonaws.com/data_spatial/`, CORS ouvert, CC BY 4.0). Une grille demandée à l'API coûterait des milliers de points ; ici on lit quelques morceaux par fichier, environ 2 à 2,5 Mo pour les 20 images d'une zone de 300 km, sans toucher au quota de l'API. Il reste donc 4 à 5 h de prévision devant soi.
 - **Code** : `src/pluie-prevue.js` (lecture, voile, calque Leaflet) et `src/om-wasm.js`, construits par `npm run build` en `js/pluie-prevue.js` et `js/pluie-prevue.wasm` (décodeur MIT d'Open-Meteo). Rien n'est chargé avant que la carte soit à l'écran, ni en mode économie de données. Sans prévision (étranger, panne, calcul trop vieux), la carte reste celle du radar ; sans radar, elle montre la prévision seule.
-- **Lecture** : hachures = pluie du quart d'heure, mêmes couleurs que le radar ; voile mauve = au moins 0,2 mm prévus en une heure à moins de 10 km ; rose = neige.
+- **Lecture** : hachures = pluie prévue, mêmes couleurs que le radar ; voile mauve = au moins 0,2 mm prévus en une heure à moins de 10 km ; rose = neige.
 - **Dessin** (WebGL 2) : les couleurs des tuiles RainViewer (512 px, option neige, non lissées) sont reconverties en intensité, puis radar et prévision passent par le même rendu : lissage bicubique, contours nets à la résolution de l'écran, bleus plus clairs que ceux de RainViewer. Le fond OpenStreetMap passe en gris et la pluie s'y fond (`mix-blend-mode`), les noms de villes restent lisibles. Sans WebGL 2, la carte montre les tuiles RainViewer seules.
-- **Mouvement** : entre deux images, le déplacement de la pluie est mesuré par blocs de 30 km (`mouvement`) et la pluie glisse au lieu de sauter. Contrôle du 1er janvier 2027, une image sur deux cachée puis reconstruite : écart moyen 2,9 dBZ, contre 5,8 avec un simple fondu. Pas de glissement entre le radar et la prévision : ce sont deux sources.
+- **Mouvement** : entre deux images, le déplacement de la pluie est mesuré par blocs de 30 km (`mouvement`) et la pluie glisse au lieu de sauter. Contrôle du 1er janvier 2027, une image sur deux cachée puis reconstruite : écart moyen 2,9 dBZ, contre 5,8 avec un simple fondu. La pluie glisse aussi du radar à la prévision, grâce au radar prolongé.
+- **Radar prolongé** (`suivre`, `corriger`) : les deux dernières images du radar, lues 100 km plus large que la zone affichée, donnent la vitesse de la pluie ; la dernière est avancée d'autant. Ce radar prolongé compte seul jusqu'à 1 h, puis s'efface peu à peu devant AROME, seul à partir de 2 h 30. AROME reste seul là où la pluie viendrait de hors de portée des radars (large de la Bretagne). Le voile entoure les deux. Poids : 0,5 à 1,5 Mo de plus un jour de pluie.
+- **Gain mesuré** (`tools/pluie-prevue/mesurer-radar.py`, archives publiques des radars européens OPERA, CC BY 4.0, France entière) : accord avec le radar observé ensuite, de 0 à 1 (surface commune / surface totale, pluie dès 20 dBZ). Automne : 25 moments du 30 septembre au 9 novembre 2026, calcul AROME d'une heure avant. Été : 25 moments de juin à août, orages compris ; Open-Meteo ne garde plus les calculs AROME de cette période.
+
+| Avance | Automne : radar prolongé | AROME (au mieux, seuil ajusté) | Pluie immobile | Été : radar prolongé | Pluie immobile |
+|---|---|---|---|---|---|
+| 15 min | 0,72 | 0,35 | 0,56 | 0,70 | 0,52 |
+| 30 min | 0,61 | 0,35 | 0,46 | 0,57 | 0,39 |
+| 1 h | 0,49 | 0,33 | 0,37 | 0,43 | 0,28 |
+| 1 h 30 | 0,41 | 0,32 | 0,32 | 0,35 | 0,22 |
+| 2 h | 0,36 | 0,31 | 0,28 | 0,29 | 0,17 |
+
+  Le radar prolongé battait AROME dans les 25 cas jusqu'à 1 h 15 (seuil non ajusté). Le prolongement ne voit ni naître ni mourir une averse. Après 2 h, rien n'a été mesuré.
 - **Fiabilité** (`tools/pluie-prevue/mesurer.py`, 355 calculs du 2 octobre au 29 décembre 2026 contre les pluviomètres horaires de Météo-France, 625 000 comparaisons par échéance, pluie à partir de 0,2 mm/h ; l'avance compte depuis le moment où on regarde, une heure après le calcul) :
 
 | Avance | Pluie vue au point exact | Annoncée à tort | Sec hors du voile | Si on suppose que le temps ne change pas : vue / à tort |

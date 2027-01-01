@@ -39,6 +39,17 @@ const W = 300, averse = (x0, y0) => { const a = { v: new Uint8Array(W * W), w: W
 const mv = M.mouvement(averse(140, 150), averse(152, 144), 15), c = (Math.floor(mv.bh / 2) * mv.bw + Math.floor(mv.bw / 2)) * 2;
 assert.ok(Math.abs(mv.d[c] * W - 12) < 2.5 && Math.abs(mv.d[c + 1] * W + 6) < 2.5, `déplacement ${mv.d[c] * W}, ${mv.d[c + 1] * W}`);
 
+// la même averse, prolongée d'après trois images, continue sur sa lancée ; hors de l'image ou de portée des radars, rien n'est affirmé
+const suite = [0, 1, 2].map(k => ({ ...averse(120 + 8 * k, 150 - 4 * k), n: new Uint8Array(W * W) })), V = M.vitesse(suite, [0, 600, 1200]), e = M.prolonger(suite[2], V, 30);
+let haut = 0; e.v.forEach((x, k) => { if (x > e.v[haut]) haut = k; });
+assert.ok(Math.abs(haut % W - 160) < 5 && Math.abs((haut / W | 0) - 130) < 5, `averse en ${haut % W}, ${haut / W | 0}`);
+assert.equal(e.c[150 * W], 0); assert.equal(e.c[150 * W + 150], 255);
+assert.ok(M.prolonger({ ...suite[2], k: new Uint8Array(W * W) }, V, 30).c.every(x => x === 0));
+assert.deepEqual([0, 60, 105, 150, 300].map(M.poids), [1, 1, 0.5, 0, 0]);
+const P = { ...averse(40, 40), n: new Uint8Array(W * W), p: new Uint8Array(W * W) }, R = { t: 1200, A: suite[2], V };
+const t30 = M.corriger(P, R, 1200 + 1800); assert.equal(t30.v[haut], e.v[haut]); assert.equal(t30.p[haut], 255); assert.ok(t30.v[40 * W + 60] < 10, "l'averse d'AROME que le radar ne voit pas disparaît");
+assert.equal(M.corriger(P, R, 1200 + 9000), P, "au-delà de 2 h 30, AROME seul");
+
 if (process.argv.includes("--reseau")) {
   const d = await M.passage(Date.now()); assert.ok(d, "calcul trop vieux");
   const a = (await M.image(d.url(d.temps[0]), m)).q, M2 = M.morceau(48.3, 2.3, 48.5, 2.6), b = (await M.image(d.url(d.temps[0]), M2)).q;
