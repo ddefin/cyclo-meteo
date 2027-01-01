@@ -385,6 +385,7 @@ Pluie prévue	Forecast rain	Lluvia prevista
 radar	radar	radar
 prévu	forecast	previsto
 Couleur pleine : pluie observée par le radar	Solid colour: rain observed by the radar	Color liso: lluvia observada por el radar
+Rose : neige	Pink: snow	Rosa: nieve
 Hachures : pluie prévue par Météo-France	Hatching: rain forecast by Météo-France	Rayas: lluvia prevista por Météo-France
 Voile mauve : pluie possible, à # km près	Mauve veil: rain possible, within # km	Velo malva: lluvia posible, a menos de # km
 Comparée aux pluviomètres d'octobre à décembre #, jusqu'à # heures à l'avance : hors du voile mauve, il n'a pas plu # fois sur #. Mais là où les hachures annonçaient de la pluie, il n'a pas plu une fois sur trois. Les orages d'été n'ont pas encore pu être vérifiés.	Checked against rain gauges from October to December #, up to # hours ahead: outside the mauve veil, it stayed dry # times out of #. But where the hatching forecast rain, it stayed dry one time in three. Summer thunderstorms could not be checked yet.	Comparada con los pluviómetros de octubre a diciembre de #, hasta # horas antes: fuera del velo malva, no llovió # de cada # veces. Pero donde las rayas anunciaban lluvia, no llovió una de cada tres veces. Las tormentas de verano aún no se han podido comprobar.

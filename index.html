@@ -37,7 +37,7 @@
 (function(){
   "use strict";
   // <dict-v>
-  const DICT_V = {"en":"7c0c26c93c","es":"3045f3c1f0"};
+  const DICT_V = {"en":"e89790b46b","es":"504812fcd1"};
   // </dict-v>
   const LANGS = ["fr","en","es"];
   const NAMES = {fr:"Français",en:"English",es:"Español"};
@@ -464,13 +464,15 @@ a{color:var(--accent);text-underline-offset:3px}
 .radar-etat.prevu{background:var(--fluo);color:var(--fluo-ink)}
 .radar-bar output{flex:none;font:700 .8rem/1 var(--f-mono);min-width:7.5em;text-align:right}
 .radar-scale{display:flex;align-items:center;gap:8px;font:500 .7rem/1 var(--f-mono);color:var(--muted);margin-top:10px}
-.radar-scale i{flex:1;max-width:220px;height:8px;border-radius:4px;background:linear-gradient(90deg,#88ddee,#0099cc,#0077aa,#ffee00,#ffaa00,#ff4400,#c10000,#ff99ff)}
+.radar-scale i{flex:1;max-width:220px;height:8px;border-radius:4px;background:linear-gradient(90deg,#bfe6f5,#3fa4dd 25%,#1669ae 45%,#ffe94a 50%,#ffb52e 64%,#ff6a2b 78%,#d92525 92%,#a80f2e)}
 .radar-cles{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:8px;font-size:.86rem;line-height:1.4}
 .radar-cles li{display:grid;grid-template-columns:34px 1fr;gap:10px;align-items:center;margin:0}
 .radar-cles i{height:18px;border-radius:5px;border:1px solid var(--line)}
-.radar-cles .obs{background:#0099cc}
-.radar-cles .prv{background:repeating-linear-gradient(135deg,#0099cc 0 3px,transparent 3px 6px),rgba(146,118,255,.24)}
-.radar-cles .pos{background:rgba(146,118,255,.3)}
+.radar-cles li[hidden]{display:none}
+.radar-cles .obs{background:#3fa4dd}
+.radar-cles .nei{background:#f29ccf}
+.radar-cles .prv{background:repeating-linear-gradient(135deg,#3fa4dd 0 4px,#9fd1ee 4px 6px)}
+.radar-cles .pos{background:rgba(117,84,237,.2);border:2px solid #9b7bf0}
 .nowcast{display:grid;grid-template-columns:repeat(var(--n,8),minmax(0,1fr));gap:var(--nc-gap,4px);align-items:end;height:110px;margin:12px 0 6px}
 .nowcast span{position:relative;display:block;height:100%;background:color-mix(in srgb,var(--fg) 6%,transparent);border-radius:6px 6px 3px 3px;overflow:hidden}
 .nowcast span i{position:absolute;left:0;right:0;bottom:0;background:var(--rain);border-radius:6px 6px 0 0}
@@ -670,8 +672,13 @@ html:lang(es) .h.inbest.first::before{content:"Franja"}
 .d .br{color:var(--muted)}
 .d dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:2px 8px;font-size:.8rem}
 .d dt{color:var(--muted)} .d dd{margin:0;font-family:var(--f-mono);font-size:.76rem;text-align:right}
-:root[data-theme="dark"] #radarMap .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.85) contrast(.9) saturate(.6)}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) #radarMap .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.85) contrast(.9) saturate(.6)}}
+/* fond en gris, et pluie fondue avec lui : les noms des villes et les routes restent lisibles dessous */
+#radarMap .leaflet-tile-pane{filter:grayscale(1) contrast(.88) brightness(1.08)}
+#radarMap .leaflet-radar-pane{mix-blend-mode:multiply}
+:root[data-theme="dark"] #radarMap .leaflet-radar-pane{mix-blend-mode:screen}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) #radarMap .leaflet-radar-pane{mix-blend-mode:screen}}
+:root[data-theme="dark"] #radarMap .leaflet-tile-pane{filter:invert(1) grayscale(1) brightness(.8) contrast(.9)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) #radarMap .leaflet-tile-pane{filter:invert(1) grayscale(1) brightness(.8) contrast(.9)}}
 #radarMap{font-family:var(--f-body)}
 .c-vigi{display:flex;justify-content:space-between;align-items:center;gap:10px;text-decoration:none;color:var(--muted);font-size:.74rem;min-height:30px}
 .c-vigi small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -1062,6 +1069,7 @@ details p{color:var(--muted);margin-top:10px;max-width:46rem}
         <ul class="radar-cles">
           <li><i class="obs" aria-hidden="true"></i><span>Couleur pleine&nbsp;: pluie observée par le radar</span></li>
           <li><i class="prv" aria-hidden="true"></i><span>Hachures&nbsp;: pluie prévue par Météo-France</span></li>
+          <li id="radarNeige" hidden><i class="nei" aria-hidden="true"></i><span>Rose&nbsp;: neige</span></li>
           <li><i class="pos" aria-hidden="true"></i><span>Voile mauve&nbsp;: pluie possible, à 10 km près</span></li>
         </ul>
         <p class="note" style="margin-top:12px">Comparée aux pluviomètres d'octobre à décembre 2026, jusqu'à 5 heures à l'avance&nbsp;: hors du voile mauve, il n'a pas plu 96 fois sur 100. Mais là où les hachures annonçaient de la pluie, il n'a pas plu une fois sur trois. Les orages d'été n'ont pas encore pu être vérifiés.</p>
@@ -2087,7 +2095,7 @@ window.Modeles=(function(){
   /* --- carte de la pluie : radar (RainViewer, 2 dernières heures), puis pluie prévue (AROME au quart d'heure, src/pluie-prevue.js) --- */
   const radar=(function(){
     const box=$("radarMap"),msg=$("radarMsg"),bar=$("radarBar"),etat=$("radarEtat"),part=$("radarPart"),rng=$("radarRange"),out=$("radarTime"),btn=$("radarPlay");
-    let map=null,mk=null,host="",passe=[],frames=[],layers=new Map(),pv=null,cal=null,pvSeq=0,pvT=0,pvStop=null,pvEnCours=false,arret=false,idx=0,timer=0,playing=false,vis=false,started=false,lastFetch=0;
+    let map=null,mk=null,host="",passe=[],frames=[],layers=new Map(),pv=null,cal=null,pvSeq=0,pvT=0,pvStop=null,pvEnCours=false,arret=false,idx=0,pos=0,boucle=0,avant=0,attente=0,M=null,im=new Map(),rdSeq=0,rdStop=null,playing=false,vis=false,started=false,lastFetch=0;
     const PLAY='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg>',PAUSE='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>';
     function leaflet(){return new Promise((ok,ko)=>{if(window.L)return ok();
       const l=document.createElement("link");l.rel="stylesheet";l.href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css";document.head.appendChild(l);
@@ -2099,8 +2107,10 @@ window.Modeles=(function(){
       L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap"}).addTo(map);
       map.createPane("radar").style.zIndex=450;
       if(window.ResizeObserver)new ResizeObserver(()=>map.invalidateSize()).observe(box); // la légende change la hauteur du cadre
-      map.on("moveend",()=>{clearTimeout(pvT);pvT=setTimeout(prevoir,400)});
+      map.on("moveend",()=>{clearTimeout(pvT);pvT=setTimeout(()=>{tirer();prevoir()},250)});
       mk=L.circleMarker([place.lat,place.lon],{radius:7,color:"#0b0d0c",weight:3,fillColor:"#d7ff3d",fillOpacity:1,pane:"markerPane"}).addTo(map);
+      // le dessin par la carte graphique ; sans lui, les tuiles du radar telles quelles
+      try{const m=await import("./js/pluie-prevue.js?v=0cee811384");if(m.possibleIci()){cal=m.calque("radar").addTo(map);M=m}}catch(e){console.warn("carte de la pluie",e);cal=null}
       await refresh();
     }
     async function refresh(){
@@ -2116,7 +2126,8 @@ window.Modeles=(function(){
         // un radar arrêté depuis plus d'une demi-heure ne dit plus ce qui tombe maintenant
         if(passe.length&&Date.now()/1000-passe[passe.length-1].time>1800){for(const l of layers.values())l.remove();layers.clear();passe=[]}
       }
-      assembler(true);
+      for(const k of im.keys())if(!passe.some(f=>f.path===k))im.delete(k);
+      assembler(true);tirer();
       if(!reduce&&!playing&&!arret&&frames.length)play();
       prevoir(true);
     }
@@ -2133,15 +2144,50 @@ window.Modeles=(function(){
       let i=fin||t==null?-1:frames.findIndex(f=>f.time>=t);
       show(i>=0?i:Math.max(0,passe.length-1));
     }
+    /* Images du radar sur la zone affichée : la dernière d'abord, puis les autres en remontant le temps. */
+    let rdZone=null;
+    async function tirer(){
+      if(!M||!map||!passe.length)return;
+      const b=map.getBounds(),t=M.tuiles(b.getSouth(),b.getWest(),b.getNorth(),b.getEast(),map.getZoom()),z=rdZone;
+      const dedans=z&&z.z===t.z&&z.x0<=t.x0&&z.x1>=t.x1&&z.y0<=t.y0&&z.y1>=t.y1,T=dedans?z:t;
+      if(!dedans&&rdStop)rdStop.abort();
+      const id=++rdSeq,stop=rdStop=dedans&&rdStop||new AbortController();rdZone=T;
+      const L=passe.filter(f=>!im.has(f.path)||im.get(f.path).zone!==T).reverse();let k=0;
+      await Promise.all([0,1,2].map(async()=>{while(k<L.length){const f=L[k++];
+        try{const r=await M.radar(host+f.path,T,stop.signal);if(rdZone!==T)return;r.zone=T;im.set(f.path,r);if(frames[idx]===f)dessin()}
+        catch(e){if(stop.signal.aborted)return;
+          if(id===rdSeq&&!im.has(f.path)&&passe.length>1){passe=passe.filter(x=>x!==f);assembler(false)}}}}));
+      neige();preparer();
+    }
+    const neige=()=>{$("radarNeige").hidden=![...im.values()].some(r=>r.n.some(x=>x))&&!(pv&&pv.q.some(r=>r.f.some(x=>x)))};
+    /* Calculs faits d'avance, un par un, pour que l'animation ne s'arrête pas en route. */
+    let prT=0;
+    function preparer(){
+      clearTimeout(prT);if(!M)return;
+      for(let i=0;i<frames.length-1;i++){const A=dessinable(i,true),B=A&&dessinable(i+1,true);
+        if(A===0||B===0||(A&&B&&lie(i,A,B)&&!A.mouv)){
+          prT=setTimeout(()=>{const A=dessinable(i),B=dessinable(i+1);if(A&&B&&lie(i,A,B)&&!A.mouv)A.mouv=M.mouvement(A,B,(frames[i+1].time-frames[i].time)/60);preparer()},30);return}}
+    }
+    // image prête à dessiner ; « voir » : 0 si elle reste à calculer, sans la calculer
+    function dessinable(i,voir){const f=frames[i];if(!f)return null;if(f.path)return im.get(f.path)||null;
+      return pv.im[f.i]||(voir?0:pv.im[f.i]=M.prevue(pv.q[f.i],M.possible(pv.q,f.i,pv.m),pv.m,pv.F))}
+    // deux images du même type et de la même zone, entre lesquelles la pluie peut glisser
+    const lie=(i,A,B)=>!frames[i].path===!frames[i+1].path&&A.w===B.w&&A.h===B.h&&A.o===B.o&&A.a===B.a;
+    function dessin(){
+      if(!cal)return;const i=Math.min(frames.length-1,Math.floor(pos)),f=frames[i],A=dessinable(i);
+      if(!A)return f?undefined:cal.montrer(null);
+      const s=pos-i,B=s>.001?dessinable(i+1):null;
+      cal.montrer(A,B&&lie(i,A,B)?B:null,s,!f.path);
+    }
     /* Pluie prévue sur la zone affichée. Sans elle (à l'étranger, en panne, économie de données), la carte reste celle du radar. */
     async function prevoir(neuf){
-      if(!map||!vis||(navigator.connection&&navigator.connection.saveData))return;
+      if(!M||!vis||(navigator.connection&&navigator.connection.saveData))return;
       const b=map.getBounds();
       if(!neuf&&pv&&pv.zone.contains(b))return;
       const id=++pvSeq;if(pvStop)pvStop.abort();const stop=pvStop=new AbortController();
       pvEnCours=true;let r=null,garde=false;
       try{
-        const M=await import("./js/pluie-prevue.js?v=d0836ad418"),zone=b.pad(map.getZoom()>6?.4:.15),m=M.morceau(zone.getSouth(),zone.getWest(),zone.getNorth(),zone.getEast());
+        const zone=b.pad(map.getZoom()>6?.4:.15),m=M.morceau(zone.getSouth(),zone.getWest(),zone.getNorth(),zone.getEast());
         const p=m&&await M.passage(Date.now()-3*36e5);
         if(id!==pvSeq)return;
         if(p&&pv&&pv.ref===p.ref&&pv.zone.contains(b))garde=true;
@@ -2152,7 +2198,7 @@ window.Modeles=(function(){
           if(id!==pvSeq)return;
           // hors du domaine du modèle au centre de la carte : pas de prévision à montrer
           const c=map.getCenter(),G=M.GRILLE,k=(Math.round((c.lat-G.lat)/G.pas)-m.i0)*(m.j1-m.j0)+Math.round((c.lng-G.lon)/G.pas)-m.j0;
-          if(q[0][k]<255)r={ref:p.ref,temps:p.temps,q,z:[],m,zone,M};
+          if(q[0].q[k]<255)r={ref:p.ref,temps:p.temps,q,im:[],m,zone,F:map.getZoom()>6?1:2};
         }
       }catch(e){
         if(id!==pvSeq)return;
@@ -2160,18 +2206,20 @@ window.Modeles=(function(){
         garde=!!pv&&pv.zone.contains(b)&&pv.temps[pv.temps.length-1]>Date.now();
       }
       pvEnCours=false;
-      if(!garde){pv=r;if(pv&&!cal)cal=pv.M.calque("radar").addTo(map)}
-      assembler(false);
+      if(!garde)pv=r;
+      assembler(false);neige();preparer();
       if(!reduce&&!playing&&!arret&&frames.length)play();
     }
-    function layer(i){const f=frames[i];if(!f||!f.path)return null;let l=layers.get(f.path);
+    function layer(i){const f=frames[i];if(M||!f||!f.path)return null;let l=layers.get(f.path);
       if(!l){l=L.tileLayer(host+f.path+"/256/{z}/{x}/{y}/2/1_1.png",{pane:"radar",opacity:0,maxNativeZoom:7,maxZoom:10,tileSize:256,attribution:'Radar <a href="https://www.rainviewer.com/" target="_blank" rel="noopener">RainViewer</a>'}).addTo(map);layers.set(f.path,l)}
       return l}
     function show(i){
-      idx=i;const f=frames[i],cur=layer(i),prevu=!cur;
-      for(const l of layers.values())if(l!==cur)l.setOpacity(0);
-      if(cur)cur.setOpacity(.78);layer((i+1)%frames.length);
-      if(cal)cal.montrer(prevu?{q:pv.q[f.i],z:pv.z[f.i]||(pv.z[f.i]=pv.M.possible(pv.q,f.i,pv.m)),m:pv.m}:null);
+      pos=i;
+      if(!M){const cur=layer(i);for(const l of layers.values())if(l!==cur)l.setOpacity(0);if(cur)cur.setOpacity(.78);layer((i+1)%frames.length)}
+      noter(i);dessin();
+    }
+    function noter(i){
+      idx=i;const f=frames[i],prevu=!f.path;
       rng.value=i;
       const d=new Date(f.time*1000),e=Math.round(Math.abs(Date.now()-d)/60000),hh=d.getHours()+" h "+String(d.getMinutes()).padStart(2,"0"),
         duree=e>=60?Math.floor(e/60)+" h "+String(e%60).padStart(2,"0"):e+" min";
@@ -2179,15 +2227,31 @@ window.Modeles=(function(){
       etat.textContent=prevu?"Pluie prévue":"Radar observé";etat.classList.toggle("prevu",prevu);
       rng.setAttribute("aria-valuetext",etat.textContent+", "+out.textContent);
     }
-    const pose=()=>idx===frames.length-1||idx===passe.length-1?1600:450;
-    function tick(){if(!playing)return;show(idx>=frames.length-1?0:idx+1);timer=setTimeout(tick,pose())}
-    function play(){if(!frames.length)return;playing=true;btn.innerHTML=PAUSE;btn.setAttribute("aria-label","Mettre en pause");clearTimeout(timer);if(vis)timer=setTimeout(tick,pose())}
-    function pause(){playing=false;clearTimeout(timer);btn.innerHTML=PLAY;btn.setAttribute("aria-label","Lancer l'animation")}
+    /* Lecture : 30 ms par minute de pluie, la pluie glisse d'une image à l'autre. Arrêt sur la dernière image du radar et à la fin. */
+    function tick(t){
+      boucle=0;if(!playing||!vis)return;
+      const dt=Math.min(100,t-avant),n=frames.length-1,i=Math.floor(pos);avant=t;
+      if(t>=attente){
+        if(pos>=n){pos=0;suite(t)}
+        else{
+          const A=M&&dessinable(i),B=M&&dessinable(i+1);
+          if(!M||!A||!B){if(!M||frames[i].path){if(!M)show(i+1);attente=t+(M?100:450)}}
+          else if(!lie(i,A,B)){pos=i+1;suite(t)}
+          else{pos=Math.min(i+1,pos+dt/(30*(frames[i+1].time-frames[i].time)/60));if(Math.floor(pos)>i)suite(t)}
+        }
+        if(M){const k=Math.min(n,Math.round(pos));if(k!==idx)noter(k);dessin()}
+      }
+      boucle=requestAnimationFrame(tick);
+    }
+    function suite(t){if(pos===frames.length-1||pos===passe.length-1)attente=t+1400;else if(pos===0||pos===passe.length)attente=t+500}
+    function lancer(){if(playing&&vis&&!boucle){avant=performance.now();boucle=requestAnimationFrame(tick)}}
+    function play(){if(!frames.length)return;playing=true;btn.innerHTML=PAUSE;btn.setAttribute("aria-label","Mettre en pause");pos=idx;attente=performance.now()+(idx===passe.length-1?1400:0);lancer()}
+    function pause(){playing=false;if(pos!==idx&&frames.length)show(idx);btn.innerHTML=PLAY;btn.setAttribute("aria-label","Lancer l'animation")}
     btn.addEventListener("click",()=>{arret=playing;playing?pause():play()});
-    rng.addEventListener("input",()=>{arret=true;pause();show(+rng.value)});
+    rng.addEventListener("input",()=>{const v=+rng.value;arret=true;pause();show(v)});
     if("IntersectionObserver" in window){
       new IntersectionObserver(es=>{const e=es[0];if(e.isIntersecting)start();},{rootMargin:"400px 0px"}).observe(box);
-      new IntersectionObserver(es=>{vis=es[0].isIntersecting;if(vis&&playing){clearTimeout(timer);timer=setTimeout(tick,450)}else clearTimeout(timer);
+      new IntersectionObserver(es=>{vis=es[0].isIntersecting;lancer();
         if(vis&&map){if(Date.now()-lastFetch>5*60e3)refresh();else if(!pv&&!pvEnCours)prevoir()}}).observe(box);
     }else start();
     return {move(p){if(map){map.setView([p.lat,p.lon],Math.max(map.getZoom(),7));mk.setLatLng([p.lat,p.lon])}}};

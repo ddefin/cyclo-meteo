@@ -1250,6 +1250,7 @@ I18N.add({
 "Risque de verglas ou de givre sur environ # km (route humide autour de # °C) : prudence dans les descentes, à l'ombre et sur les ponts.":"Riesgo de hielo o escarcha en unos # km (carretera húmeda a unos # °C): prudencia en las bajadas, a la sombra y en los puentes.",
 "Robinet":"Grifo",
 "robinet probable, à vérifier":"probable grifo, compruébalo",
+"Rose : neige":"Rosa: nieve",
 "rouge":"rojo",
 "rouge avalanches":"rojo: aludes",
 "rouge avalanches +#":"rojo: aludes +#",

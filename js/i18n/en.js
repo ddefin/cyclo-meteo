@@ -1250,6 +1250,7 @@ I18N.add({
 "Risque de verglas ou de givre sur environ # km (route humide autour de # °C) : prudence dans les descentes, à l'ombre et sur les ponts.":"Risk of ice or frost over about # km (damp road around # °C): take care on descents, in the shade and on bridges.",
 "Robinet":"Tap",
 "robinet probable, à vérifier":"probably has a tap, check first",
+"Rose : neige":"Pink: snow",
 "rouge":"red",
 "rouge avalanches":"red: avalanches",
 "rouge avalanches +#":"red: avalanches +#",

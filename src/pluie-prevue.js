@@ -1,4 +1,5 @@
-// Pluie prévue sur la carte radar : la grille entière d'AROME au quart d'heure (Météo-France, 1 km, calcul
+// Carte de la pluie : le radar RainViewer, puis la pluie prévue, dessinés par la carte graphique (js du rendu plus bas).
+// Pluie prévue : la grille entière d'AROME au quart d'heure (Météo-France, 1 km, calcul
 // toutes les heures, 6 h d'échéance), lue dans les fichiers ouverts d'Open-Meteo sur Amazon S3.
 // On ne télécharge que le morceau affiché : environ 70 Ko par image, sans toucher au quota de l'API Open-Meteo.
 import { OmFileReader, OmDataType } from "@openmeteo/file-reader";
@@ -55,18 +56,20 @@ export function morceau(s, o, n, e) {
   return i1 - i0 < 2 || j1 - j0 < 2 ? null : { i0, i1, j0, j1 };
 }
 
-/** Pluie du quart d'heure qui finit à l'heure du fichier, en dixièmes de mm (255 : pas de donnée). */
+/** Pluie du quart d'heure qui finit à l'heure du fichier : q en dixièmes de mm (255 : pas de donnée), f = 1 s'il neige. */
 export async function image(url, m, signal) {
-  const f = await OmFileReader.create(await source(url, signal));
-  let p;
+  const r = await OmFileReader.create(await source(url, signal)), ouverts = [r];
+  const lire = async nom => {
+    const p = await r.getChildByName(nom); if (!p) throw new Error("pas de " + nom + " dans " + url);
+    ouverts.push(p);
+    return p.read({ type: OmDataType.FloatArray, ranges: [{ start: m.i0, end: m.i1 }, { start: m.j0, end: m.j1 }], ioSizeMerge: 32768n, signal });
+  };
   try {
-    p = await f.getChildByName("precipitation");
-    if (!p) throw new Error("pas de pluie dans " + url);
-    const v = await p.read({ type: OmDataType.FloatArray, ranges: [{ start: m.i0, end: m.i1 }, { start: m.j0, end: m.j1 }], ioSizeMerge: 32768n, signal });
-    const q = new Uint8Array(v.length);
-    for (let k = 0; k < v.length; k++) q[k] = v[k] >= 0 ? Math.min(254, Math.round(v[k] * 10)) : MANQUE;
-    return q;
-  } finally { p?.dispose(); f.dispose(); }
+    const [v, n] = await Promise.all([lire("precipitation"), lire("snowfall_water_equivalent")]);
+    const q = new Uint8Array(v.length), f = new Uint8Array(v.length);
+    for (let k = 0; k < v.length; k++) { q[k] = v[k] >= 0 ? Math.min(254, Math.round(v[k] * 10)) : MANQUE; if (n[k] > 0 && n[k] * 2 >= v[k]) f[k] = 1; }
+    return { q, f };
+  } finally { for (const x of ouverts.reverse()) x.dispose(); }
 }
 
 /** Charge toutes les images, la plus proche d'abord ; « recu » est appelé à chacune. */
@@ -83,7 +86,7 @@ export async function charger(pas, m, recu, signal) {
 export function possible(q, i, m) {
   const ny = m.i1 - m.i0, nx = m.j1 - m.j0, N = ny * nx, h = new Uint8Array(N), G = GRILLE;
   const H = q.slice(Math.max(0, i - 1), i + 3).filter(Boolean);
-  for (let k = 0; k < N; k++) { let s = 0; for (const a of H) if (a[k] !== MANQUE) s += a[k]; h[k] = s >= SEUIL_HEURE ? 1 : 0; }
+  for (let k = 0; k < N; k++) { let s = 0; for (const a of H) if (a.q[k] !== MANQUE) s += a.q[k]; h[k] = s >= SEUIL_HEURE ? 1 : 0; }
   const km = 111.2 * G.pas, ry = Math.round(MARGE_KM / km), rx = Math.round(MARGE_KM / (km * Math.cos((G.lat + (m.i0 + m.i1) / 2 * G.pas) * Math.PI / 180)));
   // dilatation en deux passes (lignes puis colonnes) par distance au dernier point mouillé
   const passe = (a, b, n, l, pn, pl, r) => {
@@ -99,70 +102,224 @@ export function possible(q, i, m) {
   return z;
 }
 
-// Mêmes couleurs que le radar (RainViewer, « Universal Blue »), rangées par intensité en mm/h
-// (relation de Marshall-Palmer entre l'écho radar et la pluie).
-const TEINTES = [[0.3, 136, 221, 238], [0.65, 0, 153, 204], [2.7, 0, 119, 170], [5.6, 255, 238, 0], [11.5, 255, 170, 0], [24, 255, 68, 0], [49, 193, 0, 0], [100, 255, 153, 255]];
-const COULEURS = (() => { // par dixième de mm en un quart d'heure, avec 4 pas entre deux
-  const t = new Uint8Array(255 * 4 * 3);
-  for (let k = 0; k < 255 * 4; k++) {
-    const r = Math.max(0.3, k / 4 * 0.4);
-    let a = 0; while (a < TEINTES.length - 2 && TEINTES[a + 1][0] < r) a++;
-    const A = TEINTES[a], B = TEINTES[a + 1], x = Math.max(0, Math.min(1, Math.log(r / A[0]) / Math.log(B[0] / A[0])));
-    for (let c = 0; c < 3; c++) t[k * 3 + c] = A[c + 1] + (B[c + 1] - A[c + 1]) * x;
-  }
-  return t;
-})();
 
-/** Calque Leaflet : dessine une image prévue, hachurée, avec son voile mauve. */
+/* ---------- images à dessiner ---------- */
+// Radar et prévision sont ramenés à une même forme : l'intensité en demi-dBZ (l'unité du radar) sur une grille
+// régulière en projection de la carte. { v, n (neige), p (voile), w, h, o, e (longitudes), a, b (haut et bas, 0 à 1) }
+const merc = lat => 0.5 - Math.asinh(Math.tan(lat * Math.PI / 180)) / (2 * Math.PI);
+const latitude = y => Math.atan(Math.sinh((0.5 - y) * 2 * Math.PI)) * 180 / Math.PI;
+const DBZ = Uint8Array.from({ length: 256 }, (_, q) => q && q < MANQUE ? Math.round(2 * 10 * Math.log10(200 * (q * 0.4) ** 1.6)) : 0);
+
+// Couleurs de RainViewer (« Universal Blue »), de 15 à 53 dBZ puis au-delà : elles servent à lire le radar et à dessiner.
+const PLUIE = "88ddee 6cd1eb 51c5e8 36bae5 1baee2 00a3e0 009ad5 0091ca 0088bf 007fb4 0077aa 0070a3 00699c 006295 005b8e 005588 005180 004e78 004a70 004768 ffee00 ffe000 ffd200 ffc500 ffb700 ffaa00 ff9f00 ff9500 ff8b00 ff8100 ff4400 f23600 e62800 d91b00 cd0d00 c10000 a80000 8f0000 760000 5d0000 ffaaff".split(" ").map(x => parseInt(x, 16));
+// neige : bleus dont le rouge baisse régulièrement (RainViewer, option « snow »)
+const ROUGE_NEIGE = [[10, 191], [15, 159], [20, 127], [35, 63], [50, 15], [55, 0]];
+const LECTURE = new Map(PLUIE.map((c, i) => [c, Math.min(55, 15 + i) * 2]));
+function plusProche(c) { // couleur légèrement changée par le navigateur
+  let m = 1e9, d = 0;
+  for (const [x, y] of LECTURE) { const e = Math.abs((x >> 16) - (c >> 16)) + Math.abs((x >> 8 & 255) - (c >> 8 & 255)) + Math.abs((x & 255) - (c & 255)); if (e < m) { m = e; d = y; } }
+  return LECTURE.size < 5000 && LECTURE.set(c, d), d;
+}
+function dbzNeige(r) { let i = 0; while (i < ROUGE_NEIGE.length - 2 && ROUGE_NEIGE[i + 1][1] > r) i++; const [d0, r0] = ROUGE_NEIGE[i], [d1, r1] = ROUGE_NEIGE[i + 1]; return d0 + (r0 - r) / (r0 - r1) * (d1 - d0); }
+
+/** Pixels d'une tuile du radar → intensité (demi-dBZ) et neige. Sous 10 dBZ, l'écho n'atteint presque jamais le sol. */
+export function decoder(px, v, n, w, x0, y0, t) {
+  for (let y = 0, k = 0; y < t; y++) for (let x = 0; x < t; x++, k += 4) {
+    if (px[k + 3] < 140) continue;
+    const r = px[k], g = px[k + 1], b = px[k + 2], j = (y0 + y) * w + x0 + x;
+    if (b > 250 && g > r + 40) { v[j] = Math.round(2 * dbzNeige(r)); n[j] = 255; }
+    else if (px[k + 3] < 250) v[j] = 2 * Math.round(10 + (px[k + 3] - 150) / 10); // échos faibles : un pas de transparence par dBZ
+    else { const c = r << 16 | g << 8 | b, d = LECTURE.get(c); v[j] = d === undefined ? plusProche(c) : d; }
+  }
+}
+/** Tuiles du radar qui couvrent une zone, au zoom 7 au plus (le plus fin de RainViewer), en 512 pixels. */
+export function tuiles(s, o, n, e, zoom) {
+  const z = Math.min(7, Math.max(3, Math.round(zoom))), N = 2 ** z, c = x => Math.max(0, Math.min(N - 1, Math.floor(x)));
+  return { z, x0: c((o + 180) / 360 * N), x1: c((e + 180) / 360 * N), y0: c(merc(n) * N), y1: c(merc(s) * N) };
+}
+async function tuile(u, signal, essais = 1) {
+  try {
+    const r = await fetch(u, { signal }); if (!r.ok) throw new Error("HTTP " + r.status);
+    return await createImageBitmap(await r.blob(), { colorSpaceConversion: "none" });
+  } catch (e) { if (!essais || signal?.aborted) throw e; return tuile(u, signal, essais - 1); }
+}
+export async function radar(base, t, signal) {
+  const T = 512, w = (t.x1 - t.x0 + 1) * T, h = (t.y1 - t.y0 + 1) * T, N = 2 ** t.z, v = new Uint8Array(w * h), n = new Uint8Array(w * h), L = [];
+  for (let y = t.y0; y <= t.y1; y++) for (let x = t.x0; x <= t.x1; x++) L.push((async () => {
+    const im = await tuile(`${base}/${T}/${t.z}/${x}/${y}/2/0_1.png`, signal), c = document.createElement("canvas"); c.width = c.height = T;
+    const g = c.getContext("2d", { willReadFrequently: true }); g.drawImage(im, 0, 0); im.close();
+    decoder(g.getImageData(0, 0, T, T).data, v, n, w, (x - t.x0) * T, (y - t.y0) * T, T);
+  })());
+  await Promise.all(L);
+  return { v: adoucir(v, w, h, 1), n: adoucir(n, w, h, 1), w, h, o: t.x0 / N * 360 - 180, e: (t.x1 + 1) / N * 360 - 180, a: t.y0 / N, b: (t.y1 + 1) / N };
+}
+/** Moyenne glissante sur (2r+1)² points : efface les marches des mailles de 1 km du radar. */
+function adoucir(a, w, h, r) {
+  const t = new Uint8Array(w * h), s = new Uint8Array(w * h), d = 2 * r + 1;
+  const passe = (x, y, n, l, pn, pl) => { for (let u = 0; u < n; u++) { const k = u * pn; let m = 0; for (let i = -r; i <= r; i++) m += x[k + Math.max(0, i) * pl];
+    for (let i = 0; i < l; i++) { y[k + i * pl] = m / d + 0.5; m += x[k + Math.min(l - 1, i + r + 1) * pl] - x[k + Math.max(0, i - r) * pl]; } } };
+  passe(a, t, h, w, w, 1); passe(t, s, w, h, 1, w);
+  return s;
+}
+/** Image prévue prête à dessiner, lignes remises à l'écartement de la carte ; F : une maille sur F (carte dézoomée). */
+export function prevue(im, voile, m, F = 1) {
+  const W = m.j1 - m.j0, H = m.i1 - m.i0, G = GRILLE, w = Math.floor(W / F), h = Math.floor(H / F), v = new Uint8Array(w * h), n = new Uint8Array(w * h), p = new Uint8Array(w * h);
+  const a = merc(G.lat + (m.i1 - 0.5) * G.pas), b = merc(G.lat + (m.i0 - 0.5) * G.pas), doux = adoucir(voile.map(x => x * 255), W, H, 3);
+  for (let y = 0; y < h; y++) {
+    const i = Math.max(0, Math.min(H - 1, Math.round((latitude(a + (y + 0.5) / h * (b - a)) - G.lat) / G.pas - m.i0)));
+    for (let x = 0, k = i * W, l = y * w; x < w; x++, k += F, l++) { v[l] = DBZ[im.q[k]]; n[l] = im.f[k] * 255; p[l] = doux[k]; }
+  }
+  return { v, n, p, w, h, o: G.lon + (m.j0 - 0.5) * G.pas, e: G.lon + (m.j0 + w * F - 0.5) * G.pas, a, b };
+}
+
+/* ---------- mouvement ---------- */
+/** Déplacement de la pluie entre deux images, par blocs d'environ 30 km : sert à la faire glisser au lieu de sauter.
+    Rend { bw, bh, d } : d = [dx, dy] par bloc, en fraction de la largeur et de la hauteur. */
+export function mouvement(A, B, minutes) {
+  const km = (A.e - A.o) / A.w * 111.3 * Math.cos(latitude((A.a + A.b) / 2) * Math.PI / 180), F = Math.max(1, Math.round(2.5 / km)), W = Math.floor(A.w / F), H = Math.floor(A.h / F);
+  const reduire = I => { const r = new Float32Array(W * H); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { let s = 0; for (let j = 0; j < F; j++) for (let i = 0; i < F; i++) s += Math.max(0, I.v[(y * F + j) * I.w + x * F + i] - 26); r[y * W + x] = s / (F * F); } return r; };
+  const a = reduire(A), b = reduire(B), R = Math.ceil(110 * minutes / 60 / (km * F)), T = 12, bw = Math.max(1, Math.ceil(W / T)), bh = Math.max(1, Math.ceil(H / T));
+  // écart moyen entre a et b décalé de (dx, dy), sur un rectangle
+  const ecart = (x0, y0, x1, y1, dx, dy, pas) => {
+    let s = 0, n = 0; x0 = Math.max(x0, -dx, 0); y0 = Math.max(y0, -dy, 0); x1 = Math.min(x1, W - dx, W); y1 = Math.min(y1, H - dy, H);
+    for (let y = y0; y < y1; y += pas) for (let x = x0, k = y * W, l = (y + dy) * W + dx; x < x1; x += pas) { s += Math.abs(a[k + x] - b[l + x]); n++; }
+    return n ? s / n : 1e9;
+  };
+  let gx = 0, gy = 0, min = 1e9; const gp = Math.max(1, Math.round(Math.sqrt(W * H) / 90));
+  for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) if (dx * dx + dy * dy <= R * R) { const c = ecart(0, 0, W, H, dx, dy, gp) * (1 + 0.002 * Math.hypot(dx, dy)); if (c < min) { min = c; gx = dx; gy = dy; } }
+  const U = new Float32Array(bw * bh * 3), r = Math.max(2, Math.round(R / 3));
+  for (let j = 0; j < bh; j++) for (let i = 0; i < bw; i++) {
+    const x0 = (i - 0.5) * T | 0, y0 = (j - 0.5) * T | 0, x1 = x0 + 2 * T, y1 = y0 + 2 * T; let m = 1e9, ux = gx, uy = gy, p = 0;
+    for (let y = Math.max(0, y0); y < Math.min(H, y1); y += 2) for (let x = Math.max(0, x0); x < Math.min(W, x1); x += 2) p += a[y * W + x] > 0 ? 1 : 0;
+    if (p > 8) for (let dy = gy - r; dy <= gy + r; dy++) for (let dx = gx - r; dx <= gx + r; dx++) { const c = ecart(x0, y0, x1, y1, dx, dy, 2) + 0.25 * Math.hypot(dx - gx, dy - gy); if (c < m) { m = c; ux = dx; uy = dy; } }
+    const k = (j * bw + i) * 3; U[k] = ux; U[k + 1] = uy; U[k + 2] = p;
+  }
+  // lissage entre blocs voisins, pondéré par la pluie qu'ils contiennent
+  const d = new Float32Array(bw * bh * 2);
+  for (let j = 0; j < bh; j++) for (let i = 0; i < bw; i++) {
+    let sx = gx * 4, sy = gy * 4, sp = 4;
+    for (let y = Math.max(0, j - 2); y <= Math.min(bh - 1, j + 2); y++) for (let x = Math.max(0, i - 2); x <= Math.min(bw - 1, i + 2); x++) { const k = (y * bw + x) * 3, p = U[k + 2] * Math.exp(-((x - i) ** 2 + (y - j) ** 2) / 2); sx += U[k] * p; sy += U[k + 1] * p; sp += p; }
+    d[(j * bw + i) * 2] = sx / sp * F / A.w; d[(j * bw + i) * 2 + 1] = sy / sp * F / A.h;
+  }
+  return { bw, bh, sx: bw * T * F / A.w, sy: bh * T * F / A.h, d };
+}
+
+/* ---------- dessin ---------- */
+// Couleurs dessinées, par dBZ : des bleus moins sombres que ceux de RainViewer, pour lire les villes à travers. Neige en rose.
+const TEINTES = [[[15, 0xbfe6f5], [20, 0x7cc8ec], [25, 0x3fa4dd], [30, 0x1f80c6], [34.5, 0x1669ae], [35, 0xffe94a], [40, 0xffb52e], [45, 0xff6a2b], [50, 0xd92525], [54, 0xa80f2e], [57, 0xff9dff]],
+  [[15, 0xfbd3ea], [25, 0xf29ccf], [35, 0xd95fae], [45, 0xa83088]]];
+const palette = () => { // ligne 0 : pluie, ligne 1 : neige ; une colonne par demi-dBZ
+  const t = new Uint8Array(256 * 2 * 4);
+  TEINTES.forEach((T, l) => { for (let k = 0; k < 256; k++) {
+    const d = Math.max(T[0][0], Math.min(T[T.length - 1][0], k / 2)); let i = 0; while (i < T.length - 2 && T[i + 1][0] <= d) i++;
+    const [d0, c0] = T[i], [d1, c1] = T[i + 1], x = (d - d0) / (d1 - d0);
+    for (const [n, o] of [[0, 16], [1, 8], [2, 0]]) t[(l * 256 + k) * 4 + n] = (c0 >> o & 255) + ((c1 >> o & 255) - (c0 >> o & 255)) * x;
+    t[(l * 256 + k) * 4 + 3] = 255;
+  } });
+  return t;
+};
+const VS = `#version 300 es
+in vec2 p;out vec2 q;void main(){q=p*.5+.5;gl_Position=vec4(p,0,1);}`;
+const FS = `#version 300 es
+precision highp float;
+in vec2 q;out vec4 c;
+uniform sampler2D A,B,M,P;
+uniform vec4 cadre;      // zone de l'écran dans l'image : origine, taille
+uniform vec2 taille,ecran,blocs;
+uniform float s,hach,voile,dpr,echelle;
+// lissage bicubique en quatre lectures : des contours ronds plutôt que des losanges
+vec4 lire(sampler2D t,vec2 u){
+  vec2 x=u*taille-.5,f=fract(x);x-=f;
+  vec2 f2=f*f,f3=f2*f,w0=(1.-f)*(1.-f)*(1.-f)/6.,w1=(4.-6.*f2+3.*f3)/6.,w2=(1.+3.*f+3.*f2-3.*f3)/6.,w3=f3/6.;
+  vec2 g0=w0+w1,g1=w2+w3,h0=(x-.5+w1/g0)/taille,h1=(x+1.5+w3/g1)/taille;
+  return (texture(t,h0)*g0.x+texture(t,vec2(h1.x,h0.y))*g1.x)*g0.y+(texture(t,vec2(h0.x,h1.y))*g0.x+texture(t,h1)*g1.x)*g1.y;
+}
+void main(){
+  vec2 e=vec2(q.x,1.-q.y),u=cadre.xy+e*cadre.zw;
+  if(u.x<0.||u.y<0.||u.x>1.||u.y>1.){c=vec4(0);return;}
+  vec4 k;
+  if(s<=0.)k=lire(A,u);
+  else{vec2 d=(texture(M,u/blocs).xy-.5019608)*2.*echelle;k=mix(lire(A,u-s*d),lire(B,u+(1.-s)*d),s);}
+  float n=k.r*255.;                                   // demi-dBZ
+  float a=smoothstep(25.,31.,n)*.94;
+  vec3 col=texture(P,vec2((n+.5)/256.,k.g>.5?.75:.25)).rgb;
+  vec2 px=e*ecran/dpr;
+  if(hach>.5){float t=abs(fract((px.x+px.y)/7.)-.5)*7./1.4142;a*=mix(.5,1.,smoothstep(.75-.5/dpr,.75+.5/dpr,t));}
+  c=vec4(col*a,a);
+  if(voile>.5){
+    float g=max(fwidth(k.b),1e-4),z=smoothstep(.5-g,.5+g,k.b),l=1.-smoothstep(.6,1.6,abs(k.b-.5)/g/dpr);
+    float v=max(z*.2,l*.75);vec3 m=vec3(.46,.33,.93);
+    c+=vec4(m*v,v)*(1.-c.a);
+  }
+}`;
+
+/** La carte peut-elle être dessinée par la carte graphique ? */
+export const possibleIci = () => { try { return !!document.createElement("canvas").getContext("webgl2"); } catch (e) { return false; } };
+
+/** Calque Leaflet : montrer(A, B, s, prevu) dessine l'image A, ou un instant s (0 à 1) entre A et B. */
 export function calque(pane) {
   const Calque = L.Layer.extend({
-    options: { pane, attribution: 'Prévision <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>' },
+    options: { pane, attribution: 'Radar <a href="https://www.rainviewer.com/" target="_blank" rel="noopener">RainViewer</a>, prévision <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>' },
     onAdd(map) {
-      this._c = L.DomUtil.create("canvas", "leaflet-zoom-hide", this.getPane());
-      map.on("moveend resize", this.dessiner, this);
+      const c = this._c = L.DomUtil.create("canvas", "leaflet-zoom-hide", this.getPane());
+      c.addEventListener("webglcontextlost", e => { e.preventDefault(); this._g = null; });
+      c.addEventListener("webglcontextrestored", () => { this._preparer(); this.dessiner(); });
+      this._preparer();
+      map.on("move moveend resize", this.dessiner, this);
       this.dessiner();
     },
-    onRemove(map) { map.off("moveend resize", this.dessiner, this); this._c.remove(); this._c = null; },
-    /** d : { q, z, m } ou null pour effacer */
-    montrer(d) { this._d = d; if (this._c) this.dessiner(); },
+    onRemove(map) { map.off("move moveend resize", this.dessiner, this); this._c.remove(); this._c = this._g = null; },
+    montrer(A, B, s, prevu) { this._d = A ? { A, B, s: B ? s : 0, prevu } : null; this.dessiner(); },
+    _preparer() {
+      const g = this._g = this._c.getContext("webgl2", { premultipliedAlpha: true, antialias: false }); if (!g) return;
+      const pr = g.createProgram();
+      for (const [t, src] of [[g.VERTEX_SHADER, VS], [g.FRAGMENT_SHADER, FS]]) { const x = g.createShader(t); g.shaderSource(x, src); g.compileShader(x); if (!g.getShaderParameter(x, g.COMPILE_STATUS) && !g.isContextLost()) throw new Error(g.getShaderInfoLog(x)); g.attachShader(pr, x); }
+      g.linkProgram(pr); g.useProgram(pr);
+      g.bindBuffer(g.ARRAY_BUFFER, g.createBuffer()); g.bufferData(g.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), g.STATIC_DRAW);
+      const p = g.getAttribLocation(pr, "p"); g.enableVertexAttribArray(p); g.vertexAttribPointer(p, 2, g.FLOAT, false, 0, 0);
+      this._u = n => g.getUniformLocation(pr, n); ["A", "B", "M", "P"].forEach((n, i) => g.uniform1i(this._u(n), i));
+      g.pixelStorei(g.UNPACK_ALIGNMENT, 1); this._tx = new Map();
+      this._texture(3, 256, 2, palette());
+    },
+    _texture(i, w, h, d) {
+      const g = this._g, t = g.createTexture(); g.activeTexture(g.TEXTURE0 + i); g.bindTexture(g.TEXTURE_2D, t);
+      g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, w, h, 0, g.RGBA, g.UNSIGNED_BYTE, d);
+      for (const [k, v] of [[g.TEXTURE_MIN_FILTER, g.LINEAR], [g.TEXTURE_MAG_FILTER, g.LINEAR], [g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE], [g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE]]) g.texParameteri(g.TEXTURE_2D, k, v);
+      return t;
+    },
+    // textures des dernières images seulement : une zone entière pèse jusqu'à 20 Mo
+    _lier(i, cle, faire) {
+      const g = this._g; let t = this._tx.get(cle);
+      if (t) { this._tx.delete(cle); g.activeTexture(g.TEXTURE0 + i); g.bindTexture(g.TEXTURE_2D, t); } else t = faire(i);
+      this._tx.set(cle, t);
+      for (const [k, x] of this._tx) { if (this._tx.size <= 6) break; g.deleteTexture(x); this._tx.delete(k); }
+    },
     dessiner() {
-      const c = this._c, map = this._map, d = this._d;
+      const c = this._c, g = this._g, map = this._map, d = this._d;
       if (!c || !map) return;
       c.style.display = d ? "" : "none";
-      if (!d) return;
-      // 15 % de marge tout autour : la carte ne se vide pas dès qu'on la fait glisser
-      const T = map.getSize(), W = Math.round(T.x * 1.3), H = Math.round(T.y * 1.3), o = L.point(-Math.round(T.x * 0.15), -Math.round(T.y * 0.15));
-      const dpr = Math.min(2, window.devicePixelRatio || 1), E = 2, w = Math.ceil(W / E), h = Math.ceil(H / E);
-      L.DomUtil.setPosition(c, map.containerPointToLayerPoint(o));
-      if (c.width !== W * dpr || c.height !== H * dpr) { c.width = W * dpr; c.height = H * dpr; c.style.width = W + "px"; c.style.height = H + "px"; }
-      const { m, q, z } = d, nx = m.j1 - m.j0, ny = m.i1 - m.i0, G = GRILLE;
-      const pluie = new ImageData(w, h), pale = new ImageData(w, h), P = pluie.data, Z = pale.data;
-      const X = Float32Array.from({ length: w }, (_, x) => (map.containerPointToLatLng([o.x + (x + 0.5) * E, 0]).lng - G.lon) / G.pas - m.j0);
-      const v = k => q[k] === MANQUE ? 0 : q[k];
-      for (let y = 0; y < h; y++) {
-        const Y = (map.containerPointToLatLng([0, o.y + (y + 0.5) * E]).lat - G.lat) / G.pas - m.i0, i = Math.floor(Y), fy = Y - i;
-        if (i < 0 || i >= ny - 1) continue;
-        for (let x = 0; x < w; x++) {
-          const j = Math.floor(X[x]), fx = X[x] - j;
-          if (j < 0 || j >= nx - 1) continue;
-          const k = i * nx + j, p = (y * w + x) * 4, a = (1 - fx) * (1 - fy), b = fx * (1 - fy), e = (1 - fx) * fy, f = fx * fy;
-          if (z && z[k] * a + z[k + 1] * b + z[k + nx] * e + z[k + nx + 1] * f >= 0.5) { Z[p] = 146; Z[p + 1] = 118; Z[p + 2] = 255; Z[p + 3] = 255; }
-          const r = v(k) * a + v(k + 1) * b + v(k + nx) * e + v(k + nx + 1) * f;
-          if (r >= 0.75) { const t = Math.round(r * 4) * 3; P[p] = COULEURS[t]; P[p + 1] = COULEURS[t + 1]; P[p + 2] = COULEURS[t + 2]; P[p + 3] = 255; }
-        }
+      if (!d || !g || g.isContextLost()) return;
+      const T = map.getSize(), dpr = Math.min(3, window.devicePixelRatio || 1), W = Math.round(T.x * dpr), H = Math.round(T.y * dpr), I = d.A;
+      if (!W || !H) return;
+      L.DomUtil.setPosition(c, map.containerPointToLayerPoint([0, 0]));
+      if (c.width !== W || c.height !== H) { c.width = W; c.height = H; c.style.width = T.x + "px"; c.style.height = T.y + "px"; }
+      g.viewport(0, 0, W, H);
+      const image = I => i => { const t = new Uint8Array(I.w * I.h * 4); for (let k = 0, l = 0; k < I.v.length; k++, l += 4) { t[l] = I.v[k]; t[l + 1] = I.n[k]; t[l + 2] = I.p ? I.p[k] : 0; } return this._texture(i, I.w, I.h, t); };
+      this._lier(0, I, image(I));
+      let s = d.s, e = 0;
+      if (s > 0) {
+        const M = I.mouv || (I.mouv = mouvement(I, d.B, d.prevu ? 15 : 10));
+        for (const x of M.d) e = Math.max(e, Math.abs(x));
+        e = e || 1e-6;
+        this._lier(1, d.B, image(d.B));
+        this._lier(2, M, i => { const t = new Uint8Array(M.bw * M.bh * 4); for (let k = 0; k < M.bw * M.bh; k++) { t[k * 4] = Math.round(128 + 127 * M.d[k * 2] / e); t[k * 4 + 1] = Math.round(128 + 127 * M.d[k * 2 + 1] / e); } return this._texture(i, M.bw, M.bh, t); });
+        g.uniform2f(this._u("blocs"), M.sx, M.sy);
       }
-      const g = c.getContext("2d"), T1 = this._t1 ||= document.createElement("canvas"), T2 = this._t2 ||= document.createElement("canvas");
-      T1.width = T2.width = w; T1.height = T2.height = h;
-      T1.getContext("2d").putImageData(pluie, 0, 0); T2.getContext("2d").putImageData(pale, 0, 0);
-      g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = "source-over"; g.clearRect(0, 0, c.width, c.height);
-      g.scale(dpr, dpr); g.imageSmoothingEnabled = true;
-      // la pluie, creusée de hachures : un aplat serait pris pour du radar
-      g.globalAlpha = 1; g.drawImage(T1, 0, 0, W, H);
-      g.globalCompositeOperation = "destination-out"; g.globalAlpha = 0.72; g.lineWidth = 2.6; g.beginPath();
-      for (let x = -H; x < W; x += 7) { g.moveTo(x, H); g.lineTo(x + H, 0); }
-      g.stroke();
-      g.globalCompositeOperation = "destination-over"; g.globalAlpha = 0.24; g.drawImage(T2, 0, 0, W, H);
-      g.globalAlpha = 1; g.globalCompositeOperation = "source-over";
+      const hg = map.containerPointToLatLng([0, 0]), bd = map.containerPointToLatLng([T.x, T.y]), y0 = merc(hg.lat), y1 = merc(bd.lat), lx = I.e - I.o, ly = I.b - I.a;
+      g.uniform4f(this._u("cadre"), (hg.lng - I.o) / lx, (y0 - I.a) / ly, (bd.lng - hg.lng) / lx, (y1 - y0) / ly);
+      g.uniform2f(this._u("taille"), I.w, I.h); g.uniform2f(this._u("ecran"), W, H);
+      for (const [n, x] of [["s", s], ["hach", d.prevu ? 1 : 0], ["voile", d.prevu ? 1 : 0], ["dpr", dpr], ["echelle", e]]) g.uniform1f(this._u(n), x);
+      g.drawArrays(g.TRIANGLES, 0, 3);
     }
   });
   return new Calque();
