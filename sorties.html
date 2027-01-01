@@ -36,7 +36,7 @@
 (function(){
   "use strict";
   // <dict-v>
-  const DICT_V = {"en":"01bd335dcd","es":"7c3a8cd136"};
+  const DICT_V = {"en":"9d765c6821","es":"54d301d3b1"};
   // </dict-v>
   const LANGS = ["fr","en","es"];
   const NAMES = {fr:"Français",en:"English",es:"Español"};
@@ -832,7 +832,7 @@ main{padding-block:56px 80px}
 
 /* Liens réservés et visites. « Suivi en direct » n'apparaît dans le menu que pour l'admin (admin.html) et pour
    ceux qui ont ouvert un lien de partage ; « Admin » seulement pour l'admin.
-   Visites : une page vue = un envoi à la fonction visite de Supabase (page, site d'où l'on vient, matériel et navigateur ;
+   Visites : une page vue = un envoi à la fonction visite de Supabase (page, site d'où l'on vient, matériel, système et navigateur ;
    le pays vient de la connexion). L'adresse IP n'est jamais enregistrée. Ni cookie ni identifiant. Rien n'est envoyé pour l'admin,
    ni si le navigateur demande à ne pas être suivi, ni après « Ne pas compter mes visites » (mentions légales). */
 (function(){
@@ -849,16 +849,40 @@ main{padding-block:56px 80px}
     const maj=()=>{b.textContent=refus()?"Vos visites ne sont pas comptées":"Ne pas compter mes visites";b.disabled=refus()};
     b.addEventListener("click",()=>{try{localStorage.setItem("sans-mesure","1")}catch(e){}maj()});maj();
   }
-  const noter=()=>{
+  // Version du système, sans deviner : Safari 26 annonce toujours iOS 18.6 ou 18.7, tous les Mac macOS 10.15,
+  // Chrome Android 10 et Windows 10. La vraie version vient alors du numéro de Safari (iPhone, iPad) ou, dans Chrome
+  // et Edge, de userAgentData. Sinon, rien.
+  async function systeme(ua,m){
+    const court=v=>{const [a,b]=String(v).split(".");return +a===10&&+b?a+"."+b:String(+a)};
+    if(m==="iPhone"||m==="iPad"){
+      const nom=m==="iPad"?"iPadOS ":"iOS ",v=/Version\/(\d+)/.exec(ua),o=/OS (\d+)_(\d+)/.exec(ua);
+      if(v&&!/CriOS|FxiOS|EdgiOS|OPT\//.test(ua))return nom+v[1];
+      return o&&!(+o[1]===18&&+o[2]>=6)&&!/Mac OS X 10_15/.test(ua)?nom+o[1]:"";
+    }
+    const d=navigator.userAgentData;
+    if(d&&d.getHighEntropyValues){
+      let v="";try{v=(await Promise.race([d.getHighEntropyValues(["platformVersion"]),new Promise(x=>setTimeout(x,1000,{}))])).platformVersion||""}catch(e){}
+      const n=parseInt(v,10);
+      if(m==="Mac"&&n>=10)return "macOS "+court(v);
+      if(m==="PC Windows"&&n>0)return "Windows "+(n>=13?11:10);
+      if(/Android/.test(m)&&n>0)return "Android "+n;
+      if(m==="Chromebook"&&n>0)return "ChromeOS "+n;
+      return "";
+    }
+    const a=/Android (\d+)/.exec(ua);
+    return a&&/Firefox/.test(ua)?"Android "+a[1]:"";
+  }
+  const noter=async()=>{
     if(admin||refus()||navigator.webdriver||ici==="/admin.html"||!/(^|\.)lameteoducyclo\.fr$/.test(location.hostname))return;
     let de=null;try{const h=new URL(document.referrer).hostname.replace(/^www\./,"");if(h!==location.hostname.replace(/^www\./,""))de=h}catch(e){}
     const ua=navigator.userAgent,touche=navigator.maxTouchPoints>1;
     const materiel=/iPhone|iPod/.test(ua)?"iPhone":/iPad/.test(ua)||(/Macintosh/.test(ua)&&touche)?"iPad":/Macintosh/.test(ua)?"Mac":/Android/.test(ua)?(/Mobile/.test(ua)?"Téléphone Android":"Tablette Android"):/Windows/.test(ua)?"PC Windows":/CrOS/.test(ua)?"Chromebook":/Linux/.test(ua)?"PC Linux":"Autre";
     const navigateur=/Edg(e|A|iOS)?\//.test(ua)?"Edge":/OPR\/|OPT\//.test(ua)?"Opera":/SamsungBrowser/.test(ua)?"Samsung Internet":/DuckDuckGo|Ddg\//.test(ua)?"DuckDuckGo":/Firefox|FxiOS/.test(ua)?"Firefox":/Chrome|CriOS/.test(ua)?"Chrome":/Safari/.test(ua)||/iPhone|iPad/.test(ua)?"Safari":"Autre";
     const appli=matchMedia("(display-mode: standalone)").matches||navigator.standalone===true;
+    const sys=await systeme(ua,materiel);
     fetch("https://yqnwmujxpljskdphzykc.supabase.co/rest/v1/rpc/visite",{method:"POST",keepalive:true,
       headers:{apikey:"sb_publishable_7kTx34QgpiB0oB-MIZLuWQ_evu2y_03","Content-Type":"application/json"},
-      body:JSON.stringify({page:ici.replace(/index\.html$/,""),provenance:de,appareil:materiel+" · "+navigateur+(appli?" · appli":"")})}).catch(()=>{});
+      body:JSON.stringify({page:ici.replace(/index\.html$/,""),provenance:de,appareil:materiel+(sys?" · "+sys:"")+" · "+navigateur+(appli?" · appli":"")})}).catch(()=>{});
   };
   // après la page et la météo : la mesure ne retarde rien
   const plus_tard=()=>setTimeout(noter,1500);
