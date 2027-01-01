@@ -164,7 +164,7 @@ async function fetchPoints(pts,date,days,monts){
   const quarts=dd===0?fetchQuarts(pts,date,days):null;
   const ciel=model==="meteofrance_seamless"?fetchCiel(pts,date,isoDay(ed)):null;
   // en France, tout est croisé avec ICON et ECMWF jusqu'à 6 jours (js/modeles.js) ; en montagne ailleurs, la température seulement
-  const loin=fin>3,croise=fr&&window.Modeles&&fin<=Modeles.JOURS?Modeles.autres(u):null;
+  const loin=fin>3,croise=fr&&window.Modeles&&fin<=Modeles.JOURS?Modeles.autres(u,{},loin):null;
   const duo=!croise&&monts&&deuxModeles(pts,isoDay(ed))?fetchMonts(pts,isoDay(pv),isoDay(ed),model):null;
   const rep=await Previsions.lire(u);
   let js=rep.json;if(!Array.isArray(js))js=[js];

@@ -120,14 +120,14 @@ Après une analyse, « Me prévenir » surveille la sortie jusqu'au départ. Sur
 
 ## Modèles croisés (France, jusqu'à 6 jours)
 
-`js/modeles.js` (accueil, analyse, comparateur, copié dans le service d'alertes) croise plusieurs prévisions : `autres(u)` relit la même demande dans ICON (`icon_seamless`) et ECMWF (`ecmwf_ifs`) en un seul appel (facultatif, 5 s : sans réponse, la prévision de base seule, et la source affichée le dit), `croiser()` mélange, `jours()` en tire les journées de l'accueil.
+`js/modeles.js` (accueil, analyse, comparateur, copié dans le service d'alertes) croise plusieurs prévisions : `autres(u)` relit la même demande dans ICON (`icon_seamless`) et ECMWF (`ecmwf_ifs`) et, de 4 à 6 jours, dans le modèle à intelligence artificielle d'ECMWF (`ecmwf_aifs025_single`), en un seul appel (facultatif, 5 s : sans réponse, la prévision de base seule, et la source affichée le dit), `croiser()` mélange, `jours()` en tire les journées de l'accueil.
 
 - Jusqu'à 3 jours : Météo-France (`meteofrance_seamless`) et ICON à parts égales, pour quatre cinquièmes ; ECMWF pour un cinquième (`EUROPE`). En montagne, ICON compte deux fois plus que Météo-France pour la température et la pluie, là où sa maille est de 2 km.
-- De 4 à 6 jours : ICON et ECMWF à parts égales. Au-delà, le meilleur modèle d'Open-Meteo, seul.
+- De 4 à 6 jours : ICON, ECMWF (IFS) et ECMWF à intelligence artificielle (AIFS), un tiers chacun ; AIFS ne donne pas de rafales. Au-delà, le meilleur modèle d'Open-Meteo, seul.
 - Vent et rafales : moyenne × 1,05 (`VENT`), car la moyenne seule est trop faible. Direction : celle de la somme des vents.
 - Temps affiché : d'accord avec la pluie retenue (0,1 mm) ; un orage ou du brouillard dans un seul modèle suffit.
 - Orage, jusqu'à 3 jours (`orageux()`) : aussi dès que l'air est instable (CAPE ≥ 400 J/kg dans les 4 dernières heures, chez Météo-France ou ICON) et que la pluie retenue atteint 0,1 mm.
-- Accueil, 7 jours : les 3 premiers sont tirés des heures affichées au-dessus, les suivants d'ICON et d'ECMWF.
+- Accueil, 7 jours : les 3 premiers sont tirés des heures affichées au-dessus, les suivants d'ICON et des deux modèles d'ECMWF.
 - Restent de Météo-France seul : la pluie au quart d'heure des 6 prochaines heures, la pluie du moment, les nuages. Hors de France, rien ne change.
 - Alertes : tous les modèles sont lus en une seule demande, pour ne jamais passer d'une règle à l'autre.
 
@@ -146,6 +146,25 @@ Passages complets de 12 h UTC gardés par Open-Meteo (`data_run` sur S3), d'octo
 Au-dessus de 800 m, même sens : rafales 9,6 → 9,3 km/h à 2 jours, pluie mieux vue à toutes les échéances, température 1,83 → 1,57 °C à 5 jours ; vent et température ne bougent pas avant 3 jours. Le premier bon créneau sec en profite un peu : heure d'arrivée de la pluie juste à une heure près dans 37 % des cas à 2 jours, contre 34 %.
 
 Limites : deux mois d'automne seulement ; 6 jours n'a pas pu être mesuré, la règle de 4 et 5 jours y est prolongée.
+
+#### Autres modèles essayés
+
+Mêmes passages et mêmes stations, puis décembre 2026, qui n'a pas servi au réglage. Ajout du modèle à intelligence artificielle d'ECMWF (AIFS) pour un tiers, de 4 à 6 jours, stations sous 600 m :
+
+| Avant → maintenant | 4 jours, oct.-nov. | 4 jours, déc. | 5 jours, oct.-nov. | 5 jours, déc. |
+|---|---|---|---|---|
+| Température, erreur en °C | 1,14 → 1,10 | 1,22 → 1,14 | 1,19 → 1,13 | 1,32 → 1,24 |
+| Vent moyen, erreur en km/h | 4,0 → 3,8 | 4,0 → 3,8 | 4,6 → 4,3 | 4,4 → 4,1 |
+| Jours de pluie annoncés | 82 → 88 % | 75 → 82 % | 73 → 84 % | 66 → 78 % |
+| Annoncés à tort, part des annonces | 48 → 52 % | 50 → 51 % | 44 → 43 % | 60 → 59 % |
+
+Au-dessus de 800 m, la pluie y gagne aussi, mais ni le vent ni la température de façon sûre : `js/montagne.js` ne s'en sert pas pour les sommets. Avant, le gain est nul le lendemain et de 1 à 5 % à 3 jours : la règle des 3 premiers jours ne change pas.
+
+Non retenus :
+
+- Met Office (UKMO, 10 km) : 1 à 2 % d'erreur en moins sur le vent une fois AIFS compté, et les sommets y perdent ; licence CC BY-SA.
+- États-Unis (GFS), Canada (GEM) et Japon (JMA) : 3 % de gain au mieux, souvent rien, et rafales à 4 et 5 jours moins bonnes avec GFS et GEM. Canada : vent des sommets dégradé. GFS et JMA essayés sur octobre et novembre seulement.
+- Danemark (HARMONIE, 2 km), à 1 et 2 jours : 2 à 4 % de moins sur les rafales, mais température moins bonne en décembre.
 
 ### Orages
 

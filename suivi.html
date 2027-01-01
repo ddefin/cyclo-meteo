@@ -35,7 +35,7 @@
 (function(){
   "use strict";
   // <dict-v>
-  const DICT_V = {"en":"049e427857","es":"74ddb08f0b"};
+  const DICT_V = {"en":"6ad70eba25","es":"81612e4dc0"};
   // </dict-v>
   const LANGS = ["fr","en","es"];
   const NAMES = {fr:"Français",en:"English",es:"Español"};
@@ -762,11 +762,12 @@ window.Previsions=(function(){
 </script><!-- </inclus> -->
 <!-- <inclus js/modeles.js> --><script>
 /* Plusieurs modèles valent mieux qu'un. En France, jusqu'à 3 jours : Météo-France et le service météo allemand (ICON) à parts
-   égales, et le centre européen (ECMWF) pour un cinquième ; de 4 à 6 jours : ICON et ECMWF à parts égales.
+   égales, et le centre européen (ECMWF) pour un cinquième ; de 4 à 6 jours : ICON et les deux modèles d'ECMWF,
+   le classique (IFS) et celui à intelligence artificielle (AIFS), à parts égales.
    Règles choisies sur les relevés de stations françaises (voir README). */
 window.Modeles=(function(){
   "use strict";
-  const MF="meteofrance_seamless",ICON="icon_seamless",IFS="ecmwf_ifs",VARS=["temperature_2m","apparent_temperature","precipitation","weather_code","wind_speed_10m","wind_direction_10m","wind_gusts_10m"];
+  const MF="meteofrance_seamless",ICON="icon_seamless",IFS="ecmwf_ifs",AIFS="ecmwf_aifs025_single",VARS=["temperature_2m","apparent_temperature","precipitation","weather_code","wind_speed_10m","wind_direction_10m","wind_gusts_10m"];
   // la moyenne des vents est 5 % trop faible, et celle des rafales adoucit les plus fortes : ICON souffle moins fort que les anémomètres
   const VENT=1.05,EUROPE=1/5,JOURS=6;
   // orage : air instable (CAPE, J/kg) dans les 4 dernières heures et pluie retenue (mm)
@@ -782,12 +783,12 @@ window.Modeles=(function(){
   }
   // Orage possible à l'heure i : les codes de temps n'en voient que deux sur cinq. H : tableaux horaires des modèles à maille fine
   const orageux=(H,i,eau)=>eau>=PLUIE&&H.some(h=>h&&h.cape&&[i-3,i-2,i-1,i].some(k=>k>=0&&h.cape[k]>=CAPE));
-  // h : tableaux horaires de la prévision de base (Météo-France, ou le meilleur modèle si loin), X : {icon, ifs} aux mêmes
+  // h : tableaux horaires de la prévision de base (Météo-France, ou le meilleur modèle si loin), X : {icon, ifs, aifs} aux mêmes
   // heures (voir autres), part : poids d'ICON face à Météo-France pour la température et la pluie, loin : 4 à 6 jours.
   // Renvoie de nouveaux tableaux ; une valeur absente d'un modèle est lue dans les autres.
   function croiser(h,X,part=1/2,loin=false){
-    const b=X&&X.icon,f=X&&X.ifs;if(!b||!b.time||!h.time||b.time[0]!==h.time[0])return h;
-    const S=p=>loin?[[b,1/2],[f,1/2]]:[[h,(1-p)*(1-EUROPE)],[b,p*(1-EUROPE)],[f,EUROPE]],lu=(m,k,i)=>m&&m[k]?m[k][i]:null;
+    const b=X&&X.icon,f=X&&X.ifs,g=X&&X.aifs;if(!b||!b.time||!h.time||b.time[0]!==h.time[0])return h;
+    const S=p=>loin?[[b,1],[f,1],[g,1]]:[[h,(1-p)*(1-EUROPE)],[b,p*(1-EUROPE)],[f,EUROPE]],lu=(m,k,i)=>m&&m[k]?m[k][i]:null;
     const o={...h};for(const k in h)if(k!=="time"&&b[k]&&!VARS.includes(k))o[k]=h[k].map((x,i)=>ok(x)?x:b[k][i]??x);
     const moy=(k,p,fort=1)=>{if(h[k])o[k]=h[k].map((x,i)=>{let s=0,q=0,n=0;
       for(const [m,w] of S(p)){const y=lu(m,k,i);if(ok(y)){s+=y*w;q+=w;n++}}
@@ -802,7 +803,7 @@ window.Modeles=(function(){
       return Math.hypot(s,c)>0.1?(Math.atan2(s,c)*180/Math.PI+360)%360:seul});
     const W="weather_code";
     if(h[W])o[W]=h[W].map((x,i)=>{const eau=o.precipitation?o.precipitation[i]:0,y=lu(b,W,i),z=lu(f,W,i);
-      if(loin)return temps(ok(y)?y:x,z,eau);
+      if(loin){const c=temps(ok(y)?y:x,z,eau),a=lu(g,W,i);return eau>=0.1&&!tombe(c)&&c<95&&tombe(a)?a:c}
       const c=temps(x,y,eau);if(c>=95)return c;
       if(orageux([h,b],i,eau))return 95;
       return eau>=0.1&&!tombe(c)&&tombe(z)?z:c});
@@ -833,17 +834,17 @@ window.Modeles=(function(){
     }
     return J;
   }
-  // Même demande que u, lue dans ICON et ECMWF : {icon, ifs} par lieu, en prévision horaire. Facultatif : null en cas d'échec ou après 5 s.
-  async function autres(u,change={}){
+  // Même demande que u, lue dans ICON et ECMWF : {icon, ifs} par lieu, et aifs si loin, en prévision horaire. Facultatif : null en cas d'échec ou après 5 s.
+  async function autres(u,change={},loin=false){
     const v=new URL(u),q=v.searchParams;for(const k of ["current","daily","minutely_15","forecast_minutely_15"])q.delete(k);
-    q.set("hourly",VARS.join(",")+",cape");q.set("models",ICON+","+IFS);for(const k in change)q.set(k,change[k]);
+    q.set("hourly",VARS.join(",")+",cape");q.set("models",[ICON,IFS,...(loin?[AIFS]:[])].join(","));for(const k in change)q.set(k,change[k]);
     const c=new AbortController(),to=setTimeout(()=>c.abort(),5000);
     // Open-Meteo ajoute le nom du modèle à chaque variable quand il y en a plusieurs
     const un=(h,m)=>{const o={time:h.time};for(const k in h)if(k.endsWith("_"+m))o[k.slice(0,-m.length-1)]=h[k];return o};
-    try{const r=await fetch(v,{signal:c.signal});if(!r.ok)return null;return [].concat(await r.json()).map(j=>({icon:un(j.hourly,ICON),ifs:un(j.hourly,IFS)}))}
+    try{const r=await fetch(v,{signal:c.signal});if(!r.ok)return null;return [].concat(await r.json()).map(j=>({icon:un(j.hourly,ICON),ifs:un(j.hourly,IFS),...(loin?{aifs:un(j.hourly,AIFS)}:{})}))}
     catch(e){return null}finally{clearTimeout(to)}
   }
-  return {croiser,actuel,autres,jours,orageux,MF,ICON,IFS,EUROPE,JOURS};
+  return {croiser,actuel,autres,jours,orageux,MF,ICON,IFS,AIFS,EUROPE,JOURS};
 })();
 </script><!-- </inclus> -->
 <script>
