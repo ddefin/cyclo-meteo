@@ -30,7 +30,7 @@
 (function(){
   "use strict";
   // <dict-v>
-  const DICT_V = {"en":"9d765c6821","es":"54d301d3b1"};
+  const DICT_V = {"en":"1ede6ccb61","es":"ece5e15491"};
   // </dict-v>
   const LANGS = ["fr","en","es"];
   const NAMES = {fr:"Français",en:"English",es:"Español"};
@@ -367,6 +367,17 @@ a{color:var(--accent);text-underline-offset:3px}
   .site nav a{padding:14px 12px;font-size:1.05rem}
   .site .wrap{gap:10px}
 }
+/* liens réservés en plus (suivi, admin) : le menu passe en bouton plus tôt, sinon l'en-tête s'élargit */
+.site.long .wrap{max-width:1320px}
+@media (max-width:1339px){
+  .site.long .menu-btn{display:grid}
+  .site.long nav{position:fixed;inset:calc(64px + env(safe-area-inset-top,0px)) 0 auto 0;background:var(--bg);border-bottom:1px solid var(--line);padding:12px 20px 20px;transform:translateY(-8px);opacity:0;pointer-events:none;transition:opacity .2s,transform .2s var(--ease)}
+  .site.long nav.open{opacity:1;transform:none;pointer-events:auto}
+  .site.long nav ul{flex-direction:column;gap:2px}
+  .site.long nav a{padding:14px 12px;font-size:1.05rem}
+  .site.long .wrap{gap:10px}
+}
+@media (max-width:1339px){.site.long .lang-pick{margin-left:auto}}
 
 /* --- choix de la langue (js/i18n.js) : petit drapeau dans l'en-tête --- */
 .lang-pick{position:relative;flex:none}

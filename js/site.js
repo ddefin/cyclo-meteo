@@ -121,6 +121,7 @@
     const li=(h,t)=>{const l=document.createElement("li"),a=document.createElement("a");a.href=h;a.textContent=t;if(ici==="/"+h)a.setAttribute("aria-current","page");l.append(a);cta.parentNode.before(l)};
     if(admin||lire("suivi"))li("suivi.html","Suivi en direct");
     if(admin)li("admin.html","Admin");
+    if(admin||lire("suivi"))cta.closest(".site").classList.add("long");
   }
   const refus=()=>lire("sans-mesure")==="1"||navigator.globalPrivacyControl===true||navigator.doNotTrack==="1";
   const b=document.getElementById("mesure");

@@ -49,7 +49,7 @@ const PAGES={
   "comparer.html":["js/i18n.js","css/site.css","js/site.js","js/chaussee.js","js/previsions.js","js/modeles.js","js/parcours.js"],
   "hors-ligne.html":["js/i18n.js","css/site.css"],
   "sorties.html":["js/i18n.js","css/site.css","js/site.js"],
-  "suivi.html":["js/i18n.js","css/site.css","js/site.js"],
+  "suivi.html":["js/i18n.js","css/site.css","js/site.js","js/previsions.js","js/modeles.js"],
   "admin.html":["js/i18n.js","css/site.css","js/site.js"],
   "mentions-legales.html":["js/i18n.js","css/site.css","js/site.js"]
 };
