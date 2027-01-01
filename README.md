@@ -60,7 +60,7 @@ Après une analyse, « Me prévenir » surveille la sortie jusqu'au départ. Sur
 - `supabase/migrations` : tables dans le schéma `prive`, absent de l'API publique. La clé privée VAPID et le secret de la tâche planifiée naissent dans la base et n'en sortent pas : rien de secret dans ce dépôt.
 - Rythme : une tâche `pg_cron` passe toutes les 10 min ; chaque sortie est relue toutes les 3 h, puis toutes les heures à moins de 24 h du départ, puis toutes les 30 min à moins de 6 h. Pas de message entre 22 h et 6 h, sauf départ dans moins de 4 h.
 - Une alerte part quand un palier est franchi nettement par rapport à la dernière situation annoncée : pluie 0,3 / 2 / 6 mm (et au moins 0,5 mm d'écart), rafales 45 / 60 / 75 km/h (et au moins 8 km/h d'écart), ressenti maxi 30 / 35 / 40 °C (et au moins 2 °C d'écart), givre ou verglas qui apparaît ou disparaît, orage, brouillard ou neige possible pendant au moins 20 min du parcours ; vigilance Météo-France qui passe en orange ou en rouge, change de niveau ou se termine, dans les départements traversés aux heures de passage (la fin d'un phénomène n'est annoncée que s'il n'en reste rien).
-- En montagne : chaque point porte l'altitude du tracé (`z`), et les sommets (`col` : 2 si une descente suit, 1 sinon) sont jugés à part, à l'heure de passage, avec les règles de « Cols et sommets ». Dès qu'un point dépasse 600 m, Météo-France et ICON sont lus en une seule demande : si elle échoue, rien n'est jugé et le service réessaie 10 min plus tard, pour ne pas passer d'une règle à l'autre. Les rafales, la neige, l'orage et le verglas d'un sommet comptent dans les mêmes paliers que le reste, et le message donne l'altitude du sommet. S'y ajoute le froid aux sommets : ressenti ≤ 0 puis ≤ -10 °C (et au moins 2 °C d'écart), en descendant à 35 km/h. Neige sous 0,3 mm/h, ou neige et orage à une heure du passage : ni apparition ni disparition. Une sortie enregistrée sans altitude est jugée comme avant.
+- En montagne : chaque point porte l'altitude du tracé (`z`), et les sommets (`col` : 2 si une descente suit, 1 sinon) sont jugés à part, à l'heure de passage, avec les règles de « Cols et sommets ». Tous les modèles sont lus en une seule demande : si elle échoue, rien n'est jugé et le service réessaie 10 min plus tard, pour ne pas passer d'une règle à l'autre. Les rafales, la neige, l'orage et le verglas d'un sommet comptent dans les mêmes paliers que le reste, et le message donne l'altitude du sommet. S'y ajoute le froid aux sommets : ressenti ≤ 0 puis ≤ -10 °C (et au moins 2 °C d'écart), en descendant à 35 km/h. Neige sous 0,3 mm/h, ou neige et orage à une heure du passage : ni apparition ni disparition. Une sortie enregistrée sans altitude est jugée comme avant.
 - Ordre de mise en ligne : le service d'abord, le site ensuite (l'ancien service refuse plus de 8 points).
 - Tests : `node --test tools/alertes/test.mjs`.
 
@@ -95,14 +95,49 @@ Après une analyse, « Me prévenir » surveille la sortie jusqu'au départ. Sur
 - Accueil : verdict « Verglas » ou « Givre » dans le compteur, état de la route sous la pluie, badges VERGLAS / GIVRE sur les heures concernées, heures écartées du meilleur créneau, conseil de tenue.
 - Analyse : les heures de passage viennent d'un modèle à effort constant (puissance calée sur la vitesse sur le plat sans vent et le poids cycliste + vélo, CdA 0,36, Crr 0,0055, vent à 10 m × 0,75, descentes plafonnées à 55 km/h). Chaque heure de départ est recalculée avec le vent de son heure. On en tire : le temps que coûte (ou fait gagner) le vent, l'énergie dépensée, la colonne « Route » des tronçons, les descentes sur route mouillée, la tuile « Chaussée », et pour une boucle la comparaison avec l'autre sens (bouton « Analyser dans l'autre sens »). Le bloc « Boire et manger » donne l'eau (selon la température moyenne), les bidons, les glucides et l'énergie.
 
-## Deux modèles croisés (France, jusqu'à 3 jours)
+## Modèles croisés (France, jusqu'à 6 jours)
 
-`js/modeles.js` (accueil, analyse, comparateur, copié dans le service d'alertes) croise la prévision de Météo-France (`meteofrance_seamless`) avec ICON (`icon_seamless`) : `icon(u)` relit la même demande dans ICON (facultatif, 4 s : sans réponse, Météo-France seul, et la source affichée le dit), `croiser()` mélange.
+`js/modeles.js` (accueil, analyse, comparateur, copié dans le service d'alertes) croise plusieurs prévisions : `autres(u)` relit la même demande dans ICON (`icon_seamless`) et ECMWF (`ecmwf_ifs`) en un seul appel (facultatif, 5 s : sans réponse, la prévision de base seule, et la source affichée le dit), `croiser()` mélange, `jours()` en tire les journées de l'accueil.
 
-- Température, ressenti, pluie : moyenne (en montagne, ICON compte pour deux tiers là où sa maille est de 2 km). Vent et rafales : moyenne × 1,05 (`VENT`), car la moyenne seule est trop faible. Direction : celle de la somme des deux vents.
+- Jusqu'à 3 jours : Météo-France (`meteofrance_seamless`) et ICON à parts égales, pour quatre cinquièmes ; ECMWF pour un cinquième (`EUROPE`). En montagne, ICON compte deux fois plus que Météo-France pour la température et la pluie, là où sa maille est de 2 km.
+- De 4 à 6 jours : ICON et ECMWF à parts égales. Au-delà, le meilleur modèle d'Open-Meteo, seul.
+- Vent et rafales : moyenne × 1,05 (`VENT`), car la moyenne seule est trop faible. Direction : celle de la somme des vents.
 - Temps affiché : d'accord avec la pluie retenue (0,1 mm) ; un orage ou du brouillard dans un seul modèle suffit.
-- Restent de Météo-France seul : la pluie au quart d'heure des 6 prochaines heures, la pluie du moment, les nuages. La prévision à 7 jours de l'accueil et tout ce qui est hors de France ne changent pas.
-- Alertes : les deux modèles sont lus en une seule demande, pour ne jamais passer d'une règle à l'autre.
+- Orage, jusqu'à 3 jours (`orageux()`) : aussi dès que l'air est instable (CAPE ≥ 400 J/kg dans les 4 dernières heures, chez Météo-France ou ICON) et que la pluie retenue atteint 0,1 mm.
+- Accueil, 7 jours : les 3 premiers sont tirés des heures affichées au-dessus, les suivants d'ICON et d'ECMWF.
+- Restent de Météo-France seul : la pluie au quart d'heure des 6 prochaines heures, la pluie du moment, les nuages. Hors de France, rien ne change.
+- Alertes : tous les modèles sont lus en une seule demande, pour ne jamais passer d'une règle à l'autre.
+
+### Selon l'échéance
+
+Passages complets de 12 h UTC gardés par Open-Meteo (`data_run` sur S3), d'octobre et novembre 2026, comparés aux relevés horaires de Météo-France (data.gouv.fr). « Avant » : Météo-France et ICON à parts égales jusqu'à 3 jours, ICON seul ensuite. Stations sous 600 m :
+
+| Erreur moyenne, avant → maintenant | Lendemain | 2 jours | 3 jours | 4 jours | 5 jours |
+|---|---|---|---|---|---|
+| Rafales (rafale maximale du jour à 4 et 5 jours), km/h | 5,9 → 5,7 | 6,7 → 6,4 | 7,3 → 7,0 | 10,7 → 8,2 | 13,2 → 10,4 |
+| Vent moyen, km/h | 3,9 → 3,9 | 4,3 → 4,2 | 4,6 → 4,5 | 4,4 → 4,0 | 5,1 → 4,6 |
+| Température, °C | 1,03 → 1,02 | 1,16 → 1,14 | 1,31 → 1,27 | 1,33 → 1,14 | 1,37 → 1,19 |
+| Heures de pluie (jours de pluie à 4 et 5 jours) annoncées | 71 → 77 % | 69 → 75 % | 71 → 75 % | 65 → 82 % | 50 → 73 % |
+| Annoncées à tort, part des annonces | 50 → 52 % | 57 → 57 % | 63 → 62 % | 48 → 49 % | 51 → 44 % |
+
+Au-dessus de 800 m, même sens : rafales 9,6 → 9,3 km/h à 2 jours, pluie mieux vue à toutes les échéances, température 1,83 → 1,57 °C à 5 jours ; vent et température ne bougent pas avant 3 jours. Le premier bon créneau sec en profite un peu : heure d'arrivée de la pluie juste à une heure près dans 37 % des cas à 2 jours, contre 34 %.
+
+Limites : deux mois d'automne seulement ; 6 jours n'a pas pu être mesuré, la règle de 4 et 5 jours y est prolongée.
+
+### Orages
+
+77 aérodromes français (orages notés par les observateurs, NOAA GHCNh), mai à septembre 2026, de 6 h à 20 h UTC, prévisions à courte échéance :
+
+| | Avant (codes de temps) | Maintenant |
+|---|---|---|
+| Jours d'orage annoncés | 42 % | 61 % |
+| Annoncés à tort, part des annonces | 28 % | 34 % |
+| Heures d'orage annoncées | 21 % | 37 % |
+| Annoncées à tort, part des annonces | 34 % | 47 % |
+
+Près d'une fois sur deux, l'orage annoncé à une heure donnée ne tombe donc pas à cet endroit à cette heure : le site dit « orage possible ».
+
+### Météo-France et ICON, le jour même
 
 Mesuré sur 82 stations françaises sous 600 m (NOAA GHCNh, surtout des aérodromes), réglé sur 16 périodes de 4,5 jours (septembre 2025 à décembre 2026), vérifié sur 8 autres (septembre 2025 à mars 2026). Chiffres de la vérification :
 
@@ -127,14 +162,14 @@ Contrôle sur 57 stations de plaine de Météo-France (data.gouv.fr, rafale maxi
 
 Dans le premier tableau, les rafales ne sont notées par les stations que si elles dépassent nettement le vent moyen : les fausses annonces sont surestimées, dans les deux colonnes.
 
-L'archive contient surtout des prévisions à courte échéance : l'erreur grandit la veille et l'avant-veille, et le gain n'y a pas été mesuré.
+ECMWF, ajouté ensuite pour un cinquième, ne change presque rien au vent et à la température du jour même, mais voit mieux la pluie.
 
 ## Cols et sommets (analyse)
 
 `js/montagne.js` repère les sommets du tracé (150 m de montée avant, 150 m de descente après ou l'arrivée, 600 m d'altitude au moins ; les 10 plus hauts) et lit la prévision à leur position et à leur altitude (`elevation`), à l'heure de passage. La section n'apparaît pas sur un parcours sans sommet.
 
-- Température : moyenne de Météo-France et d'ICON (`icon_seamless`), de la péninsule Ibérique aux Alpes, à l'Italie et à la Slovénie (`enEurope()`), jusqu'à 3 jours à l'avance. ICON compte pour deux tiers là où sa maille est de 2 km (`partIcon()` : au nord de 43,2° N, donc Alpes, Dolomites, Massif central) et pour moitié là où elle est de 7 km (Pyrénées, Espagne, centre et sud de l'Italie). Ailleurs, ou plus tard, le meilleur modèle seul.
-- Pluie : moyenne des deux modèles, avec les mêmes poids. Neige : s'il pleut (0,1 mm/h ou plus) et qu'il fait 1 °C ou moins au sommet, ou moins de 4 °C et qu'un des modèles annonce de la neige. Orage : un seul des deux modèles suffit.
+- Température : moyenne de Météo-France et d'ICON (`icon_seamless`), de la péninsule Ibérique aux Alpes, à l'Italie et à la Slovénie (`enEurope()`), jusqu'à 3 jours à l'avance. ICON compte pour deux tiers là où sa maille est de 2 km (`partIcon()` : au nord de 43,2° N, donc Alpes, Dolomites, Massif central) et pour moitié là où elle est de 7 km (Pyrénées, Espagne, centre et sud de l'Italie). En France, de 4 à 6 jours, moyenne d'ICON et d'ECMWF. Ailleurs, ou plus tard, le meilleur modèle seul.
+- Pluie : moyenne des deux modèles, avec les mêmes poids ; en France, ECMWF compte en plus pour un cinquième (moitié de 4 à 6 jours). Neige : s'il pleut (0,1 mm/h ou plus) et qu'il fait 1 °C ou moins au sommet, ou moins de 4 °C et qu'un des modèles annonce de la neige. Orage : un seul des modèles suffit ; en France, aussi la règle de l'air instable.
 - Vent : le vent moyen à 10 m, relevé de 80 % (`LIBRE`) de ce qui le sépare du vent libre interpolé à l'altitude du sommet (niveaux de pression) si celui-ci est plus fort. Rafales : celles de Météo-France, au moins 1,5 fois le plus fort de ces deux vents ; celles d'ICON, si elles sont plus fortes, comptent jusqu'à 1,2 fois ce total (`BORNE`), car ICON s'emballe parfois sur les crêtes. Open-Meteo ne corrige que les °C selon l'altitude, pas le vent.
 - Ressenti en descente : refroidissement éolien (formule d'Environnement Canada, prolongée jusqu'à 20 °C) au moment le plus froid des 5 premiers kilomètres, avec la vitesse du modèle et le vent à hauteur de cycliste. C'est une estimation.
 

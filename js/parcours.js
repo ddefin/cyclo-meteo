@@ -149,11 +149,11 @@ async function fetchPoints(pts,date,days,monts){
   const today=new Date();today.setHours(0,0,0,0);const dd=(new Date(date+"T00:00")-today)/864e5;
   // la prévision gratuite ne va pas au-delà de 16 jours
   days=Math.max(1,Math.min(days,16-Math.max(0,Math.round(dd))));
-  const model=pts.every(inFrance)&&dd+days-1<=3?"meteofrance_seamless":"best_match";
+  const fr=pts.every(inFrance),fin=dd+days-1,model=fr&&fin<=3?"meteofrance_seamless":"best_match";
   const u=new URL("https://api.open-meteo.com/v1/forecast");
   u.searchParams.set("latitude",pts.map(p=>p.lat.toFixed(4)).join(","));
   u.searchParams.set("longitude",pts.map(p=>p.lon.toFixed(4)).join(","));
-  u.searchParams.set("hourly","temperature_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,relative_humidity_2m,dew_point_2m,is_day");
+  u.searchParams.set("hourly","temperature_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,relative_humidity_2m,dew_point_2m,is_day,cape");
   u.searchParams.set("daily","sunrise,sunset");
   u.searchParams.set("models",model);
   u.searchParams.set("timezone","auto");
@@ -163,15 +163,15 @@ async function fetchPoints(pts,date,days,monts){
   u.searchParams.set("start_date",isoDay(pv));u.searchParams.set("end_date",isoDay(ed));
   const quarts=dd===0?fetchQuarts(pts,date,days):null;
   const ciel=model==="meteofrance_seamless"?fetchCiel(pts,date,isoDay(ed)):null;
-  // en France, tout est croisé avec ICON (js/modeles.js) ; en montagne ailleurs, la température seulement
-  const croise=model==="meteofrance_seamless"&&window.Modeles?Modeles.icon(u):null;
+  // en France, tout est croisé avec ICON et ECMWF jusqu'à 6 jours (js/modeles.js) ; en montagne ailleurs, la température seulement
+  const loin=fin>3,croise=fr&&window.Modeles&&fin<=Modeles.JOURS?Modeles.autres(u):null;
   const duo=!croise&&monts&&deuxModeles(pts,isoDay(ed))?fetchMonts(pts,isoDay(pv),isoDay(ed),model):null;
   const rep=await Previsions.lire(u);
   let js=rep.json;if(!Array.isArray(js))js=[js];
   const fill=a=>{let last=null;for(let i=0;i<a.length;i++){if(a[i]==null)a[i]=last;else last=a[i]}let nx=null;for(let i=a.length-1;i>=0;i--){if(a[i]==null)a[i]=nx;else nx=a[i]}return a};
   const Q=await quarts,B=await ciel,D=await duo,X=await croise,deux=!!X&&X.length===js.length;
   const P=js.map((j,n)=>{
-    let full=j.hourly;if(deux)full=Modeles.croiser(full,X[n],monts?partIcon(pts[n]):1/2);
+    let full=j.hourly;if(deux)full=Modeles.croiser(full,X[n],monts?partIcon(pts[n]):1/2,loin);
     for(const key in full)if(key!=="time")fill(full[key]);
     // le ressenti suit la température ; le point de rosée ne peut pas la dépasser
     const I=D&&D[n].icon,M=D&&D[n].mf||full.temperature_2m,part=partIcon(pts[n]);
@@ -185,7 +185,7 @@ async function fetchPoints(pts,date,days,monts){
     h.neige=Array.from({length:24*days},(_,x)=>estNeige(full.weather_code[Math.min(off+x+1,full.weather_code.length-1)]));
     const q=Q&&Q[n];
     if(q)for(let x=0;x<24*days;x++){const v=q.slice(x*4,x*4+4);if(v.length===4&&v.every(a=>a!=null))h.precipitation[x]=v[0]+v[1]+v[2]+v[3]}
-    // orage : un seul des deux modèles suffit ; brouillard : une pluie ou une neige annoncée par Météo-France garde son code
+    // orage : un seul modèle suffit ; brouillard : une pluie ou une neige annoncée par Météo-France garde son code
     if(B)for(let x=0;x<24*days;x++)if(estOrage(B[n][x])||estBrume(B[n][x])&&!(h.weather_code[x]>=51))h.weather_code[x]=B[n][x];
     const road=[];for(let x=0;x<24*days;x++)road.push(window.Chaussee?Chaussee.etat(full,off+x):null);
     const di=Math.max(0,j.daily.time.indexOf(date));
@@ -193,14 +193,14 @@ async function fetchPoints(pts,date,days,monts){
     return {h,q,road,alt:j.elevation,brut:full,off,sunrise:j.daily.sunrise[di],sunset:j.daily.sunset[di]};
   });
   if(!P.length||P[0].h.temperature_2m.every(v=>v==null))throw new Error("Pas encore de prévision disponible pour ce jour.");
-  return {P,model,deux,recu:rep.recu,vieux:rep.vieux};
+  return {P,model,croise:deux&&(loin?"ICON et ECMWF":"Météo-France, ICON et ECMWF"),recu:rep.recu,vieux:rep.vieux};
 }
 // Prévision aux points d'échantillonnage d'un parcours : W = [{idx, d, h, road, sunrise, sunset}].
 async function fetchWeather(r,date,days){
   const idx=samplePoints(r);
-  const {P,model,deux,recu,vieux}=await fetchPoints(idx.map(i=>r.pts[i]),date,days,enMontagne(r));
+  const {P,model,croise,recu,vieux}=await fetchPoints(idx.map(i=>r.pts[i]),date,days,enMontagne(r));
   // l'altitude du tracé lui-même : un décalage constant du GPX reste sans effet
-  return {W:P.map((p,k)=>({idx:idx[k],d:r.pts[idx[k]].d,...p,z:profil(r),alt:r.pts[idx[k]].ele})),model,deux,recu,vieux};
+  return {W:P.map((p,k)=>({idx:idx[k],d:r.pts[idx[k]].d,...p,z:profil(r),alt:r.pts[idx[k]].ele})),model,croise,recu,vieux};
 }
 const enMontagne=r=>r.hasEle&&r.pts.some(p=>p.ele>=MONTS);
 // altitude du tracé au mètre d ; null sans altitude dans le fichier : aucune correction
