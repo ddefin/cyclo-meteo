@@ -32,7 +32,7 @@
 (function(){
   "use strict";
   // <dict-v>
-  const DICT_V = {"en":"2e1adad8f6","es":"940ce48182"};
+  const DICT_V = {"en":"3b30e0dbc1","es":"e6d45bae2e"};
   // </dict-v>
   const LANGS = ["fr","en","es"];
   const NAMES = {fr:"Français",en:"English",es:"Español"};
@@ -542,6 +542,9 @@ main{padding-block:28px 80px}
 .prevoir{display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) auto;gap:14px;align-items:end;margin-top:16px}
 .prevoir .large{grid-column:span 1}.prevoir .large+.large{grid-column:span 2}
 .prevoir input[type=file]{padding:9px 12px}
+.prevoir textarea{font:500 1rem/1.5 var(--f-body);padding:12px 14px;border-radius:var(--r-s);border:1.5px solid var(--line);background:var(--surface-2);color:var(--fg);width:100%;resize:vertical}
+.prevoir textarea:focus{border-color:var(--accent);outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 25%,transparent)}
+.prevoir .tout{grid-column:1/-1}
 @media (max-width:760px){.prevoir{grid-template-columns:minmax(0,1fr)}.prevoir .large,.prevoir .large+.large{grid-column:auto}}
 .actuel{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between}
 .lien{display:grid;gap:12px;margin-top:16px;padding:16px;border-radius:var(--r-m);background:var(--accent-soft)}
@@ -620,11 +623,14 @@ main{padding-block:28px 80px}
       <div class="field large"><label for="pcChoix">Parcours du club</label><select id="pcChoix"><option value="">Choisir…</option></select></div>
       <div class="field large"><label for="pcGpx">ou votre fichier GPX</label><input id="pcGpx" type="file" accept=".gpx,application/gpx+xml,application/xml,text/xml"></div>
       <div class="field"><label for="pcJour">Jour de départ</label><input id="pcJour" type="date" required></div>
-      <div class="field"><label for="pcDuree">Durée</label><select id="pcDuree"><option value="1">Dans la journée</option><option value="2">Sur 2 jours</option><option value="3">Sur 3 jours</option><option value="4">Sur 4 jours</option></select></div>
+      <div class="field"><label for="pcDuree">Durée</label><select id="pcDuree"><option value="1">Dans la journée</option><option value="2">Sur 2 jours</option><option value="3">Sur 3 jours</option><option value="4">Sur 4 jours</option><option value="5">Sur 5 jours</option></select></div>
+      <div class="field"><label for="pcBrevet">Brevet (BRM)</label><select id="pcBrevet"><option value="">Non</option><option value="200">200 km, 13 h 30</option><option value="300">300 km, 20 h</option><option value="400">400 km, 27 h</option><option value="600">600 km, 40 h</option><option value="1000">1 000 km, 75 h</option></select></div>
+      <div class="field" data-brm hidden><label for="pcHeure">Heure de départ</label><input id="pcHeure" type="time" value="07:00"></div>
+      <div class="field tout" data-brm hidden><label for="pcCtl">Contrôles, un par ligne : le km puis le nom (sans le départ ni l'arrivée)</label><textarea id="pcCtl" rows="4" placeholder="62 Provins&#10;118 Nogent-sur-Seine"></textarea></div>
       <button class="btn primary" type="submit">Afficher sur le suivi</button>
     </form>
     <p class="erreur" id="pcErr" role="alert"></p>
-    <p class="note">Ceux qui ont un lien de suivi voient ce parcours, sauf dans votre zone privée. Il remplace le précédent et disparaît une fois la sortie passée.</p>
+    <p class="note">Ceux qui ont un lien de suivi voient ce parcours, sauf dans votre zone privée. Il remplace le précédent et disparaît une fois la sortie passée. Pour un brevet, ils voient aussi les contrôles, leur fermeture et votre marge ; la durée s'allonge toute seule si le délai dépasse minuit.</p>
   </div>
 </section>
 
@@ -750,7 +756,7 @@ main{padding-block:28px 80px}
     try{const d=await rpc("admin_parcours",{jeton}),e=$("pcActuel");
       if(!d){e.textContent="Aucun parcours prévu.";return}
       const fin=new Date(Date.parse(d.jour+"T12:00Z")+(d.jours-1)*864e5).toISOString().slice(0,10),x=el("span"),b=el("button","Retirer","btn ghost");
-      x.append(el("b",d.nom),` · ${d.km.toLocaleString("fr-FR",{maximumFractionDigits:1})} km · ${jourLong(d.jour)}${d.jours>1?" au "+jourLong(fin):""}${fin<auj()?" (passé)":""}`);b.type="button";
+      x.append(el("b",d.nom),` · ${d.km.toLocaleString("fr-FR",{maximumFractionDigits:1})} km · ${jourLong(d.jour)}${d.jours>1?" au "+jourLong(fin):""}${d.brevet?` · BRM ${d.brevet.distance}, départ ${d.brevet.heure}, ${d.brevet.controles.length} contrôle${d.brevet.controles.length>1?"s":""}`:""}${fin<auj()?" (passé)":""}`);b.type="button";
       b.addEventListener("click",async()=>{b.disabled=true;try{await rpc("admin_prevoir",{jeton,jour:null,jours:1,nom:null,km:null,pts:null});parcours()}catch(z){b.disabled=false;$("pcErr").textContent="Le parcours n'a pas été retiré. Réessayez."}});
       e.replaceChildren(x,b);
     }catch(e){if(e.message!=="session")$("pcActuel").textContent="Parcours prévu illisible. Rechargez la page."}
@@ -787,6 +793,21 @@ main{padding-block:28px 80px}
       if(m>tol){garde[mi]=1;pile.push([a,mi],[mi,b])}}
     return o.filter((_,i)=>garde[i]);
   }
+  const DELAI={200:13.5,300:20,400:27,600:40,1000:75};
+  $("pcBrevet").addEventListener("change",()=>{for(const x of document.querySelectorAll("[data-brm]"))x.hidden=!$("pcBrevet").value});
+  // « 62 Provins », « 62,5 km : Provins » ou « Provins 62 »
+  function lireBrevet(km){
+    const distance=+$("pcBrevet").value;if(!distance)return null;
+    if(!$("pcHeure").value)throw new Error("dire:Indiquez l'heure de départ.");
+    const controles=$("pcCtl").value.split("\n").map(l=>l.trim()).filter(Boolean).map(l=>{
+      let m=/^(?:km\s*)?(\d+(?:[.,]\d+)?)(?:\s*km\b)?[\s:;,·-]*(.*)$/i.exec(l),k=m&&m[1],n=m&&m[2];
+      if(!m&&(m=/^(.*\D)[\s:;,·-](\d+(?:[.,]\d+)?)\s*(?:km)?$/i.exec(l))){n=m[1];k=m[2]}
+      if(!m)throw new Error(`dire:Contrôle illisible : « ${l} ». Écrivez le km puis le nom.`);
+      k=parseFloat(k.replace(",","."));if(k<=0||k>=km)throw new Error(`dire:« ${l} » est en dehors du parcours, qui fait ${Math.round(km)} km.`);
+      return [k,n.replace(/[\s:;,·-]+$/,"").slice(0,40)]}).sort((a,b)=>a[0]-b[0]);
+    if(controles.length>30)throw new Error("dire:30 contrôles au plus.");
+    return {distance,heure:$("pcHeure").value.slice(0,5),controles};
+  }
   $("fParc").addEventListener("submit",async e=>{
     e.preventDefault();const b=e.target.querySelector("button"),f=$("pcGpx").files[0],c=choix[$("pcChoix").value-1],dire=t=>{$("pcErr").textContent=t};dire("");
     if(!f&&!c)return dire("Choisissez un parcours du club ou un fichier GPX.");
@@ -794,9 +815,11 @@ main{padding-block:28px 80px}
     try{
       const txt=f?await f.text():await fetch("gpx/"+c.p.gpx).then(r=>{if(!r.ok)throw new Error("gpx");return r.text()}),g=lireGpx(txt);
       const nom=(f?g.nom||f.name.replace(/\.gpx$/i,""):c.p.nom.replace(/-(?=G\d|Hiver|Printemps|Été|Automne)/g," · ")).slice(0,80);
-      const r=await rpc("admin_prevoir",{jeton,jour:$("pcJour").value,jours:+$("pcDuree").value,nom,km:+g.km.toFixed(2),pts:g.pts});
+      const brevet=lireBrevet(g.km),[h,mn]=brevet?brevet.heure.split(":"):[0,0];
+      const jours=Math.max(+$("pcDuree").value,brevet?Math.min(5,1+Math.floor((+h+mn/60+DELAI[brevet.distance])/24)):1);
+      const r=await rpc("admin_prevoir",{jeton,jour:$("pcJour").value,jours,nom,km:+g.km.toFixed(2),pts:g.pts,brevet});
       if(r.erreur)throw new Error(r.erreur);$("pcGpx").value="";$("pcChoix").value="";parcours();
-    }catch(x){if(x.message!=="session")dire(x.message==="gpx"||x.message==="trace"?"Ce fichier ne contient pas de trace lisible.":"Le parcours n'a pas été enregistré. Réessayez.")}
+    }catch(x){if(x.message!=="session")dire(x.message.startsWith("dire:")?x.message.slice(5):x.message==="gpx"||x.message==="trace"?"Ce fichier ne contient pas de trace lisible.":"Le parcours n'a pas été enregistré. Réessayez.")}
     finally{b.disabled=false}
   });
 

@@ -1550,3 +1550,16 @@ Arrivée vers #:#, sans pause	Arrival around #:#, without stops	Llegada hacia la
 # km faits, # km restants sur #.	# km done, # km to go out of #.	# km hechos, # km restantes de #.
 # km faits, # km restants sur #. À # m du parcours prévu.	# km done, # km to go out of #. # m away from the planned route.	# km hechos, # km restantes de #. A # m del recorrido previsto.
 # km faits, # km restants sur #. À # km du parcours prévu.	# km done, # km to go out of #. # km away from the planned route.	# km hechos, # km restantes de #. A # km del recorrido previsto.
+# --- suivi : brevet ---
+Au prochain contrôle :	At the next control:	En el próximo control:
+# min d'avance	# min in hand	# min de margen
+# h # d'avance	# h # in hand	# h # de margen
+# min de retard	# min late	# min de retraso
+# h # de retard	# h # late	# h # de retraso
+Contrôle	Control	Control
+Passage à	Time through	Paso a las
+Fermeture	Closes	Cierre
+Marge	Margin	Margen
+Fermetures calculées selon le règlement des BRM : la carte de route fait foi. ≈ : passage estimé, sans pause.	Closing times worked out from the BRM rules: the brevet card prevails. ≈: estimated time, without stops.	Cierres calculados según el reglamento BRM: prevalece la tarjeta de ruta. ≈: paso estimado, sin pausas.
+À l'arrivée :	At the finish:	En la llegada:
+Contrôles du brevet	Brevet controls	Controles de la brevet
