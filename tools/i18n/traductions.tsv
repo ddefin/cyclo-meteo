@@ -1597,3 +1597,6 @@ Plus loin, à l'heure estimée de son passage :	Further on, at the expected time
 # °C, vent # km/h, rafales # km/h	# °C, wind # km/h, gusts # km/h	# °C, viento # km/h, rachas # km/h
 Fermetures calculées selon le règlement des BRM : la carte de route fait foi. ≈ : passage estimé sans pause, pour les # km à venir.	Closing times worked out from the BRM rules: the brevet card prevails. ≈: estimated time without stops, for the next # km.	Cierres calculados según el reglamento BRM: prevalece la tarjeta de ruta. ≈: paso estimado sin pausas, para los próximos # km.
 Messages précédents	Earlier messages	Mensajes anteriores
+Tracker connecté	Tracker connected	Rastreador conectado
+Sans signal GPS depuis # min	No GPS signal for # min	Sin señal GPS desde hace # min
+Sans signal GPS depuis # h #	No GPS signal for # h #	Sin señal GPS desde hace # h #
