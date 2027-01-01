@@ -1600,3 +1600,17 @@ Messages précédents	Earlier messages	Mensajes anteriores
 Tracker connecté	Tracker connected	Rastreador conectado
 Sans signal GPS depuis # min	No GPS signal for # min	Sin señal GPS desde hace # min
 Sans signal GPS depuis # h #	No GPS signal for # h #	Sin señal GPS desde hace # h #
+# --- suivi : encouragements ---
+Encourager le cycliste	Cheer on the cyclist	Animar al ciclista
+Votre prénom	Your first name	Tu nombre
+Votre message	Your message	Tu mensaje
+Lui seul le verra, en ouvrant le suivi : il ne reçoit pas d'alerte. Effacé après # jours.	Only the cyclist sees it, when opening the tracking page: there is no alert. Deleted after # days.	Solo lo verá el ciclista, al abrir el seguimiento: no recibe ningún aviso. Se borra a los # días.
+Merci, c'est envoyé. Le cycliste le lira en ouvrant le suivi.	Thank you, it's sent. The cyclist will read it when opening the tracking page.	Gracias, enviado. El ciclista lo leerá al abrir el seguimiento.
+Trop de messages en peu de temps. Réessayez plus tard.	Too many messages in a short time. Try again later.	Demasiados mensajes en poco tiempo. Inténtalo más tarde.
+Ce lien n'est plus valable.	This link is no longer valid.	Este enlace ya no es válido.
+Le message n'est pas parti. Réessayez.	The message wasn't sent. Try again.	El mensaje no se ha enviado. Inténtalo de nuevo.
+Envoi…	Sending…	Enviando…
+Itinéraire vers sa position	Directions to their position	Cómo llegar a su posición
+L'attendre à cet endroit	Wait for them there	Esperarle en ese punto
+Si vous envoyez un encouragement au cycliste depuis cette page, votre prénom et votre message y sont gardés # jours, avec le lien utilisé. Lui seul les lit, et il peut les effacer avant.	If you send the cyclist a message from this page, your first name and message are kept there for # days, with the link used. Only the cyclist reads them, and can delete them earlier.	Si envías un mensaje de ánimo al ciclista desde esta página, tu nombre y tu mensaje se guardan allí # días, con el enlace utilizado. Solo él los lee, y puede borrarlos antes.
+La page ouverte, pour la mesure des visites. Sur la page de suivi, le code du lien, pour lire la position du tracker, et vos encouragements si vous en envoyez.	The page opened, to measure visits. On the tracking page, the link's code, to read the tracker's position, and your messages of support if you send any.	La página abierta, para medir las visitas. En la página de seguimiento, el código del enlace, para leer la posición del rastreador, y tus mensajes de ánimo si envías alguno.

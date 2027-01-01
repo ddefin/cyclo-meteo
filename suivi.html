@@ -35,7 +35,7 @@
 (function(){
   "use strict";
   // <dict-v>
-  const DICT_V = {"en":"040d72f5c6","es":"285a9f6642"};
+  const DICT_V = {"en":"7109748d17","es":"fcec717bdc"};
   // </dict-v>
   const LANGS = ["fr","en","es"];
   const NAMES = {fr:"Français",en:"English",es:"Español"};
@@ -569,6 +569,15 @@ main{padding-block:24px 72px}
 .chiffres dd.bas:empty{display:none}
 .chiffres dd.bas.hors{color:var(--head);font-weight:700}
 .quatre{margin-top:18px}
+.pilote{display:grid;gap:16px}.pilote h2,.merci h2{font-size:1.5rem}.pilote h3{font:700 1.05rem/1.3 var(--f-body);text-transform:none}
+.pilote .quatre{margin:0}.pilote .etatT{font-weight:600}.pilote .etatT.souci{color:var(--head)}
+.vite{display:flex;flex-wrap:wrap;gap:10px}.vite .btn{min-height:54px}
+.vite .aide{border-color:var(--head);color:var(--head)}
+.encs{list-style:none;margin:0;padding:0;display:grid;gap:10px}.encs li{display:flex;gap:12px;justify-content:space-between;align-items:start;border-top:1px solid var(--line);padding-top:10px}
+.encs p{overflow-wrap:anywhere}.encs small{display:block;color:var(--muted)}.encs .btn{min-height:40px;padding:6px 14px;flex:none}
+.merci form{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,3fr) auto;gap:12px;align-items:end}
+.merci{display:grid;gap:16px}.encs{margin-top:10px}
+@media (max-width:760px){.merci form{grid-template-columns:minmax(0,1fr)}.vite{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.vite .btn{white-space:normal;padding:8px 10px}.vite .aide{grid-column:1/-1}}
 @media (min-width:700px){.chiffres.quatre{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .proch{margin-top:24px}.proch h3{font:700 1.15rem/1.3 var(--f-body);text-transform:none}.proch .quatre{margin-top:12px}
 .ctl-m{display:grid;place-items:center;border-radius:50%;background:#fff;color:#1d4fa0;border:2px solid #2f8cff;font:700 11px/1 var(--f-mono)}
@@ -626,6 +635,16 @@ main{padding-block:24px 72px}
   <p class="note"><a href="admin.html">Espace admin</a></p>
 </section>
 
+<section class="panel pilote" id="pilote" translate="no" aria-labelledby="h-pil" hidden>
+  <h2 id="h-pil">Pour vous, sur le vélo</h2>
+  <p class="etatT" id="tEtat" role="status"></p>
+  <dl class="chiffres quatre" id="tVals"></dl>
+  <h3>Prévenir vos suiveurs en une touche</h3>
+  <div class="vite" id="vite"><button class="btn ghost" type="button">Tout va bien</button><button class="btn ghost" type="button">Je fais une pause</button><button class="btn ghost" type="button">Je repars</button><button class="btn ghost" type="button">Crevaison, rien de grave</button><button class="btn ghost" type="button">Bien arrivé</button><button class="btn ghost aide" type="button">J'ai besoin d'aide, appelez-moi</button></div>
+  <p class="note" id="vEtat" role="status">Affiché en haut du suivi. Pour une urgence, appelez : personne n'est averti si la page est fermée.</p>
+  <div id="encBloc" hidden><h3>Encouragements reçus</h3><ul class="encs" id="encs"></ul></div>
+</section>
+
 <section class="mots" id="mots" aria-labelledby="h-mots" aria-live="polite" hidden><h2 id="h-mots">Message du cycliste</h2><div id="lMots" translate="no"></div><details id="avMots" hidden><summary>Messages précédents</summary><div id="lAvant" translate="no"></div></details></section>
 
 <section class="panel acces" id="attente" aria-labelledby="h-att" hidden>
@@ -641,12 +660,12 @@ main{padding-block:24px 72px}
     <p class="note" id="pNote"></p>
     <dl class="chiffres quatre" id="pVals"></dl>
     <p class="note" id="pEst" hidden>Estimé d'après son allure depuis le départ et le relief à venir. Un long arrêt décale tout.</p>
-    <div class="proch" id="proch" hidden><h3><span id="cQuoi"></span> <span id="cNom" translate="no"></span></h3><dl class="chiffres quatre" id="cVals"></dl></div>
+    <div class="proch" id="proch" hidden><h3><span id="cQuoi"></span> <span id="cNom" translate="no"></span></h3><dl class="chiffres quatre" id="cVals"></dl><p style="margin-top:12px"><a class="btn ghost" id="allerC" target="_blank" rel="noopener noreferrer" hidden>L'attendre à cet endroit</a></p></div>
   </section>
   <div class="tableau">
     <div class="carte" id="cadre">
       <div id="map" role="region" aria-label="Carte du suivi"></div>
-      <div class="actions"><button class="btn ghost" id="centrer" type="button" aria-pressed="true">Suivre le cycliste</button><button class="btn ghost" id="tout" type="button">Toute la trace</button><button class="btn ghost" id="plein" type="button">Plein écran</button></div>
+      <div class="actions"><button class="btn ghost" id="centrer" type="button" aria-pressed="true">Suivre le cycliste</button><button class="btn ghost" id="tout" type="button">Toute la trace</button><button class="btn ghost" id="plein" type="button">Plein écran</button><a class="btn ghost" id="aller" target="_blank" rel="noopener noreferrer" hidden>Itinéraire vers sa position</a></div>
     </div>
     <div class="cote">
       <dl class="chiffres" id="chiffres"></dl>
@@ -662,6 +681,14 @@ main{padding-block:24px 72px}
   <div class="actions" id="vueAdmin" hidden><a class="btn primary" id="partager" href="admin.html#partages">Créer un lien de partage</a><p class="note">Vue admin : vous voyez tout. Les invités ne voient rien dans la zone privée.</p></div>
   <p class="note">La position vient d'un tracker GPS et passe par le téléphone du cycliste : sans réseau, elle s'arrête puis reprend. Un silence ne veut donc pas dire qu'il y a un problème. Distance, vitesse et dénivelé sont estimés.</p>
 </div>
+
+<section class="panel merci" id="merci" aria-labelledby="h-mer" hidden>
+  <h2 id="h-mer">Encourager le cycliste</h2>
+  <form id="fEnc"><div class="field"><label for="encNom">Votre prénom</label><input id="encNom" type="text" maxlength="30" autocomplete="given-name" required></div>
+  <div class="field"><label for="encTxt">Votre message</label><input id="encTxt" type="text" maxlength="200" autocomplete="off" required></div>
+  <button class="btn primary" type="submit">Envoyer</button></form>
+  <p class="note" id="encEtat" role="status">Lui seul le verra, en ouvrant le suivi : il ne reçoit pas d'alerte. Effacé après 30 jours.</p>
+</section>
 
 </div>
 </main>
@@ -812,7 +839,7 @@ window.Modeles=(function(){
   const nf=(n,d)=>n.toLocaleString(loc,{minimumFractionDigits:d||0,maximumFractionDigits:d||0});
   const heure=s=>new Date(s*1000).toLocaleTimeString(loc,{hour:"2-digit",minute:"2-digit",timeZone:"Europe/Paris"});
   const lireCode=s=>(/(?:^|c=)([A-Za-z0-9_-]{20,64})$/.exec(String(s).trim())||[])[1]||"";
-  let code="",admin="",pts=[],jour="",batterie=null,carte=null,trait,trous,rond,depart,suivre=true,bornes,repere,lieu=null,prev=null,prevJour="",av=null,ligneP,arriveeP,recu=0,prive=false,panne=false,occupe=false,etapes=[],contact=0,prevision=null,ctlM;
+  let code="",admin="",pts=[],jour="",batterie=null,carte=null,trait,trous,rond,depart,suivre=true,bornes,repere,lieu=null,prev=null,prevJour="",av=null,ligneP,arriveeP,recu=0,prive=false,panne=false,occupe=false,etapes=[],contact=0,track=null,marge=null,prevision=null,ctlM;
   const memo=v=>{try{if(v===undefined)return localStorage.getItem("suivi")||"";v?localStorage.setItem("suivi",v):localStorage.removeItem("suivi")}catch(e){}return ""};
 
   function metres(a,b){const r=Math.PI/180,k=Math.sin((b[1]-a[1])*r/2)**2+Math.cos(a[1]*r)*Math.cos(b[1]*r)*Math.sin((b[2]-a[2])*r/2)**2;return 12742000*Math.asin(Math.min(1,Math.sqrt(k)))}
@@ -920,6 +947,40 @@ const a=pts[0],f=pts[pts.length-1],ici=[f[1],f[2]];
       lieu={p:f,n:n||""}}catch(e){}finally{lieuEnCours=false}
     if(pts.length)etat();
   }
+
+  // ---------- tableau de bord du cycliste : vue admin seulement, en français
+  function pilote(){
+    $("pilote").hidden=!admin;$("merci").hidden=!code||!!admin;if(!admin)return;
+    const now=Date.now()/1000,f=pts[pts.length-1],a=now-contact,g=f?now-f[0]:1e9,sats=track&&track[0],bat=batterie&&batterie[0]<=100?batterie[0]:null;
+    const d=panne?"Cette page n'a plus de réseau : l'affichage date un peu.":!contact||a>900?"Rien ne sort du téléphone"+(contact?" depuis "+duree(a):"")+" : rouvrez Meshtastic, vérifiez le Bluetooth et le réseau.":
+      g>1200?"Pas de signal GPS"+(f?" depuis "+duree(g):"")+" : mettez le tracker à ciel ouvert.":bat!=null&&bat<20?"Batterie du tracker faible : "+bat+" %.":track&&track[1]?"Tout fonctionne. Vous êtes dans votre zone privée : vos suiveurs ne voient pas la carte.":"Tout fonctionne : vos suiveurs vous voient.";
+    $("tEtat").textContent=d;$("tEtat").classList.toggle("souci",!d.startsWith("Tout"));
+    tuiles("tVals",[["Dernier message, il y a",contact?(a<90?"1 min":duree(a)):"–","",""],["Dernière position, il y a",f?(g<90?"1 min":g<86400?duree(g):"–"):"–","",""],["Satellites",sats==null?"–":String(sats),"",sats!=null&&sats<5?"c'est peu":""],
+      marge!=null?["Pause possible",marge>60?duree(marge):"0 min","",marge>60?"avant d'être hors délai au prochain contrôle":"vous êtes hors délai","hors".repeat(marge>60?0:1)]:["Batterie du tracker",bat==null?"–":String(bat),bat==null?"":"%",batterie&&bat!=null?"relevée à "+heure(batterie[1]):"sur secteur ou inconnue"]]);
+  }
+  function encourages(l){
+    const z=$("encs"),cle=JSON.stringify(l);$("encBloc").hidden=!l.length;if(z.dataset.cle===cle)return;z.dataset.cle=cle;
+    z.replaceChildren(...l.map(([id,q,nom,x,lien])=>{const li=document.createElement("li"),p=document.createElement("p"),h=document.createElement("small"),b=document.createElement("button"),n=document.createElement("b");
+      n.textContent=nom+" : ";h.textContent=new Date(q*1000).toLocaleString("fr-FR",{weekday:"short",hour:"2-digit",minute:"2-digit",timeZone:"Europe/Paris"})+(lien?" · lien « "+lien+" »":"");p.append(n,x,h);
+      b.type="button";b.className="btn ghost";b.textContent="Effacer";b.addEventListener("click",async()=>{b.disabled=true;try{await rpc("admin_effacer_encouragement",{jeton:admin,id});li.remove()}catch(e){b.disabled=false}});li.append(p,b);return li}));
+  }
+  $("vite").addEventListener("click",async e=>{
+    const b=e.target.closest("button"),z=$("vEtat");if(!b||!admin)return;const x=b.textContent,tous=[...$("vite").children];tous.forEach(y=>y.disabled=true);z.textContent="Envoi…";
+    try{const r=await rpc("admin_ecrire",{jeton:admin,texte:x});if(r.erreur)throw new Error(r.erreur);
+      const u=document.createElement("button");u.type="button";u.className="btn ghost";u.textContent="Annuler";
+      u.addEventListener("click",async()=>{u.disabled=true;try{const m=(await rpc("admin_messages",{jeton:admin})).find(m=>m.texte===x);if(m)await rpc("admin_effacer_message",{jeton:admin,id:m.id});z.textContent="Message retiré.";charger()}catch(e){u.disabled=false}});
+      z.replaceChildren("Publié à "+heure(Date.now()/1000)+" : « "+x+" ». ",u);charger();
+    }catch(y){z.textContent="Le message n'est pas parti : pas de réseau ? Réessayez."}
+    finally{tous.forEach(y=>y.disabled=false)}
+  });
+  try{$("encNom").value=localStorage.getItem("prenom")||""}catch(e){}
+  $("fEnc").addEventListener("submit",async e=>{
+    e.preventDefault();const b=e.target.querySelector("button"),z=$("encEtat"),prenom=$("encNom").value.trim(),texte=$("encTxt").value.trim();if(!prenom||!texte||!code)return;b.disabled=true;z.textContent="Envoi…";
+    try{const r=await rpc("t1000e_encourager",{code,prenom,texte});if(r.erreur)throw new Error(r.erreur);$("encTxt").value="";z.textContent="Merci, c'est envoyé. Le cycliste le lira en ouvrant le suivi.";try{localStorage.setItem("prenom",prenom)}catch(x){}}
+    catch(x){z.textContent=x.message==="trop"?"Trop de messages en peu de temps. Réessayez plus tard.":x.message==="lien"?"Ce lien n'est plus valable.":"Le message n'est pas parti. Réessayez."}
+    finally{b.disabled=false}
+  });
+  const versCarte=(a,ou)=>{a.hidden=!ou;if(ou)a.href="https://www.google.com/maps/dir/?api=1&destination="+ou[0].toFixed(5)+","+ou[1].toFixed(5)};
 
   // ---------- messages du cycliste
   function messages(l){
@@ -1045,12 +1106,13 @@ const a=pts[0],f=pts[pts.length-1],ici=[f[1],f[2]];
   const controles=()=>[...prev.brevet.controles,[prev.km,null]];
   const fermeture=(km,fin)=>{const h=fin?DELAI[prev.brevet.distance]:km<=60?1+km/20:km<=600?km/15:40+(km-600)/11.428;return prev.brevet.depart+Math.round(h*60)*60};
   function brevet(est,fait,D){
-    $("brevet").hidden=!prev.brevet;if(!prev.brevet){$("proch").hidden=true;return}
+    $("brevet").hidden=!prev.brevet;if(!prev.brevet){$("proch").hidden=true;marge=null;return}
     const C=controles(),n=C.length-1,suiv=C.findIndex((_,i)=>av.pass[i]==null);
     const h=s=>(prev.jours>1?new Date(s*1000).toLocaleDateString(loc,{weekday:"short",timeZone:"Europe/Paris"})+" ":"")+heure(s),m=s=>(s<0?"−":"+")+(Math.abs(s)<30?"0 min":duree(Math.abs(s)));
-    const S=C[suiv];$("proch").hidden=!S||av.km==null;
+    const S=C[suiv];$("proch").hidden=!S||av.km==null;marge=null;
     if(S&&av.km!=null){
-      const fin=suiv===n,f=fermeture(S[0],fin),e=est&&est(S[0]),d=e&&f-e,dp=Math.max(0,D(S[0])-D(fait));
+      const fin=suiv===n,f=fermeture(S[0],fin),e=est&&est(S[0]),d=e&&f-e,ou=[auKm(S[0],0),auKm(S[0],1)],dp=Math.max(0,D(S[0])-D(fait));
+      marge=e?d:null;versCarte($("allerC"),!admin&&ou[0]!=null?ou:null);
       $("cQuoi").textContent=fin?"Dernière partie, jusqu'à l'arrivée":"Prochain contrôle :";$("cNom").textContent=fin?"":S[1]||t("Contrôle")+" "+(suiv+1);
       tuiles("cVals",[...(e?[["Passage vers",jourSi(e)+heure(e),"",e>Date.now()/1000+90?"dans "+duree(e-Date.now()/1000):""]]:[]),["Distance",nf(Math.max(0,S[0]-fait),1),"km",""],...(auKm(S[0],4)==null?[]:[["Dénivelé",nf(Math.round(dp/10)*10),"m",""]]),
         ["Fermeture",jourSi(f)+heure(f),"",e?duree(Math.abs(d))+(d>=0?" d'avance":" de retard"):"",d<0?"hors":""]]);
@@ -1141,9 +1203,14 @@ const a=pts[0],f=pts[pts.length-1],ici=[f[1],f[2]];
     $("meteo").hidden=false;plusLoin();
   }
   function fermer(msg){
-    memo("");code="";admin="";pts=[];etapes=[];messages([]);$("suivi").hidden=$("phare").hidden=$("attente").hidden=true;$("acces").hidden=false;$("eCode").textContent=msg||"";$("etat").textContent="Suivi protégé";delete $("etat").dataset.cle;
+    memo("");code="";admin="";pts=[];etapes=[];messages([]);$("pilote").hidden=$("merci").hidden=true;$("suivi").hidden=$("phare").hidden=$("attente").hidden=true;$("acces").hidden=false;$("eCode").textContent=msg||"";$("etat").textContent="Suivi protégé";delete $("etat").dataset.cle;
   }
 
+  async function rpc(fn,corps){
+    const ac=new AbortController(),mn=setTimeout(()=>ac.abort(),12000);
+    try{const r=await fetch(API+fn,{method:"POST",signal:ac.signal,cache:"no-store",headers:{apikey:CLE,"Content-Type":"application/json"},body:JSON.stringify(corps)});if(!r.ok)throw new Error("HTTP "+r.status);return await r.json()}
+    finally{clearTimeout(mn)}
+  }
   async function appel(depuis,fn){
     const ac=new AbortController(),mn=setTimeout(()=>ac.abort(),12000);
     try{const r=await fetch(API+(fn||(admin?"admin_suivi":"t1000e_suivi")),{method:"POST",signal:ac.signal,cache:"no-store",headers:{apikey:CLE,"Content-Type":"application/json"},body:JSON.stringify({...(admin?{jeton:admin}:{code}),...(fn?{}:{depuis})})});
@@ -1158,7 +1225,7 @@ const a=pts[0],f=pts[pts.length-1],ici=[f[1],f[2]];
       if(!r.acces&&admin)return finAdmin();
       if(!r.acces)return fermer("Ce lien n'est pas ou plus valable. Demandez-en un nouveau au cycliste.");
       if(pts.length&&r.jour!==jour){pts=[];av=null;r=await appel(0);if(c!==code+admin||!r.acces)return;$("suivi").hidden=true}
-      if(code)memo(code);$("vueAdmin").hidden=!admin;panne=false;recu=Date.now();jour=r.jour;batterie=r.batterie;prive=!!r.prive;contact=r.contact||0;messages(r.messages||[]);const ve=JSON.stringify(etapes);etapes=r.etapes||[];const ne=ve!==JSON.stringify(etapes);lirePrevu(r.parcours);
+      if(code)memo(code);$("vueAdmin").hidden=!admin;panne=false;recu=Date.now();jour=r.jour;batterie=r.batterie;prive=!!r.prive;contact=r.contact||0;track=r.tracker||null;encourages(r.encouragements||[]);messages(r.messages||[]);const ve=JSON.stringify(etapes);etapes=r.etapes||[];const ne=ve!==JSON.stringify(etapes);lirePrevu(r.parcours);
       const neuf=!pts.length,plus=r.points||[];
       $("acces").hidden=true;
       if(plus.length)pts=pts.concat(plus);
@@ -1168,9 +1235,9 @@ const a=pts[0],f=pts[pts.length-1],ici=[f[1],f[2]];
       $("suivi").hidden=false;
       if(plus.length)dessiner(neuf);avancer();if(plus.length||ne||repos()){const T=analyser(pts);chiffres(T);profil(T);jalons(T,pauses(pts));if(neuf&&prev)dessinerPrevu()}
     }catch(e){panne=true;if(!pts.length){$("etat").textContent="Connexion impossible, nouvel essai dans quelques secondes…"}}
-    finally{occupe=false;if(pts.length)etat();commune();meteo()}
+    finally{occupe=false;if(c===code+admin){pilote();const f=pts[pts.length-1];versCarte($("aller"),!admin&&!prive&&f&&Date.now()/1000-f[0]<7200?[f[1],f[2]]:null)}if(pts.length)etat();commune();meteo()}
   }
-  function ouvrir(c,a){etapes=[];messages([]);code=c;admin=a||"";met=lieu=prev=av=prevision=loin=null;prevJour="";$("prevu").hidden=$("brevet").hidden=true;$("meteo").hidden=$("phare").hidden=$("attente").hidden=true;pts=[];jour="";suivreOuPas(true);$("eCode").textContent="";delete $("etat").dataset.cle;$("etat").textContent="Recherche du tracker…";charger()}
+  function ouvrir(c,a){etapes=[];messages([]);code=c;admin=a||"";met=lieu=prev=av=prevision=loin=track=marge=null;contact=0;$("pilote").hidden=$("merci").hidden=true;prevJour="";$("prevu").hidden=$("brevet").hidden=true;$("meteo").hidden=$("phare").hidden=$("attente").hidden=true;pts=[];jour="";suivreOuPas(true);$("eCode").textContent="";delete $("etat").dataset.cle;$("etat").textContent="Recherche du tracker…";charger()}
 
   $("fCode").addEventListener("submit",e=>{e.preventDefault();const c=lireCode($("code").value);if(!c){$("eCode").textContent="Ce code n'est pas complet.";return}$("code").value="";ouvrir(c)});
   $("centrer").addEventListener("click",()=>{suivreOuPas(true);const f=pts[pts.length-1];if(carte&&f)carte.setView([f[1],f[2]],Math.max(carte.getZoom(),14))});
@@ -1183,7 +1250,7 @@ const a=pts[0],f=pts[pts.length-1],ici=[f[1],f[2]];
   // Le code quitte la barre d'adresse : il ne reste ni dans l'historique ni sur une capture d'écran.
   function adresse(){const c=/^#c=/.test(location.hash)?lireCode(location.hash):"";if(c)history.replaceState(null,"",location.pathname+location.search);return c}
   addEventListener("hashchange",()=>{const c=adresse();if(c)ouvrir(c)});
-  setInterval(()=>{if(!document.hidden){if(Date.now()-recu>25000)charger();if(pts.length)etat()}},10000);
+  setInterval(()=>{if(!document.hidden){if(Date.now()-recu>25000)charger();if(pts.length)etat();if(admin)pilote()}},10000);
   document.addEventListener("visibilitychange",()=>{if(!document.hidden)charger()});
   const c=adresse();let a="";try{a=localStorage.getItem("admin")||""}catch(e){}
   // un lien ouvert passe avant la session admin : l'admin peut ainsi vérifier ce que voit un invité
