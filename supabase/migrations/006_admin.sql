@@ -9,14 +9,17 @@ create table if not exists prive.admin (
 create table if not exists prive.admin_sessions (
   empreinte text primary key, cree_a timestamptz not null default now(), expire_a timestamptz not null
 );
-create table if not exists prive.admin_essais (ip text, quand timestamptz not null default now());
+create table if not exists prive.admin_essais (visiteur text, quand timestamptz not null default now());
 create table if not exists prive.visites (
   id bigint generated always as identity primary key,
   quand timestamptz not null default now(),
-  ip text, pays text, page text not null, provenance text, appareil text
+  visiteur text, pays text, page text not null, provenance text, appareil text
 );
 create index if not exists visites_quand on prive.visites (quand desc);
-create index if not exists visites_ip on prive.visites (ip, quand desc);
+create index if not exists visites_visiteur on prive.visites (visiteur, quand desc);
+-- Clé du jour des empreintes de visiteurs : celle de la veille est effacée, plus rien ne relie alors une empreinte à une adresse.
+create table if not exists prive.visites_cle (jour date primary key, cle bytea not null);
+alter table prive.visites_cle enable row level security;
 alter table prive.admin enable row level security;
 alter table prive.admin_sessions enable row level security;
 alter table prive.admin_essais enable row level security;
@@ -30,11 +33,21 @@ alter table public.t1000e_partage add column if not exists ouvertures int not nu
 
 create or replace function prive.empreinte(t text) returns text language sql immutable set search_path = '' as
 $$ select encode(sha256(convert_to(t, 'UTF8')), 'hex') $$;
--- Adresse du visiteur, posée par Cloudflare devant Supabase.
+-- Visiteur unique du jour : empreinte de la connexion avec la clé du jour. L'adresse IP n'est jamais enregistrée.
 create or replace function prive.entete(nom text) returns text language sql stable set search_path = '' as
 $$ select nullif(current_setting('request.headers', true), '')::json ->> nom $$;
-create or replace function prive.ip() returns text language sql stable set search_path = '' as
-$$ select left(coalesce(prive.entete('cf-connecting-ip'), trim(split_part(prive.entete('x-forwarded-for'), ',', 1))), 45) $$;
+create or replace function prive.visiteur() returns text language plpgsql set search_path = '' as $fn$
+declare j date := (now() at time zone 'Europe/Paris')::date; c bytea;
+begin
+  select cle into c from prive.visites_cle where jour = j;
+  if c is null then
+    insert into prive.visites_cle values (j, extensions.gen_random_bytes(32)) on conflict do nothing;
+    delete from prive.visites_cle where jour < j;
+    select cle into c from prive.visites_cle where jour = j;
+  end if;
+  return left(encode(sha256(c || convert_to(coalesce(prive.entete('cf-connecting-ip'), prive.entete('x-forwarded-for'), '')
+    || '|' || coalesce(prive.entete('user-agent'), ''), 'UTF8')), 'hex'), 24);
+end $fn$;
 
 -- Toutes les fonctions admin commencent par là.
 create or replace function prive.verifier(jeton text) returns void language plpgsql set search_path = '' as $fn$
@@ -50,9 +63,10 @@ begin
   insert into prive.admin_sessions (empreinte, expire_a) values (prive.empreinte(j), now() + interval '30 days');
   return j;
 end $fn$;
-create or replace function prive.trop_d_essais() returns boolean language sql stable set search_path = '' as $fn$
-  select (select count(*) from prive.admin_essais where quand > now() - interval '15 minutes' and ip is not distinct from prive.ip()) >= 5
+create or replace function prive.trop_d_essais() returns boolean language sql set search_path = '' as $fn$
+  select (select count(*) from prive.admin_essais where quand > now() - interval '15 minutes' and visiteur = m.v) >= 5
       or (select count(*) from prive.admin_essais where quand > now() - interval '15 minutes') >= 50
+    from (select prive.visiteur() v) m
 $fn$;
 
 -- Premier mot de passe, ou mot de passe oublié : avec le code à usage unique. Ferme les autres sessions.
@@ -64,7 +78,7 @@ begin
   update prive.admin set mdp = extensions.crypt(admin_init.mdp, extensions.gen_salt('bf', 11)), code_init = null, code_expire = null
    where code_init = prive.empreinte(code) and code_expire > now();
   if not found then
-    insert into prive.admin_essais (ip) values (prive.ip());
+    insert into prive.admin_essais (visiteur) values (prive.visiteur());
     return json_build_object('erreur', 'code');
   end if;
   delete from prive.admin_sessions;
@@ -78,7 +92,7 @@ begin
   if prive.trop_d_essais() then return json_build_object('erreur', 'attente'); end if;
   select a.mdp into h from prive.admin a;
   if h is null or octet_length(mdp) > 72 or extensions.crypt(mdp, h) <> h then
-    insert into prive.admin_essais (ip) values (prive.ip());
+    insert into prive.admin_essais (visiteur) values (prive.visiteur());
     return json_build_object('erreur', 'mdp');
   end if;
   return json_build_object('jeton', prive.ouvrir());
@@ -91,11 +105,12 @@ $$ delete from prive.admin_sessions where empreinte = prive.empreinte(jeton) $$;
 -- Visites : une ligne par page vue, envoyée par js/site.js. Ni cookie ni identifiant.
 create or replace function public.visite(page text, provenance text default null, appareil text default null) returns void
 language plpgsql security definer set search_path = '' as $fn$
-declare adr text := prive.ip();
+declare v text;
 begin
   if coalesce(prive.entete('origin'), '') !~ '^https://(www\.)?lameteoducyclo\.fr$' or page !~ '^/[A-Za-z0-9._/-]{0,80}$' then return; end if;
-  if (select count(*) from prive.visites v where v.ip = adr and v.quand > now() - interval '10 minutes') >= 60 then return; end if;
-  insert into prive.visites (ip, pays, page, provenance, appareil) values (adr,
+  v := prive.visiteur();
+  if (select count(*) from prive.visites x where x.visiteur = v and x.quand > now() - interval '10 minutes') >= 60 then return; end if;
+  insert into prive.visites (visiteur, pays, page, provenance, appareil) values (v,
     case when prive.entete('cf-ipcountry') ~ '^[A-Z]{2}$' and prive.entete('cf-ipcountry') <> 'XX' then prive.entete('cf-ipcountry') end,
     page, case when provenance ~ '^[a-z0-9.-]{3,80}$' then provenance end,
     case when appareil in ('téléphone', 'tablette', 'ordinateur') then appareil end);
@@ -111,16 +126,16 @@ begin
        else ((now() at time zone 'Europe/Paris')::date - (jours - 1))::timestamp at time zone 'Europe/Paris' end;
   with v as materialized (select * from prive.visites where quand >= d)
   select json_build_object(
-    'pages_vues', (select count(*) from v), 'visiteurs', (select count(distinct ip) from v),
+    'pages_vues', (select count(*) from v), 'visiteurs', (select count(distinct visiteur) from v),
     'pays_n', (select count(distinct pays) from v),
     'temps', (select coalesce(json_agg(json_build_array(x.t, x.n, x.u) order by x.t), '[]') from (
         select case when jours = 1 then to_char(date_trunc('hour', quand at time zone 'Europe/Paris'), 'YYYY-MM-DD"T"HH24:00')
-                    else to_char(quand at time zone 'Europe/Paris', 'YYYY-MM-DD') end t, count(*) n, count(distinct ip) u from v group by 1) x),
-    'pages', (select coalesce(json_agg(json_build_array(x.page, x.n, x.u)), '[]') from (select page, count(*) n, count(distinct ip) u from v group by 1 order by 2 desc, 1 limit 20) x),
-    'pays', (select coalesce(json_agg(json_build_array(x.pays, x.n, x.u)), '[]') from (select pays, count(*) n, count(distinct ip) u from v group by 1 order by 2 desc, 1 limit 30) x),
-    'provenances', (select coalesce(json_agg(json_build_array(x.provenance, x.n, x.u)), '[]') from (select provenance, count(*) n, count(distinct ip) u from v group by 1 order by 2 desc, 1 limit 20) x),
-    'appareils', (select coalesce(json_agg(json_build_array(x.appareil, x.n, x.u)), '[]') from (select appareil, count(*) n, count(distinct ip) u from v group by 1 order by 2 desc, 1) x),
-    'dernieres', (select coalesce(json_agg(json_build_array(extract(epoch from x.quand)::bigint, x.ip, x.pays, x.page, x.provenance, x.appareil) order by x.quand desc), '[]')
+                    else to_char(quand at time zone 'Europe/Paris', 'YYYY-MM-DD') end t, count(*) n, count(distinct visiteur) u from v group by 1) x),
+    'pages', (select coalesce(json_agg(json_build_array(x.page, x.n, x.u)), '[]') from (select page, count(*) n, count(distinct visiteur) u from v group by 1 order by 2 desc, 1 limit 20) x),
+    'pays', (select coalesce(json_agg(json_build_array(x.pays, x.n, x.u)), '[]') from (select pays, count(*) n, count(distinct visiteur) u from v group by 1 order by 2 desc, 1 limit 30) x),
+    'provenances', (select coalesce(json_agg(json_build_array(x.provenance, x.n, x.u)), '[]') from (select provenance, count(*) n, count(distinct visiteur) u from v group by 1 order by 2 desc, 1 limit 20) x),
+    'appareils', (select coalesce(json_agg(json_build_array(x.appareil, x.n, x.u)), '[]') from (select appareil, count(*) n, count(distinct visiteur) u from v group by 1 order by 2 desc, 1) x),
+    'dernieres', (select coalesce(json_agg(json_build_array(extract(epoch from x.quand)::bigint, x.pays, x.page, x.provenance, x.appareil) order by x.quand desc), '[]')
                     from (select * from v order by quand desc limit 200) x)) into r;
   return r;
 end $fn$;

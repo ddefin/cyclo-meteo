@@ -112,7 +112,7 @@
 /* Liens réservés et visites. « Suivi en direct » n'apparaît dans le menu que pour l'admin (admin.html) et pour
    ceux qui ont ouvert un lien de partage ; « Admin » seulement pour l'admin.
    Visites : une page vue = un envoi à la fonction visite de Supabase (page, site d'où l'on vient, type d'appareil ;
-   l'adresse IP et le pays viennent de la connexion). Ni cookie ni identifiant. Rien n'est envoyé pour l'admin,
+   le pays vient de la connexion). L'adresse IP n'est jamais enregistrée. Ni cookie ni identifiant. Rien n'est envoyé pour l'admin,
    ni si le navigateur demande à ne pas être suivi, ni après « Ne pas compter mes visites » (mentions légales). */
 (function(){
   const lire=k=>{try{return localStorage.getItem(k)}catch(e){return null}};

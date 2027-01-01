@@ -32,7 +32,7 @@
 (function(){
   "use strict";
   // <dict-v>
-  const DICT_V = {"en":"fa9a4d88b7","es":"8e00654bbc"};
+  const DICT_V = {"en":"5dcaf2e781","es":"ffcf143c28"};
   // </dict-v>
   const LANGS = ["fr","en","es"];
   const NAMES = {fr:"Français",en:"English",es:"Español"};
@@ -523,11 +523,9 @@ main{padding-block:28px 80px}
 .barres span:first-child{overflow-wrap:anywhere}.barres .n{font:600 .88rem/1.6 var(--f-mono)}
 .barres i{grid-column:1/-1;height:5px;border-radius:3px;background:linear-gradient(90deg,var(--accent) var(--p),var(--line) var(--p))}
 .defile{overflow:auto;max-height:min(70vh,560px);border:1px solid var(--line);border-radius:var(--r-m);background:var(--surface)}
-.defile table{border-collapse:collapse;width:100%;min-width:760px;font-size:.9rem}
+.defile table{border-collapse:collapse;width:100%;min-width:620px;font-size:.9rem}
 .defile th,.defile td{text-align:left;padding:10px 14px;border-bottom:1px solid var(--line);white-space:nowrap}
 .defile tr:last-child td{border-bottom:0}.defile th{color:var(--muted);font-weight:600;position:sticky;top:0;background:var(--surface)}
-.defile td.m{font-family:var(--f-mono);font-size:.84rem}
-.ip{border:0;background:none;color:var(--accent);font:600 .84rem/1 var(--f-mono);padding:6px 0;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
 .nouveau{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) auto;align-items:end}
 @media (max-width:760px){.nouveau{grid-template-columns:minmax(0,1fr)}}
 .lien{display:grid;gap:12px;margin-top:16px;padding:16px;border-radius:var(--r-m);background:var(--accent-soft)}
@@ -589,9 +587,9 @@ main{padding-block:28px 80px}
   <dl class="kpi" id="kpi"></dl>
   <svg id="courbe" role="img" aria-label="Pages vues dans le temps"></svg>
   <div class="tops"><div class="panel"><h3>Pages</h3><ul class="barres" id="tPages"></ul></div><div class="panel"><h3>Pays</h3><ul class="barres" id="tPays"></ul></div><div class="panel"><h3>Sites d'où l'on vient</h3><ul class="barres" id="tProv"></ul></div><div class="panel"><h3>Appareils</h3><ul class="barres" id="tApp"></ul></div></div>
-  <div class="entete"><h3>Dernières visites</h3><div class="field"><label for="filtre">Chercher une IP, une page, un pays</label><input id="filtre" type="search" autocomplete="off"></div></div>
-  <div class="defile" tabindex="0" role="region" aria-label="Dernières visites"><table><thead><tr><th>Quand</th><th>Adresse IP</th><th>Pays</th><th>Page</th><th>Vient de</th><th>Appareil</th></tr></thead><tbody id="dern"></tbody></table></div>
-  <p class="note" id="nVis">Un visiteur = une adresse IP différente : une famille compte pour un, un téléphone qui change de réseau pour deux. Vos propres visites ne sont pas comptées sur les appareils où vous êtes connecté. Les adresses IP sont effacées après 30 jours.</p>
+  <div class="entete"><h3>Dernières visites</h3><div class="field"><label for="filtre">Chercher une page, un pays, un site</label><input id="filtre" type="search" autocomplete="off"></div></div>
+  <div class="defile" tabindex="0" role="region" aria-label="Dernières visites"><table><thead><tr><th>Quand</th><th>Pays</th><th>Page</th><th>Vient de</th><th>Appareil</th></tr></thead><tbody id="dern"></tbody></table></div>
+  <p class="note" id="nVis">Un visiteur est compté une fois par jour : s'il revient le lendemain, il compte à nouveau. Un téléphone qui change de réseau compte pour deux. Vos propres visites ne sont pas comptées sur les appareils où vous êtes connecté. Aucune adresse IP n'est enregistrée.</p>
 </section>
 
 <section id="partages" aria-labelledby="h-par">
@@ -680,15 +678,14 @@ main{padding-block:28px 80px}
       if((pts.length-1-i)%saut===0)add("text",{x:g+(i+.5)*l,y:H-6,"text-anchor":"middle","font-size":12,fill:"currentColor"},n)});
   }
   function dernieres(){
-    const q=$("filtre").value.trim().toLowerCase(),l=data.dernieres.filter(x=>!q||[x[1],pays(x[2]),x[3],page(x[3]),x[4],x[5]].some(v=>String(v||"").toLowerCase().includes(q)));
-    $("dern").replaceChildren(...(l.length?l.map(x=>{const tr=el("tr"),ip=el("td",null,"m");
-      if(x[1]){const b=el("button",x[1],"ip");b.type="button";b.title="Voir seulement cette adresse";b.addEventListener("click",()=>{$("filtre").value=$("filtre").value===x[1]?"":x[1];dernieres()});ip.append(b)}else ip.textContent="effacée";
-      tr.append(el("td",new Date(x[0]*1000).toLocaleString("fr-FR",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit",timeZone:"Europe/Paris"})),ip,el("td",pays(x[2])),el("td",page(x[3])),el("td",x[4]||"Accès direct"),el("td",x[5]||"–"));return tr}):(()=>{const tr=el("tr"),td=el("td",q?"Aucune visite ne correspond.":"Aucune visite sur cette période.","vide");td.colSpan=6;tr.append(td);return[tr]})()));
+    const q=$("filtre").value.trim().toLowerCase(),l=data.dernieres.filter(x=>!q||[pays(x[1]),x[2],page(x[2]),x[3],x[4]].some(v=>String(v||"").toLowerCase().includes(q)));
+    $("dern").replaceChildren(...(l.length?l.map(x=>{const tr=el("tr");
+      tr.append(el("td",new Date(x[0]*1000).toLocaleString("fr-FR",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit",timeZone:"Europe/Paris"})),el("td",pays(x[1])),el("td",page(x[2])),el("td",x[3]||"Accès direct"),el("td",x[4]||"–"));return tr}):(()=>{const tr=el("tr"),td=el("td",q?"Aucune visite ne correspond.":"Aucune visite sur cette période.","vide");td.colSpan=5;tr.append(td);return[tr]})()));
   }
   async function visites(){
     const n=++num,j=jours;
     try{const d=await rpc("admin_visites",{jeton,jours:j});if(n!==num)return;data={...d,jours:j};
-      const k=[["Pages vues",d.pages_vues],["Visiteurs",j===365?"–":d.visiteurs],["Pays",d.pays_n]];
+      const k=[["Pages vues",d.pages_vues],["Visiteurs uniques",d.visiteurs],["Pays",d.pays_n]];
       $("kpi").replaceChildren(...k.map(([t,v])=>{const x=el("div");x.append(el("dt",t),el("dd",typeof v==="number"?nf(v):v));return x}));
       barres("tPages",d.pages,page);barres("tPays",d.pays,pays);barres("tProv",d.provenances,x=>x||"Accès direct ou inconnu");barres("tApp",d.appareils,x=>x?x[0].toUpperCase()+x.slice(1):"Inconnu");
       courbe();dernieres();
@@ -846,7 +843,7 @@ main{padding-block:28px 80px}
 /* Liens réservés et visites. « Suivi en direct » n'apparaît dans le menu que pour l'admin (admin.html) et pour
    ceux qui ont ouvert un lien de partage ; « Admin » seulement pour l'admin.
    Visites : une page vue = un envoi à la fonction visite de Supabase (page, site d'où l'on vient, type d'appareil ;
-   l'adresse IP et le pays viennent de la connexion). Ni cookie ni identifiant. Rien n'est envoyé pour l'admin,
+   le pays vient de la connexion). L'adresse IP n'est jamais enregistrée. Ni cookie ni identifiant. Rien n'est envoyé pour l'admin,
    ni si le navigateur demande à ne pas être suivi, ni après « Ne pas compter mes visites » (mentions légales). */
 (function(){
   const lire=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
