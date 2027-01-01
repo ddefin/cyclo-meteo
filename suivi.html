@@ -897,7 +897,7 @@ const a=pts[0],f=pts[pts.length-1],ici=[f[1],f[2]];
     const aire=(l,c)=>{if(l.length<2)return;const d="M"+l.map(p=>x(p[0]).toFixed(1)+" "+y(p[1]).toFixed(1)).join("L");
       el("path",{d:d+`L${x(l[l.length-1][0])} ${y(a)}L${x(l[0][0])} ${y(a)}Z`,fill:c,opacity:.18});el("path",{d,fill:"none",stroke:c,"stroke-width":2.5,"stroke-linejoin":"round"})};
     aire(suite,"#2f8cff");aire(q,"#d4005f");
-    if(fait!=null&&prev.brevet)prev.brevet.controles.forEach(([km],i)=>{const k=T.dist+km-fait;if(k<0||k>tot)return;el("line",{x1:x(k),x2:x(k),y1:20,y2:y(a),style:"stroke:var(--fg)","stroke-dasharray":"2 4"});el("text",{...txt,x:x(k),y:15,"text-anchor":"middle","font-weight":700},i+1)});
+    if(fait!=null&&prev.brevet)prev.brevet.controles.forEach(([km,nom],i)=>{const k=T.dist+km-fait;if(k<0||k>tot)return;el("line",{x1:x(k),x2:x(k),y1:20,y2:y(a),style:"stroke:var(--fg)","stroke-dasharray":"2 4"});el("text",{...txt,x:x(k),y:15,"text-anchor":"middle","font-weight":700},numero(nom,i))});
     const brut=tot/(W<500?3:6),mag=10**Math.floor(Math.log10(brut)),kp=[1,2,5,10].map(u=>u*mag).find(u=>u>=brut);
     for(let k=0;k<=tot-kp*.15;k+=kp)el("text",{...txt,x:x(k),y:H-4,"text-anchor":k?"middle":"start"},nf(k,kp<1?1:0)+" km");
     const c=el("line",{y1:8,y2:H-28,style:"stroke:var(--fg)","stroke-width":1.5,visibility:"hidden"});
@@ -976,6 +976,8 @@ const a=pts[0],f=pts[pts.length-1],ici=[f[1],f[2]];
     let a=null;for(const q of prev.pts){if(!q||q[n]==null)continue;if(q[2]>=km)return a&&q[2]>a[2]?a[n]+(q[n]-a[n])*(km-a[2])/(q[2]-a[2]):q[n];a=q}
     return a&&a[n];
   }
+  // numéro du contrôle : celui de son nom (« CP 9 - Utah-Beach ») s'il y est, sinon son rang
+  const CP=/^CP\s*(\d{1,2})\b/i,numero=(nom,i)=>{const m=CP.exec(nom||"");return m?m[1]:String(i+1)};
   function dessinerPrevu(){
     const ok=prevuActif();
     if(carte){
@@ -987,7 +989,7 @@ const a=pts[0],f=pts[pts.length-1],ici=[f[1],f[2]];
     if(carte){
       if(!ctlM)ctlM=L.layerGroup().addTo(carte);ctlM.clearLayers();
       if(ok&&prev.brevet)prev.brevet.controles.forEach(([km,nom],i)=>{const k=prev.pts.findIndex(q=>q&&q[2]>=km);if(k<1||!prev.pts[k-1])return; // zone privée
-        ctlM.addLayer(L.marker([auKm(km,0),auKm(km,1)],{keyboard:false,icon:L.divIcon({className:"ctl-m",iconSize:[24,24],html:String(i+1)})}).bindTooltip(Object.assign(document.createElement("span"),{textContent:(nom||t("Contrôle")+" "+(i+1))+", km "+nf(km)})))});
+        ctlM.addLayer(L.marker([auKm(km,0),auKm(km,1)],{keyboard:false,icon:L.divIcon({className:"ctl-m",iconSize:[24,24],html:numero(nom,i)})}).bindTooltip(Object.assign(document.createElement("span"),{textContent:(nom||t("Contrôle")+" "+(i+1))+", km "+nf(km)})))});
     }
     $("attPrevu").hidden=!prev;if(prev){const b=document.createElement("b");b.setAttribute("translate","no");b.textContent=prev.nom;const a=document.createElement("span"),k=document.createElement("span");a.textContent="Sortie prévue :";k.textContent=nf(prev.km,1)+" km";$("attPrevu").replaceChildren(a," ",b,", ",k)}
     avancer();if(pts.length)profil(analyser(pts));
@@ -1054,7 +1056,7 @@ const a=pts[0],f=pts[pts.length-1],ici=[f[1],f[2]];
     }
     $("cListe").replaceChildren(...C.map(([km,nom],i)=>{
       const tr=document.createElement("tr"),th=document.createElement("th"),k=document.createElement("small"),f=fermeture(km,i===n),p=av.pass[i],e=p!=null?p:est&&km-fait<=100?est(km):null;
-      th.scope="row";th.append(i===n?t("Arrivée"):(i+1)+". "+(nom||t("Contrôle")),k);k.textContent="km "+nf(km);tr.append(th);
+      th.scope="row";th.append(i===n?t("Arrivée"):CP.test(nom||"")?nom:(i+1)+". "+(nom||t("Contrôle")),k);k.textContent="km "+nf(km);tr.append(th);
       for(const x of [e==null?"–":(p==null?"≈ ":"")+h(e),h(f),e==null?"–":m(f-e)]){const d=document.createElement("td");d.textContent=x;tr.append(d)}
       if(e!=null&&e>f)tr.lastChild.className="hors";tr.className=p!=null?"fait":i===suiv?"suivant":"";
       return tr}));
