@@ -236,20 +236,3 @@ a{color:var(--accent);text-underline-offset:3px}
 .install-body li::before{content:counter(e);position:absolute;left:14px;top:11px;width:24px;height:24px;border-radius:50%;background:var(--fluo);color:var(--fluo-ink);display:grid;place-items:center;font:700 .8rem/1 var(--f-mono)}
 .install-body li svg{width:18px;height:18px;vertical-align:-3px;color:var(--accent)}
 .install-go{width:100%}
-
-/* --- avis après la sortie (js/avis.js) --- */
-.avis{display:grid;gap:14px;border-color:var(--accent);scroll-margin-top:80px}
-.wrap>.avis{margin-top:28px} .setup>.avis{grid-column:1/-1}
-.avis h2{font-size:1.9rem;margin:6px 0} .avis h2:focus{outline:none}
-.avis p{overflow-wrap:anywhere} .av-t p{color:var(--muted)} .av-a{font-weight:600}
-.av-q{display:grid;gap:8px}
-.av-c{display:flex;gap:8px} .av-c .btn{flex:1 1 0;min-width:0;padding-inline:8px;line-height:1.15;white-space:normal}
-@media (max-width:360px){.av-c{flex-direction:column}}
-@media (max-width:760px){#avisLien{margin-bottom:12px!important}}
-.av-lien{display:flex;justify-content:space-between;gap:12px;padding:12px 16px;border:1px solid var(--accent);border-radius:var(--r-m);font-weight:700;text-decoration:none}
-.av-c .btn[aria-pressed="true"]{background:var(--fluo);color:var(--fluo-ink);border-color:var(--fluo)}
-.av-p{display:flex;flex-wrap:wrap;gap:8px} .avis .note:empty{display:none} .avis .err{color:var(--head)}
-@media (min-width:760px){.av-q{grid-template-columns:140px 1fr;align-items:center}}
-.av-g{display:grid;gap:18px;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))}
-.av-l{display:grid;gap:6px;align-content:start} .av-l small{color:var(--muted);font-size:.85rem}
-.av-b{display:flex;gap:2px;height:10px} .av-b i{border-radius:3px;background:var(--tail)} .av-b .plus{background:var(--rain)} .av-b .moins{background:var(--cross)}
