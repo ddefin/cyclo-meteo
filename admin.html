@@ -32,7 +32,7 @@
 (function(){
   "use strict";
   // <dict-v>
-  const DICT_V = {"en":"3b30e0dbc1","es":"e6d45bae2e"};
+  const DICT_V = {"en":"dab6e74952","es":"1a1d5ca536"};
   // </dict-v>
   const LANGS = ["fr","en","es"];
   const NAMES = {fr:"Français",en:"English",es:"Español"};
@@ -542,14 +542,20 @@ main{padding-block:28px 80px}
 .prevoir{display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) auto;gap:14px;align-items:end;margin-top:16px}
 .prevoir .large{grid-column:span 1}.prevoir .large+.large{grid-column:span 2}
 .prevoir input[type=file]{padding:9px 12px}
-.prevoir textarea{font:500 1rem/1.5 var(--f-body);padding:12px 14px;border-radius:var(--r-s);border:1.5px solid var(--line);background:var(--surface-2);color:var(--fg);width:100%;resize:vertical}
-.prevoir textarea:focus{border-color:var(--accent);outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 25%,transparent)}
+.prevoir textarea,.mot textarea{font:500 1rem/1.5 var(--f-body);padding:12px 14px;border-radius:var(--r-s);border:1.5px solid var(--line);background:var(--surface-2);color:var(--fg);width:100%;resize:vertical}
+.prevoir textarea:focus,.mot textarea:focus{border-color:var(--accent);outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 25%,transparent)}
 .prevoir .tout{grid-column:1/-1}
 @media (max-width:760px){.prevoir{grid-template-columns:minmax(0,1fr)}.prevoir .large,.prevoir .large+.large{grid-column:auto}}
 .actuel{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between}
 .lien{display:grid;gap:12px;margin-top:16px;padding:16px;border-radius:var(--r-m);background:var(--accent-soft)}
 .lien input{font-family:var(--f-mono);font-size:.9rem}
 .lien div,.actions{display:flex;flex-wrap:wrap;gap:10px}
+.mot textarea{min-height:0}.mot{display:grid;gap:14px}.mot .btn{justify-self:start}
+.vite{display:flex;flex-wrap:wrap;gap:8px}.vite .btn{min-height:42px;padding:8px 16px}
+.etp{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr) 9rem auto;gap:14px;align-items:end}
+@media (max-width:860px){.etp{grid-template-columns:minmax(0,1fr)}}
+.choix{display:grid;gap:8px;margin-top:14px}.choix .btn{justify-content:flex-start;text-align:left;white-space:normal}
+.liste .txt{color:var(--fg);font-size:1rem;overflow-wrap:anywhere;white-space:pre-line}
 .liste{list-style:none;margin:20px 0 0;padding:0;display:grid;gap:10px}
 .liste li{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;border-top:1px solid var(--line);padding-top:12px}
 .liste p{color:var(--muted);font-size:.9rem}.liste b{display:block}
@@ -615,12 +621,24 @@ main{padding-block:28px 80px}
   <p class="note" id="nVis">Une ligne par visiteur et par jour : touchez-la pour voir ses pages avec l'heure. Un autre navigateur, ou un téléphone qui change de réseau, compte pour un visiteur de plus. Vos propres visites ne sont pas comptées sur les appareils où vous êtes connecté. La version du système manque quand le navigateur ne la donne pas, par exemple Safari sur Mac. Aucune adresse IP n'est enregistrée.</p>
 </section>
 
+<section id="message" aria-labelledby="h-msg">
+  <div class="entete"><h2 id="h-msg">Message aux suiveurs</h2></div>
+  <div class="panel">
+    <form class="mot" id="fMsg"><div class="field"><label for="msg">Affiché en haut du suivi, chez tous ceux qui ont un lien</label><textarea id="msg" rows="2" maxlength="280" required></textarea></div>
+    <div class="vite" id="vite" role="group" aria-label="Messages tout prêts"><button class="btn ghost" type="button">Tout va bien</button><button class="btn ghost" type="button">Je fais une pause</button><button class="btn ghost" type="button">Je repars</button><button class="btn ghost" type="button">Bien arrivé</button></div>
+    <button class="btn primary" type="submit">Publier</button></form>
+    <p class="erreur" id="eMsg" role="alert"></p>
+    <p class="note">Visible en moins d'une minute sur une page ouverte, puis pendant 24 heures ou jusqu'à la fin d'un brevet. Personne n'est prévenu si la page est fermée.</p>
+    <ul class="liste" id="lMsg"></ul>
+  </div>
+</section>
+
 <section id="parcours" aria-labelledby="h-prc">
   <div class="entete"><h2 id="h-prc">Parcours prévu</h2></div>
   <div class="panel">
     <p class="actuel" id="pcActuel" role="status">Lecture…</p>
     <form class="prevoir" id="fParc">
-      <div class="field large"><label for="pcChoix">Parcours du club</label><select id="pcChoix"><option value="">Choisir…</option></select></div>
+      <div class="field large"><label for="pcChoix">Brevet ou parcours du club</label><select id="pcChoix"><option value="">Choisir…</option></select></div>
       <div class="field large"><label for="pcGpx">ou votre fichier GPX</label><input id="pcGpx" type="file" accept=".gpx,application/gpx+xml,application/xml,text/xml"></div>
       <div class="field"><label for="pcJour">Jour de départ</label><input id="pcJour" type="date" required></div>
       <div class="field"><label for="pcDuree">Durée</label><select id="pcDuree"><option value="1">Dans la journée</option><option value="2">Sur 2 jours</option><option value="3">Sur 3 jours</option><option value="4">Sur 4 jours</option><option value="5">Sur 5 jours</option></select></div>
@@ -629,8 +647,23 @@ main{padding-block:28px 80px}
       <div class="field tout" data-brm hidden><label for="pcCtl">Contrôles, un par ligne : le km puis le nom (sans le départ ni l'arrivée)</label><textarea id="pcCtl" rows="4" placeholder="62 Provins&#10;118 Nogent-sur-Seine"></textarea></div>
       <button class="btn primary" type="submit">Afficher sur le suivi</button>
     </form>
+    <p class="note" id="pcPbp" role="status" hidden></p>
     <p class="erreur" id="pcErr" role="alert"></p>
     <p class="note">Ceux qui ont un lien de suivi voient ce parcours, sauf dans votre zone privée. Il remplace le précédent et disparaît une fois la sortie passée. Pour un brevet, ils voient aussi les contrôles, leur fermeture et votre marge ; la durée s'allonge toute seule si le délai dépasse minuit.</p>
+  </div>
+</section>
+
+<section id="etapes" aria-labelledby="h-etp">
+  <div class="entete"><h2 id="h-etp">Étapes prévues</h2></div>
+  <div class="panel">
+    <form class="etp" id="fEtp"><div class="field"><label for="etNom">Nom montré aux suiveurs</label><input id="etNom" type="text" maxlength="40" autocomplete="off" placeholder="Étape de Nogent"></div>
+    <div class="field"><label for="etAdr">Adresse (visible de vous seul)</label><input id="etAdr" type="text" maxlength="160" autocomplete="off" required placeholder="12 rue de la Gare, Nogent-sur-Seine"></div>
+    <div class="field"><label for="etRep">Reprise vers</label><input id="etRep" type="time"></div>
+    <button class="btn primary" type="submit">Chercher</button></form>
+    <div class="choix" id="etChoix" role="group" aria-label="Adresses trouvées" hidden></div>
+    <p class="erreur" id="eEtp" role="alert"></p>
+    <p class="note">À moins de 250 m de cette adresse, et après 10 minutes, le suivi affiche « Se repose à l'étape » au lieu d'un arrêt ou d'un silence. Une heure après la reprise prévue (12 heures sur place si elle est vide), il signale de nouveau l'arrêt. À l'étranger, collez les coordonnées : 41,6488, -0,8891.</p>
+    <ul class="liste" id="lEtp"></ul>
   </div>
 </section>
 
@@ -770,7 +803,38 @@ main{padding-block:28px 80px}
       if(g1.children.length)s.append(g1);s.append(g2);
     }catch(e){$("pcChoix").options[0].textContent="Parcours du club illisibles : prenez un fichier GPX"}
   }
-  $("pcChoix").addEventListener("change",()=>{const c=choix[$("pcChoix").value-1];if(c){$("pcGpx").value="";if(c.j)$("pcJour").value=c.j}});
+  // Brevets choisis sur le site PBP : même domaine, donc la session ouverte là-bas dans ce navigateur suffit
+  const PBP="https://pbp2027.lameteoducyclo.fr";
+  async function pbp(chemin){const r=await fetch(PBP+"/api/suivi/brevets"+chemin,{credentials:"include",cache:"no-store",signal:AbortSignal.timeout?AbortSignal.timeout(12000):undefined});if(!r.ok)throw new Error(r.status===401?"connexion":"HTTP "+r.status);return r.json()}
+  async function brevets(){
+    const n=$("pcPbp"),lien=(avant,apres)=>{const a=el("a","site PBP 2027");a.href=PBP;a.target="_blank";a.rel="noopener";n.replaceChildren(avant,a,apres);n.hidden=false};
+    try{
+      const l=(await pbp("")).brevets,g=document.createElement("optgroup");g.label="Vos brevets (site PBP)";
+      for(const b of l){const o=el("option",`${b.date?new Date(b.date+"T12:00Z").toLocaleDateString("fr-FR",{day:"numeric",month:"short"})+" · ":""}${b.nom} · ${b.distance} km${b.trace?"":" (tracé à ajouter)"}`);o.disabled=!b.trace;o.value=choix.push({b});g.append(o)}
+      if(l.length)$("pcChoix").options[0].after(g);else lien("Aucun brevet à venir choisi sur le ",".");
+      if(l.some(b=>!b.trace))lien("Un brevet grisé n'a pas encore de tracé : ajoutez son GPX sur le ",", dans un roadbook de préférence.");
+    }catch(e){lien(e.message==="connexion"?"Pour retrouver ici vos brevets, connectez-vous au ":"Vos brevets n'ont pas pu être lus sur le ",e.message==="connexion"?" dans ce navigateur, puis rechargez cette page.":".")}
+  }
+  const BRM=[200,300,400,600,1000];
+  async function prendre(c){
+    const b=c.b;$("pcErr").textContent="";$("pcPbp").hidden=false;$("pcPbp").textContent="Lecture du brevet…";
+    try{c.d=c.d||(await pbp("/"+encodeURIComponent(b.key))).brevet}catch(e){$("pcPbp").textContent="Ce brevet n'a pas pu être lu sur le site PBP. Réessayez.";$("pcChoix").value="";return}
+    if(choix[$("pcChoix").value-1]!==c)return;
+    const d=c.d;if(d.date)$("pcJour").value=d.date;if(d.heure)$("pcHeure").value=d.heure;
+    $("pcBrevet").value=BRM.includes(d.distance)?String(d.distance):"";$("pcBrevet").dispatchEvent(new Event("change"));
+    $("pcCtl").value=d.controles.map(([k,n])=>String(k).replace(".",",")+" "+n).join("\n");
+    const h=d.hebergements.length;
+    $("pcPbp").textContent=`Repris du site PBP : ${nbr(d.controles.length,"contrôle")} et ${nbr(h,"logement")}.`+(d.heure?"":" L'heure de départ n'y est pas : vérifiez celle indiquée ici.")+(d.controles.length?"":" Ajoutez les contrôles si vous voulez la marge à chacun.")+(h?" Les logements seront ajoutés aux étapes prévues.":"");
+  }
+  const nbr=(n,m)=>n+" "+m+(n>1?"s":"");
+  // logements du brevet : ajoutés aux étapes prévues, sauf ceux qui y sont déjà
+  async function loger(l){
+    const deja=new Set((await rpc("admin_etapes",{jeton})).map(x=>x.adresse));let n=0;
+    for(const h of l){const a=(h.adresse||h.lat.toFixed(5)+", "+h.lon.toFixed(5)).slice(0,160);if(deja.has(a))continue;
+      const r=await rpc("admin_ajouter_etape",{jeton,nom:h.libelle||"Étape",adresse:a,lat:h.lat,lon:h.lon,reprise:""});if(r.erreur)throw new Error(r.erreur);deja.add(a);n++}
+    if(n)etapes();
+  }
+  $("pcChoix").addEventListener("change",()=>{const c=choix[$("pcChoix").value-1];if(!c)return;$("pcGpx").value="";if(c.b)prendre(c);else if(c.j)$("pcJour").value=c.j});
   $("pcGpx").addEventListener("change",()=>{if($("pcGpx").files.length)$("pcChoix").value=""});
   function lireGpx(txt){
     const d=new DOMParser().parseFromString(txt,"application/xml");if(d.querySelector("parsererror"))throw new Error("gpx");
@@ -813,14 +877,52 @@ main{padding-block:28px 80px}
     if(!f&&!c)return dire("Choisissez un parcours du club ou un fichier GPX.");
     b.disabled=true;
     try{
-      const txt=f?await f.text():await fetch("gpx/"+c.p.gpx).then(r=>{if(!r.ok)throw new Error("gpx");return r.text()}),g=lireGpx(txt);
-      const nom=(f?g.nom||f.name.replace(/\.gpx$/i,""):c.p.nom.replace(/-(?=G\d|Hiver|Printemps|Été|Automne)/g," · ")).slice(0,80);
+      if(!f&&c.b&&!c.d)throw new Error("dire:Le brevet se charge encore. Réessayez dans un instant.");
+      const g=!f&&c.b?{km:c.d.km,pts:c.d.points}:lireGpx(f?await f.text():await fetch("gpx/"+c.p.gpx).then(r=>{if(!r.ok)throw new Error("gpx");return r.text()}));
+      const nom=(!f&&c.b?(BRM.includes(c.d.distance)?"BRM "+c.d.distance+" · ":"")+c.d.nom:f?g.nom||f.name.replace(/\.gpx$/i,""):c.p.nom.replace(/-(?=G\d|Hiver|Printemps|Été|Automne)/g," · ")).slice(0,80);
       const brevet=lireBrevet(g.km),[h,mn]=brevet?brevet.heure.split(":"):[0,0];
       const jours=Math.max(+$("pcDuree").value,brevet?Math.min(5,1+Math.floor((+h+mn/60+DELAI[brevet.distance])/24)):1);
       const r=await rpc("admin_prevoir",{jeton,jour:$("pcJour").value,jours,nom,km:+g.km.toFixed(2),pts:g.pts,brevet});
-      if(r.erreur)throw new Error(r.erreur);$("pcGpx").value="";$("pcChoix").value="";parcours();
+      if(r.erreur)throw new Error(r.erreur);
+      if(!f&&c.b){try{await loger(c.d.hebergements)}catch(z){if(z.message==="session")throw z;dire("Le parcours est affiché, mais un logement n'a pas été ajouté aux étapes prévues.")}$("pcPbp").hidden=true}
+      $("pcGpx").value="";$("pcChoix").value="";parcours();
     }catch(x){if(x.message!=="session")dire(x.message.startsWith("dire:")?x.message.slice(5):x.message==="gpx"||x.message==="trace"?"Ce fichier ne contient pas de trace lisible.":"Le parcours n'a pas été enregistré. Réessayez.")}
     finally{b.disabled=false}
+  });
+
+  // ---------- messages et étapes
+  function ligne(titre,sous,fn,cls){const li=el("li"),d=el("div"),b=el("button","Effacer","btn ghost");b.type="button";d.append(el(cls?"p":"b",titre,cls),el("p",sous));
+    b.addEventListener("click",async()=>{b.disabled=true;try{await fn()}catch(e){b.disabled=false}});li.append(d,b);return li}
+  const heureDe=s=>new Date(s*1000).toLocaleString("fr-FR",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"});
+  async function messages(){
+    try{const l=await rpc("admin_messages",{jeton});$("lMsg").replaceChildren(...l.map(m=>ligne(m.texte,heureDe(m.quand),async()=>{await rpc("admin_effacer_message",{jeton,id:m.id});messages()},"txt")))}
+    catch(e){if(e.message!=="session")$("eMsg").textContent="Messages illisibles. Rechargez la page."}
+  }
+  $("vite").addEventListener("click",e=>{const b=e.target.closest("button");if(b){$("msg").value=b.textContent;$("msg").focus()}});
+  $("fMsg").addEventListener("submit",async e=>{
+    e.preventDefault();const b=e.target.querySelector("[type=submit]");if(!$("msg").value.trim())return;b.disabled=true;$("eMsg").textContent="";
+    try{const r=await rpc("admin_ecrire",{jeton,texte:$("msg").value});if(r.erreur)throw new Error(r.erreur);$("msg").value="";messages()}
+    catch(x){if(x.message!=="session")$("eMsg").textContent="Le message n'est pas parti. Réessayez."}finally{b.disabled=false}
+  });
+  async function etapes(){
+    try{const l=await rpc("admin_etapes",{jeton});$("lEtp").replaceChildren(...l.map(x=>ligne(x.nom,x.adresse+(x.reprise?" · reprise vers "+x.reprise:""),async()=>{await rpc("admin_retirer_etape",{jeton,id:x.id});etapes()})))}
+    catch(e){if(e.message!=="session")$("eEtp").textContent="Étapes illisibles. Rechargez la page."}
+  }
+  async function ajouter(adresse,lat,lon){
+    $("eEtp").textContent="";
+    try{const r=await rpc("admin_ajouter_etape",{jeton,nom:$("etNom").value,adresse,lat,lon,reprise:$("etRep").value.slice(0,5)});if(r.erreur)throw new Error(r.erreur);
+      $("fEtp").reset();$("etChoix").hidden=true;etapes()}
+    catch(x){if(x.message!=="session")$("eEtp").textContent=x.message==="trop"?"20 étapes existent déjà : effacez-en.":"L'étape n'a pas été enregistrée. Réessayez."}
+  }
+  $("fEtp").addEventListener("submit",async e=>{
+    e.preventDefault();const b=e.target.querySelector("[type=submit]"),q=$("etAdr").value.trim(),c=$("etChoix");c.hidden=true;$("eEtp").textContent="";
+    const g=/^(-?\d{1,2}[.,]\d{3,})\s*[,;\s]\s*(-?\d{1,3}[.,]\d{3,})$/.exec(q);if(g)return ajouter(q,+g[1].replace(",","."),+g[2].replace(",","."));
+    b.disabled=true;
+    try{const r=await fetch("https://data.geopf.fr/geocodage/search?index=address&limit=4&q="+encodeURIComponent(q),{signal:AbortSignal.timeout?AbortSignal.timeout(10000):undefined});if(!r.ok)throw new Error("geo");
+      const l=((await r.json()).features||[]).filter(f=>f.properties&&f.geometry);
+      if(!l.length){$("eEtp").textContent="Adresse introuvable. Ajoutez la commune ou le code postal.";return}
+      c.replaceChildren(el("p","Choisissez la bonne adresse :"),...l.map(f=>{const p=f.properties,x=el("button",p.label+(p.type==="housenumber"?"":" (sans numéro : position approximative)"),"btn ghost");x.type="button";x.addEventListener("click",()=>ajouter(p.label,f.geometry.coordinates[1],f.geometry.coordinates[0]));return x}));c.hidden=false}
+    catch(x){$("eEtp").textContent="La recherche d'adresse ne répond pas. Réessayez, ou collez les coordonnées."}finally{b.disabled=false}
   });
 
   // ---------- partages
@@ -848,8 +950,8 @@ main{padding-block:28px 80px}
   $("envoyer").addEventListener("click",()=>navigator.share({title:"Suivi en direct",url:$("url").value}).catch(()=>{}));
 
   function entrer(){
-    $("porte").hidden=true;$("admin").hidden=$("haut").hidden=false;visites();partages();parcours();if(!choix.length)club();
-    if(/^#(partages|parcours)$/.test(location.hash))$(location.hash.slice(1)).scrollIntoView();
+    $("porte").hidden=true;$("admin").hidden=$("haut").hidden=false;visites();partages();parcours();messages();etapes();if(!choix.length){club();brevets()}
+    if(/^#(partages|parcours|message|etapes)$/.test(location.hash))$(location.hash.slice(1)).scrollIntoView();
   }
   setInterval(()=>{if(jeton&&!document.hidden&&!$("admin").hidden)visites()},60000);
   const m=/^#init=([\w-]{16,64})$/.exec(location.hash);
