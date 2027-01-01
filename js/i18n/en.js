@@ -277,6 +277,7 @@ I18N.add({
 "Boulangerie":"Bakery",
 "Boulangerie · km #":"Bakery · km #",
 "Boulangeries":"Bakeries",
+"Branché":"Plugged in",
 "brouillard":"fog",
 "Brouillard":"Fog",
 "Brouillard : feux allumés, gilet clair, prudence aux carrefours.":"Fog: lights on, bright vest, take care at junctions.",

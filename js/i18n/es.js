@@ -277,6 +277,7 @@ I18N.add({
 "Boulangerie":"Panadería",
 "Boulangerie · km #":"Panadería · km #",
 "Boulangeries":"Panaderías",
+"Branché":"Enchufado",
 "brouillard":"niebla",
 "Brouillard":"Niebla",
 "Brouillard : feux allumés, gilet clair, prudence aux carrefours.":"Niebla: luces encendidas, chaleco claro, prudencia en los cruces.",

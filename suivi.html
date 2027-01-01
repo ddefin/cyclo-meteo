@@ -35,7 +35,7 @@
 (function(){
   "use strict";
   // <dict-v>
-  const DICT_V = {"en":"90db2d046b","es":"793620317d"};
+  const DICT_V = {"en":"049e427857","es":"74ddb08f0b"};
   // </dict-v>
   const LANGS = ["fr","en","es"];
   const NAMES = {fr:"Français",en:"English",es:"Español"};
@@ -986,7 +986,7 @@ const f=pts[pts.length-1],d0=arr[0]&&arr[0][5]===0?arr[0]:null,a=d0?[T0.depart||
       g>1200?"Pas de signal GPS"+(f?" depuis "+duree(g):"")+" : mettez le tracker à ciel ouvert.":bat!=null&&bat<20?"Batterie du tracker faible : "+bat+" %.":track&&track[1]?"Tout fonctionne. Vous êtes dans votre zone privée : vos suiveurs ne voient pas la carte.":"Tout fonctionne : vos suiveurs vous voient.";
     $("tEtat").textContent=d;$("tEtat").classList.toggle("souci",!d.startsWith("Tout"));
     tuiles("tVals",[["Dernier message, il y a",contact?(a<90?"1 min":duree(a)):"–","",""],["Dernière position, il y a",f?(g<90?"1 min":g<86400?duree(g):"–"):"–","",""],["Satellites",sats==null?"–":String(sats),"",sats!=null&&sats<5?"c'est peu":""],
-      marge!=null?["Pause possible",marge>60?duree(marge):"0 min","",marge>60?"avant d'être hors délai au prochain contrôle":"vous êtes hors délai","hors".repeat(marge>60?0:1)]:["Batterie du tracker",bat==null?"–":String(bat),bat==null?"":"%",batterie&&bat!=null?"relevée à "+heure(batterie[1]):"sur secteur ou inconnue"]]);
+      marge!=null?["Pause possible",marge>60?duree(marge):"0 min","",marge>60?"avant d'être hors délai au prochain contrôle":"vous êtes hors délai","hors".repeat(marge>60?0:1)]:batterie&&bat==null?["Batterie du tracker","Branché","","relevé à "+heure(batterie[1])]:["Batterie du tracker",bat==null?"–":String(bat),bat==null?"":"%",bat==null?"inconnue":"relevée à "+heure(batterie[1])]]);
   }
   function encourages(l){
     const z=$("encs"),cle=JSON.stringify(l);$("encBloc").hidden=!l.length;if(z.dataset.cle===cle)return;z.dataset.cle=cle;
@@ -1056,8 +1056,8 @@ const f=pts[pts.length-1],d0=arr[0]&&arr[0][5]===0?arr[0]:null,a=d0?[T0.depart||
       ["Vitesse moyenne",T.mouv>60?nf(T.dist/T.mouv*3600,1):"–","km/h"],["Dénivelé positif",T.alt?nf(Math.round(dp/10)*10):"–","m"]];
     if(P.length)l.push([P.length>1?P.length+" pauses":"1 pause",duree(P.reduce((a,x)=>a+x[1]-x[0],0)),""]);
     if(etapes.length)l.push([etapes.length>1?etapes.length+" étapes prévues":"1 étape prévue",duree(etapes.reduce((a,e)=>a+(e[2]||Date.now()/1000)-e[1],0)),""]);
-    // la batterie arrive rarement : trop ancienne, elle tromperait
-    if(batterie&&batterie[1]>pts[pts.length-1][0]-7200&&batterie[0]<=100)l.push(["Batterie du tracker",nf(batterie[0]),"%"]);
+    // la batterie arrive rarement : trop ancienne, elle tromperait. 101 = branché, le tracker ne donne alors pas sa charge
+    if(batterie&&batterie[1]>pts[pts.length-1][0]-7200)l.push(batterie[0]>100?["Batterie du tracker","Branché",""]:["Batterie du tracker",nf(batterie[0]),"%"]);
     $("chiffres").replaceChildren(...l.map(([n,v,u])=>{const d=document.createElement("div"),a=document.createElement("dt"),b=document.createElement("dd");a.textContent=n;b.append(v);if(u){const s=document.createElement("small");s.textContent=u;b.append(s)}d.append(a,b);return d}));
   }
   function finAdmin(){try{localStorage.removeItem("admin")}catch(e){}admin="";const m=lireCode(memo());if(m)setTimeout(()=>ouvrir(m));else fermer("La session admin est terminée : reconnectez-vous.")}
