@@ -35,7 +35,7 @@
 (function(){
   "use strict";
   // <dict-v>
-  const DICT_V = {"en":"5cb28fe458","es":"37f237df1f"};
+  const DICT_V = {"en":"90db2d046b","es":"793620317d"};
   // </dict-v>
   const LANGS = ["fr","en","es"];
   const NAMES = {fr:"Français",en:"English",es:"Español"};
@@ -858,23 +858,36 @@ window.Modeles=(function(){
   const memo=v=>{try{if(v===undefined)return localStorage.getItem("suivi")||"";v?localStorage.setItem("suivi",v):localStorage.removeItem("suivi")}catch(e){}return ""};
 
   function metres(a,b){const r=Math.PI/180,k=Math.sin((b[1]-a[1])*r/2)**2+Math.cos(a[1]*r)*Math.cos(b[1]*r)*Math.sin((b[2]-a[2])*r/2)**2;return 12742000*Math.asin(Math.min(1,Math.sqrt(k)))}
+  // Immobile, le tracker « bouge » quand même : jusqu'à 80 m de côté et 80 m d'altitude relevés en une journée.
+  // Rien de ce qui se passe pendant un arrêt ne compte donc, ni en distance ni en dénivelé.
+  let vu=null;
   function analyser(p){
-    let d=0,mouv=0,dplus=0,ref=null,base=p[0];const km=[0];
-    for(let i=1;i<p.length;i++){const m=metres(base,p[i]),s=p[i][0]-base[0];
-      // moins de 8 m : bruit du GPS à l'arrêt ; plus de 130 km/h : point aberrant
-      if(m>=8&&s>0&&m/s<36){d+=m;if(s<900&&m/s>.8)mouv+=s;base=p[i]}else if(m<8)base=[p[i][0],base[1],base[2]];
-      km.push(d/1000)}
-    for(const q of p){if(q[3]==null)continue;if(ref==null||q[3]<ref)ref=q[3];else if(q[3]-ref>=8){dplus+=q[3]-ref;ref=q[3]}}
-    return {km,dist:d/1000,mouv,dplus,alt:p.some(q=>q[3]!=null)};
+    const P=pauses(p),la=new Array(p.length);P.forEach(x=>{for(let i=x[5];i<=x[6];i++)la[i]=x});
+    let d=0,mouv=0,dplus=0,ref=null,base=p[0];const km=[];
+    p.forEach((q,i)=>{
+      if(la[i]){if(i===la[i][5]&&i){const m=metres(base,[0,la[i][2],la[i][3]]),s=q[0]-base[0];if(m>=8&&s>0&&m/s<36){d+=m;if(s<900&&m/s>.8)mouv+=s}}base=[q[0],la[i][2],la[i][3]];km.push(d/1000);return}
+      const m=metres(base,q),s=q[0]-base[0];
+      // moins de 8 m : bruit du GPS ; plus de 130 km/h : point aberrant
+      if(m>=8&&s>0&&m/s<36){d+=m;if(s<900&&m/s>.8)mouv+=s;base=q}else if(m<8)base=[q[0],base[1],base[2]];
+      km.push(d/1000)});
+    // altitude : médiane de trois relevés, et montées d'au moins 10 m ; on repart de zéro après chaque arrêt
+    for(let i=0;i<p.length;i++){if(la[i]){ref=null;continue}
+      const v=[p[i-1],p[i],p[i+1]].filter((q,k)=>q&&q[3]!=null&&!la[i+k-1]).map(q=>q[3]).sort((a,b)=>a-b);if(!v.length)continue;const a=v[v.length>>1];
+      if(ref==null||a<ref)ref=a;else if(a-ref>=10){dplus+=a-ref;ref=a}}
+    // départ : fin de l'arrêt du début ; null tant que le cycliste n'a pas bougé
+    const x=P[0],depart=x&&x[5]===0?(x[6]<p.length-1&&d>150?p[x[6]][0]:null):p[0][0];
+    return {km,dist:d/1000,mouv,dplus,depart,alt:p.some(q=>q[3]!=null)};
   }
 
-  // au moins 5 min dans un rayon de 80 m : [début, fin, lat, lon, encore en cours]
+  // au moins 5 min dans un rayon de 90 m autour de la position moyenne, un ou deux points égarés admis :
+  // [début, fin, lat, lon, encore en cours, premier indice, dernier indice]
   function pauses(p){
+    const f=p[p.length-1],cle=p.length+"|"+(f?f[0]:"")+"|"+(p[0]?p[0][0]:"");if(vu&&vu.cle===cle&&vu.p===p)return vu.l;
     const l=[];
-    for(let i=0;i<p.length-1;){let j=i;while(j+1<p.length&&metres(p[i],p[j+1])<80)j++;
-      if(p[j][0]-p[i][0]>=300)l.push([p[i][0],p[j][0],p[i][1],p[i][2],j===p.length-1]);
-      i=j>i?j:i+1}
-    return l;
+    for(let i=0;i<p.length-1;){let j=i,n=1,a=p[i][1],o=p[i][2];
+      for(let k=i+1;k<p.length&&k-j<=3;k++)if(metres([0,a,o],p[k])<90){n++;a+=(p[k][1]-a)/n;o+=(p[k][2]-o)/n;j=k}
+      if(p[j][0]-p[i][0]>=300){l.push([p[i][0],p[j][0],a,o,j===p.length-1,i,j]);i=j+1}else i++}
+    vu={cle,p,l};return l;
   }
   // allure du moment, sur les points de la dernière minute au moins (10 min au plus)
   function allure(){
@@ -898,14 +911,16 @@ window.Modeles=(function(){
   function dessiner(neuf){
     preparer();if(!carte)return;
     const segs=[[]],vides=[];
-    pts.forEach((p,i)=>{const q=pts[i-1];if(q&&p[0]-q[0]>900&&metres(q,p)>500){vides.push([[q[1],q[2]],[p[1],p[2]]]);segs.push([])}segs[segs.length-1].push([p[1],p[2]])});
+    const arr=pauses(pts),T0=analyser(pts),fixe=[];arr.forEach(x=>{for(let i=x[5];i<=x[6];i++)fixe[i]=x});
+    pts.forEach((p,i)=>{const x=fixe[i];if(x){if(i===x[5])segs[segs.length-1].push([x[2],x[3]]);return}
+      const q=pts[i-1];if(q&&p[0]-q[0]>900&&metres(q,p)>500){vides.push([[q[1],q[2]],[p[1],p[2]]]);segs.push([])}segs[segs.length-1].push([p[1],p[2]])});
     trait.forEach(l=>l.setLatLngs(segs));trous.setLatLngs(vides);
-const a=pts[0],f=pts[pts.length-1],ici=[f[1],f[2]];
+const f=pts[pts.length-1],d0=arr[0]&&arr[0][5]===0?arr[0]:null,a=d0?[T0.depart||pts[0][0],d0[2],d0[3]]:pts[0],z=arr[arr.length-1],ici=z&&z[4]?[z[2],z[3]]:[f[1],f[2]];
     if(!rond){
       depart=L.circleMarker([a[1],a[2]],{radius:7,color:"#111",weight:3,fillColor:"#d7ff3d",fillOpacity:1}).addTo(carte).bindTooltip("");
       rond=L.marker(ici,{interactive:false,keyboard:false,zIndexOffset:1000}).addTo(carte).bindTooltip("",{permanent:true,direction:"top",offset:[0,-20]});
     }
-    depart.setLatLng([a[1],a[2]]).setTooltipContent(t("Départ")+" "+heure(a[0]));
+    depart.setLatLng([a[1],a[2]]).setTooltipContent(t("Départ")+(T0.depart?" "+heure(a[0]):""));
     // flèche dans le sens de la marche, rond sinon
     const k=cap();
     rond.setIcon(L.divIcon({className:"velo",iconSize:[38,38],html:'<svg viewBox="-19 -19 38 38" aria-hidden="true">'+(k==null?'<circle r="10" fill="#d4005f" stroke="#fff" stroke-width="4"/>':'<path transform="rotate('+k.toFixed(0)+')" d="M0-16L12 13L0 7L-12 13Z" fill="#d4005f" stroke="#fff" stroke-width="3" stroke-linejoin="round"/>')+'</svg>'}));
@@ -918,7 +933,7 @@ const a=pts[0],f=pts[pts.length-1],ici=[f[1],f[2]];
     const pas=T.dist<30?5:T.dist<90?10:T.dist<200?20:50;let n=pas;
     for(let i=1;i<pts.length&&n<T.dist-pas*.2;i++)if(T.km[i]>=n){bornes.addLayer(L.marker([pts[i][1],pts[i][2]],{interactive:false,keyboard:false,icon:L.divIcon({className:"borne-km",iconSize:[28,22],html:String(n)})}));n+=pas}
     for(const e of etapes){const p=pts.find(q=>q[0]>=e[1]);if(p)bornes.addLayer(L.marker([p[1],p[2]],{keyboard:false,icon:L.divIcon({className:"pause-m etape-m",iconSize:[24,24],html:"⌂"})}).bindTooltip(Object.assign(document.createElement("span"),{textContent:e[0]+", "+heure(e[1])})))}
-    for(const x of P)if(!x[4]&&!aEtape(x))bornes.addLayer(L.marker([x[2],x[3]],{keyboard:false,icon:L.divIcon({className:"pause-m",iconSize:[22,22],html:"II"})}).bindTooltip(t("Pause de "+duree(x[1]-x[0]))+", "+heure(x[0])));
+    for(const x of P)if(!x[4]&&x[5]&&!aEtape(x))bornes.addLayer(L.marker([x[2],x[3]],{keyboard:false,icon:L.divIcon({className:"pause-m",iconSize:[22,22],html:"II"})}).bindTooltip(t("Pause de "+duree(x[1]-x[0]))+", "+heure(x[0])));
   }
   function suivreOuPas(x){suivre=x;$("centrer").setAttribute("aria-pressed",String(x))}
   function tout(){if(carte&&pts.length)carte.fitBounds(L.latLngBounds([...pts.map(p=>[p[1],p[2]]),...(prevuActif()?prev.pts.filter(Boolean):[]).map(q=>[q[0],q[1]])]).pad(.06),{maxZoom:15})}
@@ -1028,7 +1043,7 @@ const a=pts[0],f=pts[pts.length-1],ici=[f[1],f[2]];
     const p=document.createElement("span"),q=document.createElement("span");
     p.className="pill "+(panne?"bad":vieux&&!R&&!gps?"warn":"ok");p.textContent=panne?"Connexion perdue":prive?"Zone privée":R?"Étape prévue":vieux&&gps?"Tracker connecté":vieux?"En pause":"En direct";q.textContent=quand;
     const P=pauses(pts),x=P[P.length-1],v=allure();
-    const phrase=prive?"Dans sa zone privée":R?"Se repose à l'étape":s>=1200?(gps?"Sans signal GPS depuis ":"Sans nouvelles depuis ")+duree(s):x&&x[4]?"À l'arrêt depuis "+duree(Date.now()/1000-x[0]):v!=null&&v>=4?`Roule à ${Math.round(v)} km/h`:"Position reçue";
+    const phrase=prive?"Dans sa zone privée":R?"Se repose à l'étape":s>=1200?(gps?"Sans signal GPS depuis ":"Sans nouvelles depuis ")+duree(s):x&&x[4]&&!x[5]?"Pas encore parti":x&&x[4]?"À l'arrêt depuis "+duree(Date.now()/1000-x[0]):v!=null&&v>=4?`Roule à ${Math.round(v)} km/h`:"Position reçue";
     const ville=!prive&&lieu&&metres(lieu.p,f)<2000?lieu.n:"";
     const dep=R?"Depuis "+heure(R[1])+(R[3]?", reprise vers "+heure(R[3]):""):"";
     const cle=p.textContent+quand+phrase+ville+dep+(R?R[0]:"");if(e.dataset.cle===cle)return;e.dataset.cle=cle;e.replaceChildren(p,q);if(R){const d=document.createElement("span"),b=document.createElement("b");b.setAttribute("translate","no");b.textContent=R[0];d.textContent=dep;e.replaceChildren(p,b,d,q)}
@@ -1037,8 +1052,8 @@ const a=pts[0],f=pts[pts.length-1],ici=[f[1],f[2]];
     g.hidden=false;
   }
   function chiffres(T){
-    const P=pauses(pts).filter(x=>!aEtape(x)),l=[["Distance",nf(T.dist,1),"km"],["Parti à",heure(pts[0][0]),""],["En mouvement",`${Math.floor(T.mouv/3600)} h ${String(Math.floor(T.mouv/60)%60).padStart(2,"0")}`,""],
-      ["Vitesse moyenne",T.mouv>60?nf(T.dist/T.mouv*3600,1):"–","km/h"],["Dénivelé positif",T.alt?nf(T.dplus):"–","m"]];
+    const P=pauses(pts).filter(x=>x[5]&&!aEtape(x)),dp=av&&av.km!=null&&prevuActif()&&av.ecart<1000&&auKm(av.km,4)!=null?auKm(av.km,4)-auKm(av.km0,4):T.dplus,l=[["Distance",nf(T.dist,1),"km"],["Parti à",T.depart?heure(T.depart):"–",""],["En mouvement",`${Math.floor(T.mouv/3600)} h ${String(Math.floor(T.mouv/60)%60).padStart(2,"0")}`,""],
+      ["Vitesse moyenne",T.mouv>60?nf(T.dist/T.mouv*3600,1):"–","km/h"],["Dénivelé positif",T.alt?nf(Math.round(dp/10)*10):"–","m"]];
     if(P.length)l.push([P.length>1?P.length+" pauses":"1 pause",duree(P.reduce((a,x)=>a+x[1]-x[0],0)),""]);
     if(etapes.length)l.push([etapes.length>1?etapes.length+" étapes prévues":"1 étape prévue",duree(etapes.reduce((a,e)=>a+(e[2]||Date.now()/1000)-e[1],0)),""]);
     // la batterie arrive rarement : trop ancienne, elle tromperait
@@ -1102,7 +1117,7 @@ const a=pts[0],f=pts[pts.length-1],ici=[f[1],f[2]];
         if(d<100&&av.km!=null&&km>hi&&!loin)loin=[d,km]}
       const x=ici||(av.perdu>=2?loin:null);
       if(x){if(prev.brevet)for(const [j,c] of controles().entries())if(av.pass[j]==null&&x[1]>=c[0]-.3)av.pass[j]=av.km==null?p[0]:Math.round(av.t+(p[0]-av.t)*Math.max(0,Math.min(1,(c[0]-av.km)/Math.max(.01,x[1]-av.km))));
-        av.km=x[1];av.t=p[0];av.perdu=0}else av.perdu=(av.perdu||0)+1;
+        if(av.km==null)av.km0=x[1];av.km=x[1];av.t=p[0];av.perdu=0}else av.perdu=(av.perdu||0)+1;
       av.ecart=min;
     }
     const T=analyser(pts),f=pts[pts.length-1],fait=av.km||0,reste=Math.max(0,prev.km-fait),fini=reste<.4&&fait>prev.km*.8,pc=fini?100:Math.min(99,Math.round(100*fait/prev.km));
@@ -1112,7 +1127,7 @@ const a=pts[0],f=pts[pts.length-1],ici=[f[1],f[2]];
     const D=k=>auKm(k,4)||0,effort=(a,b)=>b-a+(D(b)-D(a))/100,sur=av.km!=null&&!fini,e0=v?(T.dist+Math.min(D(fait)/100,T.dist*.5))/T.mouv:0;
     const est=sur&&v&&frais&&av.ecart<1000?k=>t0+effort(fait,Math.max(fait,k))/e0:null;
     // part des pauses depuis le départ, étapes prévues à part
-    const ecoule=f[0]-pts[0][0]-etapes.reduce((a,e)=>a+(e[2]||f[0])-e[1],0),P=Math.max(1,Math.min(2.5,ecoule/Math.max(1,T.mouv))),arr=est&&est(prev.km),tard=est&&t0+(arr-t0)*P,m5=x=>Math.round(x/300)*300,
+    const ecoule=f[0]-(T.depart||pts[0][0])-etapes.reduce((a,e)=>a+(e[2]||f[0])-e[1],0),P=Math.max(1,Math.min(2.5,ecoule/Math.max(1,T.mouv))),arr=est&&est(prev.km),tard=est&&t0+(arr-t0)*P,m5=x=>Math.round(x/300)*300,
       pauses=est&&tard-arr>600;
     $("pArr").textContent=fini?"Parcours terminé":av.km==null?"Pas encore sur le parcours":"";
     $("pNote").textContent=fini||av.km==null?nf(prev.km,1)+" km":`${nf(fait,1)} km faits sur ${nf(prev.km,1)}.`+(av.ecart>300&&frais?` À ${av.ecart<950?Math.round(av.ecart/50)*50+" m":nf(av.ecart/1000,1)+" km"} du parcours prévu.`:"");

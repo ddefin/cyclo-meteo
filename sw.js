@@ -7,14 +7,14 @@
    La liste PRECACHE et VERSION sont réécrites par « node tools/version.mjs » : ne pas les modifier à la main. */
 
 // <precache>
-const VERSION = "8ccc525c5b";
+const VERSION = "2dde85bbe5";
 const PRECACHE = [
   "/",
   "/analyse.html",
   "/comparer.html",
   "/hors-ligne.html",
-  "/js/i18n/en.js?v=5cb28fe458",
-  "/js/i18n/es.js?v=37f237df1f",
+  "/js/i18n/en.js?v=90db2d046b",
+  "/js/i18n/es.js?v=793620317d",
   "/icone-velo.svg",
   "/icone-velo-180.png",
   "/icones/icone-192.png",
