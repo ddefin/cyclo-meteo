@@ -1614,3 +1614,12 @@ Itinéraire vers sa position	Directions to their position	Cómo llegar a su posi
 L'attendre à cet endroit	Wait for them there	Esperarle en ese punto
 Si vous envoyez un encouragement au cycliste depuis cette page, votre prénom et votre message y sont gardés # jours, avec le lien utilisé. Lui seul les lit, et il peut les effacer avant.	If you send the cyclist a message from this page, your first name and message are kept there for # days, with the link used. Only the cyclist reads them, and can delete them earlier.	Si envías un mensaje de ánimo al ciclista desde esta página, tu nombre y tu mensaje se guardan allí # días, con el enlace utilizado. Solo él los lee, y puede borrarlos antes.
 La page ouverte, pour la mesure des visites. Sur la page de suivi, le code du lien, pour lire la position du tracker, et vos encouragements si vous en envoyez.	The page opened, to measure visits. On the tracking page, the link's code, to read the tracker's position, and your messages of support if you send any.	La página abierta, para medir las visitas. En la página de seguimiento, el código del enlace, para leer la posición del rastreador, y tus mensajes de ánimo si envías alguno.
+# --- suivi : appel à l'aide ---
+Le cycliste demande de l'aide	The cyclist is asking for help	El ciclista pide ayuda
+Écrit à l'instant. Appelez-le tout de suite.	Written just now. Call them right away.	Escrito ahora mismo. Llámale enseguida.
+Écrit il y a # min. Appelez-le tout de suite.	Written # min ago. Call them right away.	Escrito hace # min. Llámale enseguida.
+Écrit il y a # h. Appelez-le tout de suite.	Written # h ago. Call them right away.	Escrito hace # h. Llámale enseguida.
+Écrit à l'instant. Publiez « Tout va bien » pour retirer cette alerte.	Written just now. Post “Tout va bien” to remove this alert.	Escrito ahora mismo. Publica «Tout va bien» para quitar esta alerta.
+Écrit il y a # min. Publiez « Tout va bien » pour retirer cette alerte.	Written # min ago. Post “Tout va bien” to remove this alert.	Escrito hace # min. Publica «Tout va bien» para quitar esta alerta.
+Écrit il y a # h. Publiez « Tout va bien » pour retirer cette alerte.	Written # h ago. Post “Tout va bien” to remove this alert.	Escrito hace # h. Publica «Tout va bien» para quitar esta alerta.
+Itinéraire vers sa dernière position	Directions to their last position	Cómo llegar a su última posición
