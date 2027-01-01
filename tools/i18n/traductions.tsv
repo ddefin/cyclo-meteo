@@ -1511,3 +1511,14 @@ Votre adresse IP n'est pas enregistrée. Pour ne compter chaque visiteur qu'une 
 Cette mesure repose sur l'intérêt légitime. Vous pouvez la refuser sur cet appareil ; elle l'est déjà si votre navigateur demande à ne pas être suivi.	This measurement relies on legitimate interest. You can refuse it on this device; it is already refused if your browser asks not to be tracked.	Esta medición se basa en el interés legítimo. Puedes rechazarla en este dispositivo; ya lo está si tu navegador pide no ser rastreado.
 La page ouverte, pour la mesure des visites. Sur la page de suivi, le code du lien, pour lire la position du tracker.	The page opened, for visit measurement. On the tracking page, the link's code, to read the tracker's position.	La página abierta, para medir las visitas. En la página de seguimiento, el código del enlace, para leer la posición del rastreador.
 votre refus d'être compté, si vous l'avez choisi ;	your refusal to be counted, if you chose it;	tu negativa a ser contado, si la has elegido;
+# --- météo sur la page de suivi ---
+Météo à sa position	Weather at their position	Tiempo en su posición
+Pluie, prochaine heure	Rain, next hour	Lluvia, próxima hora
+Humidité	Humidity	Humedad
+Pression # hPa	Pressure # hPa	Presión # hPa
+Orage possible à sa position.	Thunderstorm possible at their position.	Posible tormenta en su posición.
+Rafales très fortes : risque de chute et de branches au sol.	Very strong gusts: risk of falling and of branches on the road.	Rachas muy fuertes: riesgo de caída y de ramas en la calzada.
+Prévision reçue à # h #, d'après Météo-France, ICON et ECMWF. Ce n'est pas une mesure du tracker.	Forecast received at # h #, from Météo-France, ICON and ECMWF. It is not measured by the tracker.	Previsión recibida a las # h #, según Météo-France, ICON y ECMWF. No es una medición del rastreador.
+Prévision reçue à # h #, d'après Météo-France. Ce n'est pas une mesure du tracker.	Forecast received at # h #, from Météo-France. It is not measured by the tracker.	Previsión recibida a las # h #, según Météo-France. No es una medición del rastreador.
+Prévision reçue à # h #, d'après Open-Meteo. Ce n'est pas une mesure du tracker.	Forecast received at # h #, from Open-Meteo. It is not measured by the tracker.	Previsión recibida a las # h #, según Open-Meteo. No es una medición del rastreador.
+Le lieu choisi ou des points du parcours, pour la prévision. Sur la page de suivi, la position du cycliste, à # km près.	The place chosen or points along the route, for the forecast. On the tracking page, the cyclist's position, to within # km.	El lugar elegido o puntos del recorrido, para la previsión. En la página de seguimiento, la posición del ciclista, con # km de precisión.

@@ -36,6 +36,7 @@ Le site est écrit en français et se lit aussi en anglais et en espagnol. Un pe
 
 - Chemin : tracker → iPhone (appli Meshtastic) → EMQX (MQTT) → relais sur le NAS → Supabase (`cyclo-meteo-alertes`) → page, relue toutes les 30 s.
 - `supabase/migrations/003_tracker.sql` (tables et réception) et `004_suivi.sql` (lecture) : les tables sont fermées à l'API publique ; la fonction `t1000e_suivi(code, depuis)` ne répond qu'avec un code valable et ne donne que la dernière journée, sans les points floutés par Meshtastic.
+- Météo à la dernière position montrée, arrondie à 1 km environ : même lecture croisée que l'accueil (`js/modeles.js`), relue après 15 min ou 3 km. Rien dans la zone privée ni après 2 h sans position.
 - **Zone privée** (`005_zone_privee.sql`, table `t1000e_zones`) : autour du domicile, la fonction ne renvoie aucune position, seulement « prive ». La zone est réglée dans la base, jamais dans ce dépôt ; son centre est décalé au hasard.
 - **Partages** : créés et coupés dans `admin.html`. Chaque lien est neuf (128 bits au hasard), peut expirer, et n'est montré qu'une fois ; seule son empreinte SHA-256 est gardée (`t1000e_partage`). Le lien « Suivi en direct » du menu n'apparaît que pour l'admin et ceux qui ont ouvert un partage.
 
