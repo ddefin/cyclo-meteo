@@ -1563,3 +1563,11 @@ Marge	Margin	Margen
 Fermetures calculées selon le règlement des BRM : la carte de route fait foi. ≈ : passage estimé, sans pause.	Closing times worked out from the BRM rules: the brevet card prevails. ≈: estimated time, without stops.	Cierres calculados según el reglamento BRM: prevalece la tarjeta de ruta. ≈: paso estimado, sin pausas.
 À l'arrivée :	At the finish:	En la llegada:
 Contrôles du brevet	Brevet controls	Controles de la brevet
+# --- suivi : messages et étapes ---
+Message du cycliste	Message from the cyclist	Mensaje del ciclista
+Étape prévue	Planned stopover	Etapa prevista
+Se repose à l'étape	Resting at the stopover	Descansa en la etapa
+Depuis #:#	Since #:#	Desde las #:#
+Depuis #:#, reprise vers #:#	Since #:#, setting off around #:#	Desde las #:#, salida hacia las #:#
+# étape prévue	# planned stopover	# etapa prevista
+# étapes prévues	# planned stopovers	# etapas previstas
