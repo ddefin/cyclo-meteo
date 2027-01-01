@@ -786,7 +786,7 @@ I18N.add({
 "Le site classe tous les parcours du Vélo Club Val d'Europe qui correspondent, avec la même prévision, et garde les meilleurs.":"The site ranks every matching Vélo Club Val d'Europe route with the same forecast, and keeps the best.",
 "Le site compare les départs de la journée (pluie, vent, froid, nuit) et recommande le meilleur. Ou fixe l'heure du groupe.":"The site compares the day's start times (rain, wind, cold, darkness) and recommends the best. Or set the group's time.",
 "Le site compte ses visites et, si vous le demandez, garde de quoi vous prévenir pour une sortie. Rien n'est vendu ni utilisé pour la publicité.":"The site counts its visits and, if you ask, keeps what it needs to alert you about a ride. Nothing is sold or used for advertising.",
-"le site d'où vous venez et le type d'appareil (téléphone, tablette ou ordinateur).":"the site you come from and the type of device (phone, tablet or computer).",
+"le site d'où vous venez, le type d'appareil (iPhone, PC Windows…) et le navigateur.":"the site you come from, the type of device (iPhone, Windows PC…) and the browser.",
 "Le site note chaque heure pour le vélo (pluie, vent, rafales, froid, nuit) et cherche le meilleur créneau pour la durée de votre sortie.":"The site scores every hour for cycling (rain, wind, gusts, cold, darkness) and finds the best window for the length of your ride.",
 "Le soleil se couche à # h # : prenez vos éclairages.":"The sun sets at # h #: take your lights.",
 "Le suivi en direct":"Live tracking",
