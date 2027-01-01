@@ -35,7 +35,7 @@
 (function(){
   "use strict";
   // <dict-v>
-  const DICT_V = {"en":"dab6e74952","es":"1a1d5ca536"};
+  const DICT_V = {"en":"5de6e2ffaa","es":"74b2424ac9"};
   // </dict-v>
   const LANGS = ["fr","en","es"];
   const NAMES = {fr:"Français",en:"English",es:"Español"};
@@ -530,7 +530,7 @@ main{padding-block:24px 72px}
 .mots{display:grid;gap:10px;border-left:4px solid var(--accent);padding:4px 0 4px 18px}
 .mots h2{font:600 .85rem/1.3 var(--f-body);color:var(--muted);text-transform:none}
 .mots p{font-size:1rem;color:var(--muted);overflow-wrap:anywhere;white-space:pre-line}.mots p:first-of-type{font-size:1.3rem;line-height:1.4;font-weight:600;color:var(--fg)}
-.mots #lMots{display:grid;gap:10px}
+.mots #lAvant{display:grid;gap:10px;margin-top:10px}.mots summary{cursor:pointer;color:var(--muted);font-size:.9rem;padding:6px 0}.mots #lAvant p{font-size:1rem;font-weight:400;color:var(--muted)}
 .mots time{display:block;font-size:.85rem;font-weight:400;color:var(--muted)}
 .marge{margin-top:14px;font-size:1.1rem}.marge b{font-weight:800}
 .ctl{width:100%;border-collapse:collapse;margin-top:10px;font-variant-numeric:tabular-nums}
@@ -567,6 +567,12 @@ main{padding-block:24px 72px}
 .chiffres dd{margin:0;font:800 2.3rem/1 var(--f-display);font-variant-numeric:tabular-nums}
 .chiffres dd.bas{margin:0;color:var(--fg);font:500 .9rem/1.5 var(--f-body)}
 .chiffres dd.bas:empty{display:none}
+.chiffres dd.bas.hors{color:var(--head);font-weight:700}
+.quatre{margin-top:18px}
+@media (min-width:700px){.chiffres.quatre{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.proch{margin-top:24px}.proch h3{font:700 1.15rem/1.3 var(--f-body);text-transform:none}.proch .quatre{margin-top:12px}
+.ctl-m{display:grid;place-items:center;border-radius:50%;background:#fff;color:#1d4fa0;border:2px solid #2f8cff;font:700 11px/1 var(--f-mono)}
+.plusloin{margin-top:14px;display:grid;gap:8px}.plusloin p{border-top:1px solid var(--line);padding-top:8px}.plusloin b{display:block}
 #mNote{margin-top:12px}
 .avis{margin-bottom:14px;padding:12px 16px;border-radius:var(--r-s);background:color-mix(in srgb,var(--head) 16%,transparent);font-weight:600}
 .chiffres small{font:600 .95rem/1 var(--f-body);color:var(--muted);margin-left:4px}
@@ -620,7 +626,7 @@ main{padding-block:24px 72px}
   <p class="note"><a href="admin.html">Espace admin</a></p>
 </section>
 
-<section class="mots" id="mots" aria-labelledby="h-mots" aria-live="polite" hidden><h2 id="h-mots">Message du cycliste</h2><div id="lMots" translate="no"></div></section>
+<section class="mots" id="mots" aria-labelledby="h-mots" aria-live="polite" hidden><h2 id="h-mots">Message du cycliste</h2><div id="lMots" translate="no"></div><details id="avMots" hidden><summary>Messages précédents</summary><div id="lAvant" translate="no"></div></details></section>
 
 <section class="panel acces" id="attente" aria-labelledby="h-att" hidden>
   <h2 id="h-att">Pas de position à montrer</h2>
@@ -633,7 +639,9 @@ main{padding-block:24px 72px}
     <div class="tete"><h2 id="h-pre" translate="no"></h2><p id="pArr"></p></div>
     <div class="jauge" id="jauge" role="progressbar" aria-labelledby="h-pre" aria-valuemin="0" aria-valuemax="100"><i></i></div>
     <p class="note" id="pNote"></p>
-    <p class="marge" id="cMarge" hidden><span id="cQuoi">Au prochain contrôle :</span> <b id="cVal"></b></p>
+    <dl class="chiffres quatre" id="pVals"></dl>
+    <p class="note" id="pEst" hidden>Estimé d'après son allure depuis le départ et le relief à venir. Un long arrêt décale tout.</p>
+    <div class="proch" id="proch" hidden><h3><span id="cQuoi"></span> <span id="cNom" translate="no"></span></h3><dl class="chiffres quatre" id="cVals"></dl></div>
   </section>
   <div class="tableau">
     <div class="carte" id="cadre">
@@ -642,13 +650,13 @@ main{padding-block:24px 72px}
     </div>
     <div class="cote">
       <dl class="chiffres" id="chiffres"></dl>
-      <section class="alt" id="meteo" aria-labelledby="h-met" hidden><h2 id="h-met">Météo à sa position</h2><p class="avis" id="mAvis" role="status" hidden></p><dl class="chiffres" id="mVals"></dl><p class="note" id="mNote"></p></section>
+      <section class="alt" id="meteo" aria-labelledby="h-met" hidden><h2 id="h-met">Météo à sa position</h2><p class="avis" id="mAvis" role="status" hidden></p><dl class="chiffres" id="mVals"></dl><p class="note" id="mNote"></p><div class="plusloin" id="mLoin" hidden></div></section>
     </div>
   </div>
   <section class="alt" id="brevet" aria-labelledby="h-brv" hidden>
     <h2 id="h-brv">Contrôles du brevet</h2>
     <table class="ctl"><thead><tr><th scope="col">Contrôle</th><th scope="col">Passage à</th><th scope="col">Fermeture</th><th scope="col">Marge</th></tr></thead><tbody id="cListe" translate="no"></tbody></table>
-    <p class="note">Fermetures calculées selon le règlement des BRM : la carte de route fait foi. ≈ : passage estimé, sans pause.</p>
+    <p class="note">Fermetures calculées selon le règlement des BRM : la carte de route fait foi. ≈ : passage estimé sans pause, pour les 100 km à venir.</p>
   </section>
   <section class="alt" id="altitude" aria-labelledby="h-alt" hidden><div class="tete"><h2 id="h-alt">Altitude</h2><p class="note" id="lecture">Touchez le profil pour situer un point sur la carte.</p></div><svg id="profil" role="img" aria-label="Profil d'altitude de la trace"></svg></section>
   <div class="actions" id="vueAdmin" hidden><a class="btn primary" id="partager" href="admin.html#partages">Créer un lien de partage</a><p class="note">Vue admin : vous voyez tout. Les invités ne voient rien dans la zone privée.</p></div>
@@ -804,7 +812,7 @@ window.Modeles=(function(){
   const nf=(n,d)=>n.toLocaleString(loc,{minimumFractionDigits:d||0,maximumFractionDigits:d||0});
   const heure=s=>new Date(s*1000).toLocaleTimeString(loc,{hour:"2-digit",minute:"2-digit",timeZone:"Europe/Paris"});
   const lireCode=s=>(/(?:^|c=)([A-Za-z0-9_-]{20,64})$/.exec(String(s).trim())||[])[1]||"";
-  let code="",admin="",pts=[],jour="",batterie=null,carte=null,trait,trous,rond,depart,suivre=true,bornes,repere,lieu=null,prev=null,prevJour="",av=null,ligneP,arriveeP,recu=0,prive=false,panne=false,occupe=false,etapes=[];
+  let code="",admin="",pts=[],jour="",batterie=null,carte=null,trait,trous,rond,depart,suivre=true,bornes,repere,lieu=null,prev=null,prevJour="",av=null,ligneP,arriveeP,recu=0,prive=false,panne=false,occupe=false,etapes=[],prevision=null,ctlM;
   const memo=v=>{try{if(v===undefined)return localStorage.getItem("suivi")||"";v?localStorage.setItem("suivi",v):localStorage.removeItem("suivi")}catch(e){}return ""};
 
   function metres(a,b){const r=Math.PI/180,k=Math.sin((b[1]-a[1])*r/2)**2+Math.cos(a[1]*r)*Math.cos(b[1]*r)*Math.sin((b[2]-a[2])*r/2)**2;return 12742000*Math.asin(Math.min(1,Math.sqrt(k)))}
@@ -877,21 +885,27 @@ const a=pts[0],f=pts[pts.length-1],ici=[f[1],f[2]];
   function el(n,a,txt){const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);if(txt!=null)e.textContent=txt;$("profil").append(e);return e}
   function profil(T){
     const s=$("profil"),q=pts.map((p,i)=>[T.km[i],p[3]]).filter(p=>p[1]!=null);
-    $("altitude").hidden=q.length<5||T.dist<1;if($("altitude").hidden)return;
-    s.replaceChildren();const W=s.clientWidth,H=180,g=56;
-    let a=Math.min(...q.map(p=>p[1])),b=Math.max(...q.map(p=>p[1]));const pas=b-a>800?400:b-a>300?200:b-a>120?100:b-a>40?50:20;
+    // la suite du parcours prévu, à partir du kilomètre où il en est
+    const fait=prevuActif()&&av&&av.km!=null&&av.ecart<1000?av.km:null,suite=fait==null?[]:prev.pts.filter(p=>p&&p[2]>fait&&p[3]!=null).map(p=>[T.dist+p[2]-fait,p[3],p]);
+    const tot=suite.length>1?suite[suite.length-1][0]:T.dist;
+    $("altitude").hidden=q.length+suite.length<5||tot<1;if($("altitude").hidden)return;
+    const W=s.clientWidth,H=180,g=56;if(W<100)return;s.replaceChildren();
+    const Y=[...q,...suite].map(p=>p[1]);let a=Math.min(...Y),b=Math.max(...Y);const pas=b-a>800?400:b-a>300?200:b-a>120?100:b-a>40?50:20;
     a=Math.floor(a/pas)*pas;b=Math.max(a+pas,Math.ceil(b/pas)*pas);
-    const x=k=>g+(W-g-8)*k/T.dist,y=v=>10+(H-40)*(1-(v-a)/(b-a)),txt={fill:"currentColor","font-size":13};
+    const x=k=>g+(W-g-8)*k/tot,y=v=>10+(H-40)*(1-(v-a)/(b-a)),txt={fill:"currentColor","font-size":13};
     for(let v=a;v<=b;v+=pas){el("line",{x1:g,x2:W,y1:y(v),y2:y(v),style:"stroke:var(--line)"});el("text",{...txt,x:g-8,y:y(v)+5,"text-anchor":"end"},v+" m")}
-    const d="M"+q.map(p=>x(p[0]).toFixed(1)+" "+y(p[1]).toFixed(1)).join("L");
-    el("path",{d:d+`L${x(q[q.length-1][0])} ${y(a)}L${x(q[0][0])} ${y(a)}Z`,fill:"#d4005f",opacity:.18});el("path",{d,fill:"none",stroke:"#d4005f","stroke-width":2.5,"stroke-linejoin":"round"});
-    const brut=T.dist/(W<500?3:6),mag=10**Math.floor(Math.log10(brut)),kp=[1,2,5,10].map(u=>u*mag).find(u=>u>=brut);
-    for(let k=0;k<=T.dist-kp*.15;k+=kp)el("text",{...txt,x:x(k),y:H-4,"text-anchor":k?"middle":"start"},nf(k,kp<1?1:0)+" km");
+    const aire=(l,c)=>{if(l.length<2)return;const d="M"+l.map(p=>x(p[0]).toFixed(1)+" "+y(p[1]).toFixed(1)).join("L");
+      el("path",{d:d+`L${x(l[l.length-1][0])} ${y(a)}L${x(l[0][0])} ${y(a)}Z`,fill:c,opacity:.18});el("path",{d,fill:"none",stroke:c,"stroke-width":2.5,"stroke-linejoin":"round"})};
+    aire(suite,"#2f8cff");aire(q,"#d4005f");
+    if(fait!=null&&prev.brevet)prev.brevet.controles.forEach(([km],i)=>{const k=T.dist+km-fait;if(k<0||k>tot)return;el("line",{x1:x(k),x2:x(k),y1:20,y2:y(a),style:"stroke:var(--fg)","stroke-dasharray":"2 4"});el("text",{...txt,x:x(k),y:15,"text-anchor":"middle","font-weight":700},i+1)});
+    const brut=tot/(W<500?3:6),mag=10**Math.floor(Math.log10(brut)),kp=[1,2,5,10].map(u=>u*mag).find(u=>u>=brut);
+    for(let k=0;k<=tot-kp*.15;k+=kp)el("text",{...txt,x:x(k),y:H-4,"text-anchor":k?"middle":"start"},nf(k,kp<1?1:0)+" km");
     const c=el("line",{y1:8,y2:H-28,style:"stroke:var(--fg)","stroke-width":1.5,visibility:"hidden"});
-    const lire=e=>{const k=(e.clientX-s.getBoundingClientRect().left-g)/(W-g-8)*T.dist;let m=-1;pts.forEach((p,i)=>{if(p[3]!=null&&(m<0||Math.abs(T.km[i]-k)<Math.abs(T.km[m]-k)))m=i});if(m<0)return;
-      c.setAttribute("x1",x(T.km[m]));c.setAttribute("x2",x(T.km[m]));c.setAttribute("visibility","visible");
-      $("lecture").textContent=`${nf(T.km[m],1)} km · ${Math.round(pts[m][3])} m · ${heure(pts[m][0])}`;
-      if(carte)repere.setLatLng([pts[m][1],pts[m][2]]).addTo(carte)};
+    const poser=(k,ou,txt)=>{c.setAttribute("x1",x(k));c.setAttribute("x2",x(k));c.setAttribute("visibility","visible");$("lecture").textContent=txt;if(carte)repere.setLatLng(ou).addTo(carte)};
+    const lire=e=>{const k=(e.clientX-s.getBoundingClientRect().left-g)/(W-g-8)*tot;
+      if(k>T.dist&&suite.length){const m=suite.reduce((u,p)=>Math.abs(p[0]-k)<Math.abs(u[0]-k)?p:u);return poser(m[0],[m[2][0],m[2][1]],`${nf(m[0],1)} km · ${Math.round(m[1])} m`)}
+      let m=-1;pts.forEach((p,i)=>{if(p[3]!=null&&(m<0||Math.abs(T.km[i]-k)<Math.abs(T.km[m]-k)))m=i});if(m<0)return;
+      poser(T.km[m],[pts[m][1],pts[m][2]],`${nf(T.km[m],1)} km · ${Math.round(pts[m][3])} m · ${heure(pts[m][0])}`)};
     s.onpointermove=s.onpointerdown=lire;
     s.onpointerleave=()=>{c.setAttribute("visibility","hidden");if(carte)repere.remove();$("lecture").textContent=LIRE};
   }
@@ -911,8 +925,8 @@ const a=pts[0],f=pts[pts.length-1],ici=[f[1],f[2]];
   function messages(l){
     const cle=JSON.stringify(l),z=$("lMots");$("mots").hidden=!l.length;if(z.dataset.cle===cle)return;z.dataset.cle=cle;
     const j=s=>new Date(s*1000).toLocaleDateString(loc,{timeZone:"Europe/Paris"}),auj=j(Date.now()/1000);
-    z.replaceChildren(...l.map(([s,x])=>{const p=document.createElement("p"),h=document.createElement("time");h.dateTime=new Date(s*1000).toISOString();
-      h.textContent=(j(s)===auj?"":new Date(s*1000).toLocaleDateString(loc,{weekday:"long",timeZone:"Europe/Paris"})+" ")+heure(s);p.append(x,h);return p}));
+    const P=l.map(([s,x])=>{const p=document.createElement("p"),h=document.createElement("time");h.dateTime=new Date(s*1000).toISOString();
+      h.textContent=(j(s)===auj?"":new Date(s*1000).toLocaleDateString(loc,{weekday:"long",timeZone:"Europe/Paris"})+" ")+heure(s);p.append(x,h);return p});z.replaceChildren(...P.slice(0,1));$("lAvant").replaceChildren(...P.slice(1));$("avMots").hidden=P.length<2;
   }
   // ---------- étapes prévues : [nom, arrivée, départ ou null, reprise prévue ou null]
   const aEtape=x=>etapes.some(e=>x[0]<(e[2]||1e12)&&x[1]>=e[1]);
@@ -950,7 +964,17 @@ const a=pts[0],f=pts[pts.length-1],ici=[f[1],f[2]];
     if(!v){if(prev||prevJour){prev=null;prevJour="";av=null;dessinerPrevu()}return}
     const cle=v[0]+"|"+v[1];if(cle===prevJour)return;
     const c=code+admin;
-    try{const d=await appel(null,admin?"admin_parcours":"t1000e_parcours");if(c!==code+admin)return;prev=d&&d.pts?d:null;prevJour=cle;av=null;dessinerPrevu();if(pts.length&&prevuActif()&&suivre)tout()}catch(e){}
+    try{const d=await appel(null,admin?"admin_parcours":"t1000e_parcours");if(c!==code+admin)return;prev=d&&d.pts?d:null;if(prev)cumuler(prev.pts);prevJour=cle;av=null;dessinerPrevu();if(pts.length&&prevuActif()&&suivre)tout()}catch(e){}
+  }
+  // Dénivelé positif cumulé en 5e valeur : calculé sur la trace complète par l'admin, sinon ici sur la trace allégée
+  function cumuler(R){
+    if(R.some(q=>q&&q[4]!=null)||!R.some(q=>q&&q[3]!=null))return;
+    let c=0,ref=null;for(const q of R){if(!q)continue;if(q[3]!=null){if(ref==null||q[3]<ref)ref=q[3];else if(q[3]-ref>=5){c+=q[3]-ref;ref=q[3]}}q[4]=c}
+  }
+  // valeur n du parcours au kilomètre km (0 et 1 : position, 3 : altitude, 4 : dénivelé cumulé), null si inconnue
+  function auKm(km,n){
+    let a=null;for(const q of prev.pts){if(!q||q[n]==null)continue;if(q[2]>=km)return a&&q[2]>a[2]?a[n]+(q[n]-a[n])*(km-a[2])/(q[2]-a[2]):q[n];a=q}
+    return a&&a[n];
   }
   function dessinerPrevu(){
     const ok=prevuActif();
@@ -960,8 +984,13 @@ const a=pts[0],f=pts[pts.length-1],ici=[f[1],f[2]];
       if(arriveeP){arriveeP.remove();arriveeP=null}
       if(f)arriveeP=L.marker([f[0],f[1]],{keyboard:false,icon:L.divIcon({className:"arrivee-m",iconSize:[24,24],html:"⚑"})}).bindTooltip(t("Arrivée prévue")).addTo(carte);
     }
+    if(carte){
+      if(!ctlM)ctlM=L.layerGroup().addTo(carte);ctlM.clearLayers();
+      if(ok&&prev.brevet)prev.brevet.controles.forEach(([km,nom],i)=>{const k=prev.pts.findIndex(q=>q&&q[2]>=km);if(k<1||!prev.pts[k-1])return; // zone privée
+        ctlM.addLayer(L.marker([auKm(km,0),auKm(km,1)],{keyboard:false,icon:L.divIcon({className:"ctl-m",iconSize:[24,24],html:String(i+1)})}).bindTooltip(Object.assign(document.createElement("span"),{textContent:(nom||t("Contrôle")+" "+(i+1))+", km "+nf(km)})))});
+    }
     $("attPrevu").hidden=!prev;if(prev){const b=document.createElement("b");b.setAttribute("translate","no");b.textContent=prev.nom;const a=document.createElement("span"),k=document.createElement("span");a.textContent="Sortie prévue :";k.textContent=nf(prev.km,1)+" km";$("attPrevu").replaceChildren(a," ",b,", ",k)}
-    avancer();
+    avancer();if(pts.length)profil(analyser(pts));
   }
   // distance (m) de p au segment a-b du parcours, et km à cet endroit
   function projeter(p,a,b){
@@ -989,26 +1018,45 @@ const a=pts[0],f=pts[pts.length-1],ici=[f[1],f[2]];
     const T=analyser(pts),f=pts[pts.length-1],fait=av.km||0,reste=Math.max(0,prev.km-fait),fini=reste<.4&&fait>prev.km*.8,pc=fini?100:Math.min(99,Math.round(100*fait/prev.km));
     $("h-pre").textContent=prev.nom;$("jauge").firstElementChild.style.width=pc+"%";$("jauge").setAttribute("aria-valuenow",pc);
     const v=T.mouv>1200?T.dist/T.mouv*3600:null,Z=repos(),frais=!prive&&(Z?!!Z[3]:Date.now()/1000-f[0]<1200),t0=Z&&Z[3]?Math.max(f[0],Z[3]):f[0];
-    $("pArr").textContent=fini?"Parcours terminé":av.km==null?"Pas encore sur le parcours":v&&frais&&av.ecart<1000?"Arrivée vers "+heure(Math.round((t0+reste/v*3600)/300)*300)+", sans pause":"";
-    $("pNote").textContent=fini||av.km==null?nf(prev.km,1)+" km":`${nf(fait,1)} km faits, ${nf(reste,1)} km restants sur ${nf(prev.km,1)}.`+(av.ecart>300&&frais?` À ${av.ecart<950?Math.round(av.ecart/50)*50+" m":nf(av.ecart/1000,1)+" km"} du parcours prévu.`:"");
-    $("prevu").hidden=false;
-    brevet(av.km!=null&&!fini&&v&&frais&&av.ecart<1000?km=>t0+Math.max(0,km-fait)/v*3600:null);
+    // 100 m de montée comptent comme 1 km de plat de plus : l'allure tenue jusqu'ici s'applique au relief qui reste
+    const D=k=>auKm(k,4)||0,effort=(a,b)=>b-a+(D(b)-D(a))/100,sur=av.km!=null&&!fini,e0=v?(T.dist+Math.min(D(fait)/100,T.dist*.5))/T.mouv:0;
+    const est=sur&&v&&frais&&av.ecart<1000?k=>t0+effort(fait,Math.max(fait,k))/e0:null;
+    // part des pauses depuis le départ, étapes prévues à part
+    const ecoule=f[0]-pts[0][0]-etapes.reduce((a,e)=>a+(e[2]||f[0])-e[1],0),P=Math.max(1,Math.min(2.5,ecoule/Math.max(1,T.mouv))),arr=est&&est(prev.km),tard=est&&t0+(arr-t0)*P,m5=x=>Math.round(x/300)*300,
+      pauses=est&&tard-arr>600;
+    $("pArr").textContent=fini?"Parcours terminé":av.km==null?"Pas encore sur le parcours":"";
+    $("pNote").textContent=fini||av.km==null?nf(prev.km,1)+" km":`${nf(fait,1)} km faits sur ${nf(prev.km,1)}.`+(av.ecart>300&&frais?` À ${av.ecart<950?Math.round(av.ecart/50)*50+" m":nf(av.ecart/1000,1)+" km"} du parcours prévu.`:"");
+    const dr=sur&&auKm(prev.km,4)!=null?Math.max(0,D(prev.km)-D(fait)):null;
+    tuiles("pVals",sur?[...(est?[["Arrivée prévue",jourSi(arr)+heure(m5(arr)),"",pauses?jourSi(tard)+heure(m5(tard))+" avec autant de pauses":"sans pause"],["Temps restant",duree(arr-Date.now()/1000),"",pauses?duree(tard-Date.now()/1000)+" avec autant de pauses":"sans pause"]]:[]),
+      ["Distance restante",nf(reste,1),"km",""],...(dr==null?[]:[["Dénivelé restant",nf(Math.round(dr/10)*10),"m",""]])]:[]);
+    $("pEst").hidden=!est;$("prevu").hidden=false;
+    brevet(est,fait,D);
+    // points où regarder la météo à venir
+    const suiv=prev.brevet?prev.brevet.controles.findIndex((_,i)=>av.pass[i]==null):-1,c=suiv<0?null:prev.brevet.controles[suiv];
+    prevision=est?[...(c&&c[0]-fait>3?[{nom:c[1]||t("Contrôle")+" "+(suiv+1),km:c[0]}]:[]),...(reste>3?[{nom:"",km:prev.km}]:[])].map(x=>({...x,t:est(x.km),p:[auKm(x.km,0),auKm(x.km,1)]})).filter(x=>x.p[0]!=null):null;
   }
+  // « sam. » devant une heure qui n'est pas d'aujourd'hui
+  const jourSi=s=>{const j=x=>new Date(x*1000).toLocaleDateString("sv-SE",{timeZone:"Europe/Paris"});return j(s)===j(Date.now()/1000)?"":new Date(s*1000).toLocaleDateString(loc,{weekday:"short",timeZone:"Europe/Paris"})+" "};
   // ---------- brevet : règlement BRM, 1 h + 20 km/h jusqu'au km 60, 15 km/h jusqu'au km 600, puis 11,428 km/h ; délai fixe à l'arrivée
   const DELAI={200:13.5,300:20,400:27,600:40,1000:75};
   const controles=()=>[...prev.brevet.controles,[prev.km,null]];
   const fermeture=(km,fin)=>{const h=fin?DELAI[prev.brevet.distance]:km<=60?1+km/20:km<=600?km/15:40+(km-600)/11.428;return prev.brevet.depart+Math.round(h*60)*60};
-  function brevet(est){
-    $("brevet").hidden=!prev.brevet;if(!prev.brevet){$("cMarge").hidden=true;return}
+  function brevet(est,fait,D){
+    $("brevet").hidden=!prev.brevet;if(!prev.brevet){$("proch").hidden=true;return}
     const C=controles(),n=C.length-1,suiv=C.findIndex((_,i)=>av.pass[i]==null);
     const h=s=>(prev.jours>1?new Date(s*1000).toLocaleDateString(loc,{weekday:"short",timeZone:"Europe/Paris"})+" ":"")+heure(s),m=s=>(s<0?"−":"+")+(Math.abs(s)<30?"0 min":duree(Math.abs(s)));
-    $("cMarge").hidden=true;
+    const S=C[suiv];$("proch").hidden=!S||av.km==null;
+    if(S&&av.km!=null){
+      const fin=suiv===n,f=fermeture(S[0],fin),e=est&&est(S[0]),d=e&&f-e,dp=Math.max(0,D(S[0])-D(fait));
+      $("cQuoi").textContent=fin?"Dernière partie, jusqu'à l'arrivée":"Prochain contrôle :";$("cNom").textContent=fin?"":S[1]||t("Contrôle")+" "+(suiv+1);
+      tuiles("cVals",[...(e?[["Passage vers",jourSi(e)+heure(e),"",e>Date.now()/1000+90?"dans "+duree(e-Date.now()/1000):""]]:[]),["Distance",nf(Math.max(0,S[0]-fait),1),"km",""],...(auKm(S[0],4)==null?[]:[["Dénivelé",nf(Math.round(dp/10)*10),"m",""]]),
+        ["Fermeture",jourSi(f)+heure(f),"",e?duree(Math.abs(d))+(d>=0?" d'avance":" de retard"):"",d<0?"hors":""]]);
+    }
     $("cListe").replaceChildren(...C.map(([km,nom],i)=>{
-      const tr=document.createElement("tr"),th=document.createElement("th"),k=document.createElement("small"),f=fermeture(km,i===n),p=av.pass[i],e=p!=null?p:i===suiv&&est?est(km):null;
-      th.scope="row";th.append(i===n?t("Arrivée"):nom||t("Contrôle")+" "+(i+1),k);k.textContent="km "+nf(km);tr.append(th);
+      const tr=document.createElement("tr"),th=document.createElement("th"),k=document.createElement("small"),f=fermeture(km,i===n),p=av.pass[i],e=p!=null?p:est&&km-fait<=100?est(km):null;
+      th.scope="row";th.append(i===n?t("Arrivée"):(i+1)+". "+(nom||t("Contrôle")),k);k.textContent="km "+nf(km);tr.append(th);
       for(const x of [e==null?"–":(p==null?"≈ ":"")+h(e),h(f),e==null?"–":m(f-e)]){const d=document.createElement("td");d.textContent=x;tr.append(d)}
       if(e!=null&&e>f)tr.lastChild.className="hors";tr.className=p!=null?"fait":i===suiv?"suivant":"";
-      if(p==null&&e!=null){const a=Math.abs(f-e);$("cVal").textContent=duree(a)+(f>=e?" d'avance":" de retard");$("cQuoi").textContent=i===n?"À l'arrivée :":"Au prochain contrôle :";$("cMarge").hidden=false}
       return tr}));
   }
 
@@ -1040,6 +1088,39 @@ const a=pts[0],f=pts[pts.length-1],ici=[f[1],f[2]];
     finally{metEnCours=false}
     if(met&&pts.length&&!(prive&&!admin))montrerMeteo();
   }
+  // [intitulé, valeur, unité, précision, classe de la précision]
+  function tuiles(id,l){
+    $(id).replaceChildren(...l.map(([a,v,u,b,k])=>{const d=document.createElement("div"),x=document.createElement("dd"),t=document.createElement("dt"),s=document.createElement("small"),z=document.createElement("dd");
+      z.className="bas"+(k?" "+k:"");z.textContent=b||"";t.textContent=a;x.append(v);s.textContent=u;if(u)x.append(s);d.append(z,t,x);return d}));
+  }
+  // Lever et coucher du soleil (à 2 minutes près) pour le jour de s, en secondes ; null au-delà du cercle polaire
+  function soleil(s,la,lo){
+    const r=Math.PI/180,n=Math.round(s/86400-10957.5-.0009+lo/360),J=n+.0009-lo/360,M=(357.5291+.98560028*J)*r,
+      C=1.9148*Math.sin(M)+.02*Math.sin(2*M)+.0003*Math.sin(3*M),L=M+(C+282.9372)*r,d=Math.asin(Math.sin(L)*Math.sin(23.44*r)),
+      c=(Math.sin(-.833*r)-Math.sin(la*r)*Math.sin(d))/(Math.cos(la*r)*Math.cos(d));
+    if(Math.abs(c)>1)return null;
+    const midi=J+.0053*Math.sin(M)-.0069*Math.sin(2*L),w=Math.acos(c)/(2*Math.PI),z=x=>(x+10957.5)*86400;return [z(midi-w),z(midi+w)];
+  }
+  // prévision au prochain contrôle et à l'arrivée, à l'heure estimée : points du parcours prévu, à 1 km près
+  let loin=null,loinEnCours=false;
+  async function plusLoin(){
+    const z=$("mLoin"),P=prevision;if(!P||!P.length){z.hidden=true;return}
+    const cle=P.map(x=>x.p.map(v=>v.toFixed(2))+"|"+Math.round(x.t/3600)).join(";");
+    if(!loin||loin.cle!==cle&&Date.now()-loin.t>3e5||Date.now()-loin.t>18e5){
+      if(loinEnCours)return;loinEnCours=true;
+      try{const R=await Previsions.lire("https://api.open-meteo.com/v1/forecast?latitude="+P.map(x=>x.p[0].toFixed(2))+"&longitude="+P.map(x=>x.p[1].toFixed(2))+"&timeformat=unixtime&timezone=UTC&forecast_days=4&hourly=temperature_2m,precipitation,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m,wind_gusts_10m",{essais:2});
+        loin={cle,t:Date.now(),P,l:[].concat(R.json)}}catch(e){loin=null}finally{loinEnCours=false}
+    }
+    if(!loin||!prevision||(prive&&!admin)){z.hidden=true;return}
+    const h=document.createElement("p");h.style.border=0;h.style.padding=0;h.textContent="Plus loin, à l'heure estimée de son passage :";
+    z.replaceChildren(h,...loin.P.flatMap((x,i)=>{
+      const o=loin.l[i]&&loin.l[i].hourly,k=o?o.time.findIndex(s=>s>x.t-1800):-1;if(k<0||o.temperature_2m[k]==null)return [];
+      const p=document.createElement("p"),b=document.createElement("b"),c=document.createElement("span"),v=document.createElement("span");
+      b.setAttribute("translate","no");b.textContent=(x.nom||t("Arrivée"))+", "+heure(x.t);c.textContent=ciel(o.cloud_cover[k],o.precipitation[k],o.weather_code[k]);
+      v.textContent=`${nf(Math.round(o.temperature_2m[k]))} °C, vent ${nf(Math.round(o.wind_speed_10m[k]))} km/h, rafales ${nf(Math.round(o.wind_gusts_10m[k]))} km/h`;
+      p.append(b,c," · ",v);return [p]}));
+    z.hidden=z.children.length<2;
+  }
   function montrerMeteo(){
     const c=met.c,ok=v=>v!=null&&isFinite(v),l=[],n=(v,d)=>ok(v)?nf(v,d):"–",raf=Math.round(c.wind_gusts_10m);
     const k=cap(),e=k==null||!ok(c.wind_direction_10m)?null:Math.abs((c.wind_direction_10m-k+540)%360-180);
@@ -1048,12 +1129,13 @@ const a=pts[0],f=pts[pts.length-1],ici=[f[1],f[2]];
     l.push(["Rafales",n(c.wind_gusts_10m),"km/h",""]);
     l.push(["Pluie, prochaine heure",n(met.eau,1),"mm",""]);
     l.push(["Humidité",n(c.relative_humidity_2m),"%",ok(c.pressure_msl)?"Pression "+Math.round(c.pressure_msl)+" hPa":""]);
-    $("mVals").replaceChildren(...l.map(([a,v,u,b])=>{const d=document.createElement("div"),x=document.createElement("dd"),t=document.createElement("dt"),s=document.createElement("small"),z=document.createElement("dd");
-      z.className="bas";z.textContent=b;t.textContent=a;x.append(v);s.textContent=u;x.append(s);d.append(z,t,x);return d}));
+    const f=pts[pts.length-1],auj=soleil(Date.now()/1000,f[1],f[2]),nuit=auj&&(Date.now()/1000<auj[0]?auj[0]:Date.now()/1000>auj[1]?auj[0]+86400:0);
+    if(auj)l.push(nuit?["Lever du soleil",heure(nuit),"","Il fait nuit"]:["Coucher du soleil",heure(auj[1]),"",prevision&&prevision.length&&prevision[prevision.length-1].t>auj[1]?"Arrivée de nuit":""]);
+    tuiles("mVals",l);
     const a=c.weather_code>=95?"Orage possible à sa position.":raf>=75?"Rafales très fortes : risque de chute et de branches au sol.":raf>=60?"Rafales fortes, prudence sur les zones dégagées.":"";
     $("mAvis").textContent=a;$("mAvis").hidden=!a;
     $("mNote").textContent="Prévision reçue à "+Previsions.quand(met.recu)+(met.croise?", d'après Météo-France, ICON et ECMWF.":met.fr?", d'après Météo-France.":", d'après Open-Meteo.")+" Ce n'est pas une mesure du tracker.";
-    $("meteo").hidden=false;
+    $("meteo").hidden=false;plusLoin();
   }
   function fermer(msg){
     memo("");code="";admin="";pts=[];etapes=[];messages([]);$("suivi").hidden=$("phare").hidden=$("attente").hidden=true;$("acces").hidden=false;$("eCode").textContent=msg||"";$("etat").textContent="Suivi protégé";delete $("etat").dataset.cle;
@@ -1081,12 +1163,11 @@ const a=pts[0],f=pts[pts.length-1],ici=[f[1],f[2]];
       $("attente").hidden=true;
       if(!pts.length){$("etat").textContent="Le tracker n'a pas encore envoyé de position précise.";return}
       $("suivi").hidden=false;
-      if(plus.length)dessiner(neuf);if(plus.length||ne||repos()){const T=analyser(pts);chiffres(T);profil(T);jalons(T,pauses(pts));if(neuf&&prev)dessinerPrevu()}
-      avancer();
+      if(plus.length)dessiner(neuf);avancer();if(plus.length||ne||repos()){const T=analyser(pts);chiffres(T);profil(T);jalons(T,pauses(pts));if(neuf&&prev)dessinerPrevu()}
     }catch(e){panne=true;if(!pts.length){$("etat").textContent="Connexion impossible, nouvel essai dans quelques secondes…"}}
     finally{occupe=false;if(pts.length)etat();commune();meteo()}
   }
-  function ouvrir(c,a){etapes=[];messages([]);code=c;admin=a||"";met=lieu=prev=av=null;prevJour="";$("prevu").hidden=$("brevet").hidden=true;$("meteo").hidden=$("phare").hidden=$("attente").hidden=true;pts=[];jour="";suivreOuPas(true);$("eCode").textContent="";delete $("etat").dataset.cle;$("etat").textContent="Recherche du tracker…";charger()}
+  function ouvrir(c,a){etapes=[];messages([]);code=c;admin=a||"";met=lieu=prev=av=prevision=loin=null;prevJour="";$("prevu").hidden=$("brevet").hidden=true;$("meteo").hidden=$("phare").hidden=$("attente").hidden=true;pts=[];jour="";suivreOuPas(true);$("eCode").textContent="";delete $("etat").dataset.cle;$("etat").textContent="Recherche du tracker…";charger()}
 
   $("fCode").addEventListener("submit",e=>{e.preventDefault();const c=lireCode($("code").value);if(!c){$("eCode").textContent="Ce code n'est pas complet.";return}$("code").value="";ouvrir(c)});
   $("centrer").addEventListener("click",()=>{suivreOuPas(true);const f=pts[pts.length-1];if(carte&&f)carte.setView([f[1],f[2]],Math.max(carte.getZoom(),14))});

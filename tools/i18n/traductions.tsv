@@ -1571,3 +1571,29 @@ Depuis #:#	Since #:#	Desde las #:#
 Depuis #:#, reprise vers #:#	Since #:#, setting off around #:#	Desde las #:#, salida hacia las #:#
 # étape prévue	# planned stopover	# etapa prevista
 # étapes prévues	# planned stopovers	# etapas previstas
+# --- suivi : ce qui reste ---
+Estimé d'après son allure depuis le départ et le relief à venir. Un long arrêt décale tout.	Estimated from the pace since the start and the hills to come. A long stop shifts everything.	Estimado según el ritmo desde la salida y el relieve que queda. Una parada larga lo retrasa todo.
+Arrivée prévue	Planned finish	Llegada prevista
+sans pause	without stops	sin pausas
+#:# avec autant de pauses	#:# with as many stops	#:# con las mismas pausas
+# min avec autant de pauses	# min with as many stops	# min con las mismas pausas
+# h # avec autant de pauses	# h # with as many stops	# h # con las mismas pausas
+Temps restant	Time to go	Tiempo restante
+Distance restante	Distance to go	Distancia restante
+Dénivelé restant	Climbing to go	Desnivel restante
+# km faits sur #.	# km done out of #.	# km hechos de #.
+# km faits sur #. À # m du parcours prévu.	# km done out of #. # m away from the planned route.	# km hechos de #. A # m del recorrido previsto.
+# km faits sur #. À # km du parcours prévu.	# km done out of #. # km away from the planned route.	# km hechos de #. A # km del recorrido previsto.
+Prochain contrôle :	Next control:	Próximo control:
+Dernière partie, jusqu'à l'arrivée	Last stretch, to the finish	Último tramo, hasta la llegada
+Passage vers	Expected at	Paso hacia las
+dans # min	in # min	dentro de # min
+dans # h #	in # h #	dentro de # h #
+Coucher du soleil	Sunset	Puesta del sol
+Lever du soleil	Sunrise	Salida del sol
+Il fait nuit	It is dark	Es de noche
+Arrivée de nuit	Finishing after dark	Llegada de noche
+Plus loin, à l'heure estimée de son passage :	Further on, at the expected time:	Más adelante, a la hora prevista de paso:
+# °C, vent # km/h, rafales # km/h	# °C, wind # km/h, gusts # km/h	# °C, viento # km/h, rachas # km/h
+Fermetures calculées selon le règlement des BRM : la carte de route fait foi. ≈ : passage estimé sans pause, pour les # km à venir.	Closing times worked out from the BRM rules: the brevet card prevails. ≈: estimated time without stops, for the next # km.	Cierres calculados según el reglamento BRM: prevalece la tarjeta de ruta. ≈: paso estimado sin pausas, para los próximos # km.
+Messages précédents	Earlier messages	Mensajes anteriores

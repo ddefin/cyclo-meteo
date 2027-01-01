@@ -32,7 +32,7 @@
 (function(){
   "use strict";
   // <dict-v>
-  const DICT_V = {"en":"dab6e74952","es":"1a1d5ca536"};
+  const DICT_V = {"en":"5de6e2ffaa","es":"74b2424ac9"};
   // </dict-v>
   const LANGS = ["fr","en","es"];
   const NAMES = {fr:"Français",en:"English",es:"Español"};
@@ -852,9 +852,11 @@ main{padding-block:28px 80px}
       o.push([la,lo,km,isFinite(alt)?alt:null])}
     if(o.length<2||km<.1)throw new Error("gpx");
     const t=d.getElementsByTagNameNS("*","trk")[0]||d.getElementsByTagNameNS("*","rte")[0],n=t&&[...t.children].find(x=>x.localName==="name");
+    // dénivelé positif cumulé, avant d'alléger la trace (les écarts de moins de 5 m sont du bruit)
+    if(o.every(p=>p[3]!=null)){let c=0,ref=o[0][3];for(const p of o){if(p[3]<ref)ref=p[3];else if(p[3]-ref>=5){c+=p[3]-ref;ref=p[3]}p[4]=Math.round(c)}}
     // Douglas-Peucker, de plus en plus large jusqu'à 1 500 points
     let s=o;for(let tol=8;(s=simplifier(o,tol)).length>1500;tol*=1.5);
-    return {nom:n?n.textContent.trim():"",km,pts:s.map(p=>[+p[0].toFixed(5),+p[1].toFixed(5),+p[2].toFixed(3),p[3]==null?null:Math.round(p[3])])};
+    return {nom:n?n.textContent.trim():"",km,pts:s.map(p=>[+p[0].toFixed(5),+p[1].toFixed(5),+p[2].toFixed(3),p[3]==null?null:Math.round(p[3]),...(p[4]==null?[]:[p[4]])])};
   }
   function simplifier(o,tol){
     const k=Math.cos(o[0][0]*Math.PI/180)*111195,garde=new Uint8Array(o.length),pile=[[0,o.length-1]];garde[0]=garde[o.length-1]=1;
