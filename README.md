@@ -64,6 +64,28 @@ Après une analyse, « Me prévenir » surveille la sortie jusqu'au départ. Sur
 - Ordre de mise en ligne : le service d'abord, le site ensuite (l'ancien service refuse plus de 8 points).
 - Tests : `node --test tools/alertes/test.mjs`.
 
+## Avis après la sortie
+
+Au retour d'une sortie analysée, le site demande en deux touches si la pluie et le vent annoncés étaient justes.
+
+- `js/avis.js` (accueil et analyse) : chaque analyse garde sur l'appareil la prévision du départ retenu (localStorage « avis », une par jour, la dernière analysée ; pas l'exemple). De la fin de la sortie à 7 jours après, `#avisBox` pose la question. L'envoi part à la deuxième réponse ; « Annuler mon avis » le retire. Quand moins de 0,1 mm était annoncé, « Moins que prévu » n'est pas proposé.
+- `supabase/functions/avis` : fonction à part, pour ne rien changer au service des alertes. `regles.js` contrôle ce qui arrive et arrondit, `index.js` enregistre, retire et donne le bilan. Comme les alertes, elle n'est **pas** déployée par GitHub : à déployer sans vérification JWT.
+- `supabase/migrations/003_avis.sql` : table `prive.avis`, effacée au bout d'un an. Enregistrés : les deux réponses, le jour, l'heure, la durée, le milieu du parcours à 0,1° près, la prévision lue et son avance. Ni nom, ni tracé, ni adresse IP.
+- Bilan (accueil, « Entre cyclos ») : 3 derniers mois, par zone d'un degré de côté à partir de 5 avis, sinon toutes les sorties à partir de 10 ; en dessous, rien ne s'affiche. Le navigateur lit toutes les zones et choisit la sienne : le lieu affiché n'est pas envoyé.
+- Limites : les avis ne sont pas vérifiés et le service, ouvert à tous, n'a que des plafonds (300 par heure, 60 par jour et par zone de 10 km). Un groupe qui roule ensemble compte autant de fois qu'il y a d'avis.
+- Ordre de mise en ligne : la migration, la fonction, puis le site.
+- Tests : `node --test tools/avis/test.mjs`.
+
+Où la prévision se trompe, à lire dans l'éditeur SQL de Supabase :
+
+```sql
+select case when avance_h < 24 then '1. moins de 24 h' when avance_h < 72 then '2. 1 à 3 jours' else '3. plus' end as avance,
+  prevu_pluie >= 0.1 as pluie_annoncee, count(*) as avis,
+  round(100.0 * avg((pluie = 'juste')::int)) as pluie_juste, round(100.0 * avg((pluie = 'plus')::int)) as plus_de_pluie,
+  round(100.0 * avg((vent = 'juste')::int)) as vent_juste, round(100.0 * avg((vent = 'plus')::int)) as plus_de_vent
+from prive.avis group by 1, 2 order by 1, 2;
+```
+
 ## Vigilance Météo-France, alertes européennes et radar de pluie
 
 - **Vigilance** : `api/vigilance.php` (seul fichier PHP du site, exécuté par l'hébergement OVH) lit les bulletins CAP officiels de Météo-France relayés par MeteoAlarm (`https://feeds.meteoalarm.org/api/v1/warnings/feeds-france`, public, sans clé, mais sans en-tête CORS, d'où le relais). Il garde 10 min de cache (`api/.cache-vigilance.json`) et ne renvoie que les bulletins en français des 48 dernières heures. Si la source ne répond pas, il sert l'ancienne copie (moins de 12 h), sinon une erreur 503 : les pages affichent alors un lien vers vigilance.meteofrance.fr.

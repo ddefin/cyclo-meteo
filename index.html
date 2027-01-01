@@ -37,7 +37,7 @@
 (function(){
   "use strict";
   // <dict-v>
-  const DICT_V = {"en":"529e53d7e2","es":"36d681c515"};
+  const DICT_V = {"en":"41fb3d3337","es":"edfc615ece"};
   // </dict-v>
   const LANGS = ["fr","en","es"];
   const NAMES = {fr:"Français",en:"English",es:"Español"};
@@ -501,6 +501,23 @@ a{color:var(--accent);text-underline-offset:3px}
 .install-body li::before{content:counter(e);position:absolute;left:14px;top:11px;width:24px;height:24px;border-radius:50%;background:var(--fluo);color:var(--fluo-ink);display:grid;place-items:center;font:700 .8rem/1 var(--f-mono)}
 .install-body li svg{width:18px;height:18px;vertical-align:-3px;color:var(--accent)}
 .install-go{width:100%}
+
+/* --- avis après la sortie (js/avis.js) --- */
+.avis{display:grid;gap:14px;border-color:var(--accent);scroll-margin-top:80px}
+.wrap>.avis{margin-top:28px} .setup>.avis{grid-column:1/-1}
+.avis h2{font-size:1.9rem;margin:6px 0} .avis h2:focus{outline:none}
+.avis p{overflow-wrap:anywhere} .av-t p{color:var(--muted)} .av-a{font-weight:600}
+.av-q{display:grid;gap:8px}
+.av-c{display:flex;gap:8px} .av-c .btn{flex:1 1 0;min-width:0;padding-inline:8px;line-height:1.15;white-space:normal}
+@media (max-width:360px){.av-c{flex-direction:column}}
+@media (max-width:760px){#avisLien{margin-bottom:12px!important}}
+.av-lien{display:flex;justify-content:space-between;gap:12px;padding:12px 16px;border:1px solid var(--accent);border-radius:var(--r-m);font-weight:700;text-decoration:none}
+.av-c .btn[aria-pressed="true"]{background:var(--fluo);color:var(--fluo-ink);border-color:var(--fluo)}
+.av-p{display:flex;flex-wrap:wrap;gap:8px} .avis .note:empty{display:none} .avis .err{color:var(--head)}
+@media (min-width:760px){.av-q{grid-template-columns:140px 1fr;align-items:center}}
+.av-g{display:grid;gap:18px;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))}
+.av-l{display:grid;gap:6px;align-content:start} .av-l small{color:var(--muted);font-size:.85rem}
+.av-b{display:flex;gap:2px;height:10px} .av-b i{border-radius:3px;background:var(--tail)} .av-b .plus{background:var(--rain)} .av-b .moins{background:var(--cross)}
 </style><!-- </inclus> -->
 <style>
 /* ---------- héros : le vent réel souffle sur la page ---------- */
@@ -914,6 +931,7 @@ details p{color:var(--muted);margin-top:10px;max-width:46rem}
 <section class="hero dark" id="top" aria-labelledby="titre">
   <canvas id="windCanvas" aria-hidden="true"></canvas>
   <div class="wrap hero-grid">
+    <a class="av-lien" id="avisLien" href="#avisBox" style="grid-column:1/-1;margin:0" hidden><span>Au retour de votre sortie : la prévision était-elle juste ?</span><span aria-hidden="true">↓</span></a>
     <aside class="prochaine" id="prochaine" aria-label="Prochaine sortie du club" hidden></aside>
     <div class="hero-txt">
       <div class="eyebrow">Météo vélo · route · gravel · VTT</div>
@@ -966,6 +984,8 @@ details p{color:var(--muted);margin-top:10px;max-width:46rem}
   </div>
   <div class="ticker" aria-hidden="true"><div><span>AROME 1,3 km</span><span>Mis à jour chaque heure</span><span>Vent par tronçon</span><span>Heure de départ idéale</span><span>Partage WhatsApp</span><span>Relief IGN en 3D</span><span>Tenue conseillée</span><span>Vigilance officielle en Europe</span><span>Radar de pluie</span></div><div><span>AROME 1,3 km</span><span>Mis à jour chaque heure</span><span>Vent par tronçon</span><span>Heure de départ idéale</span><span>Partage WhatsApp</span><span>Relief IGN en 3D</span><span>Tenue conseillée</span><span>Vigilance officielle en Europe</span><span>Radar de pluie</span></div></div>
 </section>
+
+<div class="wrap"><section class="panel avis" id="avisBox" aria-label="Avis sur la prévision" hidden></section></div>
 
 <!-- 1. Quand rouler -->
 <section class="band" id="express" aria-labelledby="x-titre"><div class="wrap">
@@ -1132,6 +1152,7 @@ details p{color:var(--muted);margin-top:10px;max-width:46rem}
   </div></div>
   <div class="cyclos" style="grid-template-columns:1fr">
     <a class="cy pbp reveal" href="https://pbp2027.lameteoducyclo.fr/"><span class="eyebrow" style="color:#a6b0a6">Août 2027 · 1 200 km</span><h3>Paris-Brest-Paris 2027</h3><p>L'espace du groupe&nbsp;: préparation, brevets qualificatifs et météo du parcours.</p><span class="go">Ouvrir l'espace PBP →</span></a>
+    <div class="cy av-bilan" id="avisBilan" hidden></div>
   </div>
 </div></section>
 
@@ -1663,6 +1684,129 @@ window.Modeles=(function(){
   return {croiser,actuel,autres,jours,orageux,MF,ICON,IFS,EUROPE,JOURS};
 })();
 </script><!-- </inclus> -->
+<!-- <inclus js/avis.js> --><script>
+/* Avis après la sortie (accueil et analyse) : la prévision était-elle juste ? Deux touches, pluie puis vent.
+   - Avis.noter(…) : appelée après chaque analyse, garde la prévision de la sortie sur l'appareil (localStorage « avis »),
+     une seule par jour, la dernière analysée.
+   - #avisBox : la question, de la fin de la sortie à 7 jours après. Rien n'est envoyé avant la deuxième réponse.
+   - Avis.bilan(lieu) : ce qu'en disent les cyclistes autour d'un lieu (#avisBilan, accueil). Le bilan de toutes les zones
+     est lu d'un coup et trié ici : le lieu affiché n'est pas envoyé.
+   Service : supabase/functions/avis. */
+window.Avis=(function(){
+  "use strict";
+  const SERVICE="https://yqnwmujxpljskdphzykc.supabase.co/functions/v1/avis",CLE="avis",JOURS=7,SEC=0.1;
+  const $=id=>document.getElementById(id);
+  const lire=()=>{try{const L=JSON.parse(localStorage.getItem(CLE)||"[]");return Array.isArray(L)?L.filter(s=>s&&s.fin>Date.now()-JOURS*864e5):[]}catch(e){return []}};
+  const ecrire=L=>{try{if(L.length)localStorage.setItem(CLE,JSON.stringify(L));else localStorage.removeItem(CLE)}catch(e){}};
+  const loc=()=>window.I18N?I18N.loc:"fr-FR",nf=(x,d=0)=>x.toLocaleString(loc(),{maximumFractionDigits:d});
+  const jeton=()=>{const o=crypto.getRandomValues(new Uint8Array(16));o[6]=o[6]&15|64;o[8]=o[8]&63|128;
+    return [...o].map(x=>x.toString(16).padStart(2,"0")).join("").replace(/^(.{8})(.{4})(.{4})(.{4})/,"$1-$2-$3-$4-")};
+  async function demander(corps){
+    const c=new AbortController(),to=setTimeout(()=>c.abort(),15000);
+    try{
+      const r=await fetch(SERVICE,corps?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(corps),signal:c.signal}:{signal:c.signal});
+      if(!r.ok)throw new Error("service "+r.status);
+      return await r.json();
+    }finally{clearTimeout(to)}
+  }
+
+  /* r : parcours préparé ; c : départ retenu (evaluate) ; date « AAAA-MM-JJ » ; recu : heure de la prévision. */
+  function noter(r,c,date,recu){
+    const T=c.T,m=T.findIndex(t=>t>=T[T.length-1]/2),p=r.pts[Math.max(0,m)],minuit=new Date(date+"T00:00").getTime();
+    const s={id:jeton(),jour:date,start:Math.round(c.start),duree:Math.round(c.dur),fin:minuit+(c.start+c.dur)*6e4,
+      titre:String(r.label||"Sortie").replace(/\.gpx$/i,"").slice(0,60),
+      // milieu du parcours, à 10 km près : le départ, souvent le domicile, n'est pas gardé
+      lat:+p.lat.toFixed(1),lon:+p.lon.toFixed(1),
+      pluie:+c.rain.toFixed(1),vent:Math.round(c.ws),rafale:Math.round(c.gustMax),neige:c.neige>0,
+      avance:Math.max(0,Math.round((minuit+c.start*6e4-(recu||new Date()).getTime())/36e5))};
+    ecrire(lire().filter(x=>x.jour!==date||x.fin<=Date.now()).concat(s).slice(-15));
+  }
+
+  // ---------- la question ----------
+  const PLUIE=[["moins","Moins que prévu"],["juste","Comme prévu"],["plus","Plus que prévu"]],VENT=[["moins","Moins fort"],["juste","Comme prévu"],["plus","Plus fort"]];
+  let S=null,rep={},etat="";
+  const choix=(q,titre,L)=>`<div class="av-q" role="group" aria-labelledby="av-${q}"><b id="av-${q}">${titre}</b><div class="av-c">`+
+    L.map(([v,t])=>`<button type="button" class="btn ghost" data-av="${q}" data-v="${v}" aria-pressed="${rep[q]===v}"${etat==="envoi"?" disabled":""}>${t}</button>`).join("")+"</div></div>";
+  function dessiner(){
+    const box=$("avisBox"),lien=$("avisLien");if(!box)return;
+    if(lien)lien.hidden=!S||etat==="merci"; // accueil : la question est plus bas, sous la météo du moment
+    if(!S){box.hidden=true;box.textContent="";return}
+    if(etat==="merci"){
+      box.innerHTML='<div class="av-t"><h2 tabindex="-1">Merci&nbsp;!</h2><p>Votre avis aide à voir où la prévision se trompe.</p></div><div class="av-p"><button type="button" class="btn ghost" data-av="annuler">Annuler mon avis</button><button type="button" class="btn ghost" data-av="fermer">Fermer</button></div><p class="note" role="status" id="avisMsg"></p>';
+      box.hidden=false;return;
+    }
+    const sec=S.pluie<SEC,d=new Date(S.jour+"T12:00").toLocaleDateString(loc(),{weekday:"long",day:"numeric",month:"long"});
+    box.innerHTML=`<div class="av-t"><span class="eyebrow" translate="no">${d}</span><h2 tabindex="-1">La prévision était-elle juste&nbsp;?</h2><p translate="no" id="avisTitre"></p></div>`+
+      `<p class="av-a"><span>Annoncé :</span> <span>${sec?"pas de pluie":nf(S.pluie,1)+" mm "+(S.neige?"de pluie ou de neige":"de pluie")}</span> · <span>vent ${nf(S.vent)} km/h</span> · <span>rafales ${nf(S.rafale)} km/h</span></p>`+
+      // rien d'annoncé : il ne peut pas en tomber moins
+      choix("pluie",S.neige?"Pluie ou neige":"Pluie",sec?PLUIE.slice(1):PLUIE)+choix("vent","Vent",VENT)+
+      '<div class="av-p">'+(etat==="echec"?'<button type="button" class="btn primary" data-av="renvoyer">Renvoyer</button>':"")+`<button type="button" class="btn ghost" data-av="non"${etat==="envoi"?" disabled":""}>Je n'ai pas roulé</button></div>`+
+      `<p class="note${etat==="echec"?" err":""}" role="status" id="avisMsg">${etat==="envoi"?"Envoi…":etat==="echec"?"L'avis n'est pas parti. Vérifiez le réseau et réessayez.":""}</p>`+
+      '<p class="note">Dès la deuxième réponse, les deux sont envoyées avec le jour, l\'heure, la durée, la prévision et le milieu du parcours à 10 km près. Sans nom ni tracé. <a href="mentions-legales.html#confidentialite">Confidentialité</a></p>';
+    $("avisTitre").textContent=S.titre;box.hidden=false;
+  }
+  // la plus récente des sorties finies ; l'appli peut rester ouverte pendant la sortie
+  function chercher(){
+    if(etat==="envoi"||etat==="merci"||rep.pluie||rep.vent)return;
+    const s=lire().filter(x=>x.fin<=Date.now()).sort((a,b)=>b.fin-a.fin)[0]||null;
+    if((s&&s.id)!==(S&&S.id)){S=s;etat="";dessiner()}
+  }
+  // une réponse clôt aussi les sorties plus anciennes : on ne demande qu'une fois
+  const clore=()=>ecrire(lire().filter(x=>x.fin>S.fin));
+  async function envoyer(){
+    etat="envoi";dessiner();
+    try{
+      await demander({action:"donner",id:S.id,jour:S.jour,depart_h:Math.floor(S.start/60),duree_h:Math.max(1,Math.round(S.duree/60)),lat:S.lat,lon:S.lon,
+        prevu:{pluie:S.pluie,vent:S.vent,rafale:S.rafale,avance_h:S.avance},pluie:rep.pluie,vent:rep.vent});
+      clore();etat="merci";
+    }catch(e){etat="echec"}
+    dessiner();viser(etat==="merci"?"h2":'[data-av="renvoyer"]');
+  }
+  const viser=q=>{const e=$("avisBox").querySelector(q);if(e)e.focus({preventScroll:true})};
+  function fermer(){S=null;rep={};etat="";dessiner();chercher()}
+  document.addEventListener("click",async e=>{
+    const b=e.target.closest("#avisBox [data-av]");if(!b||!S||etat==="envoi")return;
+    const a=b.dataset.av;
+    if(a==="pluie"||a==="vent"){rep[a]=b.dataset.v;if(rep.pluie&&rep.vent)return envoyer();dessiner();viser(`[data-av="${a}"][data-v="${rep[a]}"]`)}
+    else if(a==="renvoyer")envoyer();
+    else if(a==="non"){clore();fermer()}
+    else if(a==="fermer")fermer();
+    else if(a==="annuler"){
+      b.disabled=true;
+      try{await demander({action:"retirer",id:S.id});fermer()}
+      catch(x){b.disabled=false;$("avisMsg").textContent="L'annulation a échoué. Vérifiez le réseau et réessayez."}
+    }
+  });
+
+  // ---------- le bilan ----------
+  let B=null,lieu=null;
+  const ligne=(t,x,n,mots)=>{const k=[["plus",mots[0]],["moins",mots[1]]].filter(([c])=>x[c]).map(([c,m])=>`<span>${m} : ${nf(x[c])}</span>`).join(" · ");
+    return `<div class="av-l"><b>${t}</b><p><span>juste ${nf(x.juste)} fois sur ${nf(n)}</span></p><div class="av-b" aria-hidden="true">`+["juste","plus","moins"].map(c=>x[c]?`<i class="${c}" style="flex:${x[c]}"></i>`:"").join("")+`</div>${k?`<small>${k}</small>`:""}</div>`};
+  function dessinerBilan(){
+    const box=$("avisBilan");if(!box||!B)return;
+    // zones d'un degré de côté ; le service ne donne que celles qui ont assez d'avis
+    const z=lieu&&B.zones.find(q=>q.lat===Math.floor(lieu.lat)&&q.lon===Math.floor(lieu.lon)),d=z||B.total;
+    if(!d){box.hidden=true;return}
+    box.innerHTML=`<h3>La prévision, vue de la selle</h3><p>${!z?"<span>Toutes les sorties</span>":lieu.name==="Ma position"?"<span>Autour de vous</span>":'<span>Autour de</span> <b translate="no" id="avisLieu"></b>'} · <span>${nf(d.n)} avis en 3 mois</span></p><div class="av-g">`+
+      ligne("Pluie",d.pluie,d.n,["plus que prévu","moins que prévu"])+ligne("Vent",d.vent,d.n,["plus fort","moins fort"])+
+      '</div><p class="note">Avis donnés après la sortie, sans vérification. Analysez votre parcours avant de partir : la question vous attend au retour.</p>';
+    if($("avisLieu"))$("avisLieu").textContent=lieu.name;
+    box.hidden=false;
+  }
+  function bilan(p){
+    lieu=p;const box=$("avisBilan");if(!box)return;
+    if(B)return dessinerBilan();
+    if(bilan.vu)return;bilan.vu=true;
+    const lis=()=>demander().then(b=>{if(b&&Array.isArray(b.zones)){B=b;dessinerBilan()}}).catch(()=>{}); // facultatif : sans réponse, rien ne s'affiche
+    // lu seulement à l'approche de la section
+    if(!("IntersectionObserver" in window))return lis();
+    const o=new IntersectionObserver(E=>{if(E.some(x=>x.isIntersecting)){o.disconnect();lis()}},{rootMargin:"600px"});o.observe(box.parentElement);
+  }
+
+  addEventListener("DOMContentLoaded",()=>{ecrire(lire());chercher();if(window.Previsions)Previsions.auRetour(chercher)});
+  return {noter,bilan};
+})();
+</script><!-- </inclus> -->
 
 <script>
 /* ---------- Météo express : compteur, vent animé, créneau, heures, 7 jours ---------- */
@@ -1726,7 +1870,7 @@ window.Modeles=(function(){
   function setPlace(p,save){
     place=p;if(save){try{localStorage.setItem("lieu",JSON.stringify(p))}catch(e){}}
     $("cPlace").textContent=p.name;$("xPlace").textContent=p.name+" · 36 prochaines heures";$("q").value="";
-    BRUT=null;H=[];load();vigi();nowcast();radar.move(p);
+    BRUT=null;H=[];load();vigi();nowcast();radar.move(p);Avis.bilan(p);
   }
 
   /* --- prévision --- */
@@ -2248,7 +2392,7 @@ window.Modeles=(function(){
   })();
 
   const s=saved();if(s){place=s;$("cPlace").textContent=s.name;$("xPlace").textContent=s.name+" · 36 prochaines heures";$("rPlace").textContent=s.name+" · radar et pluie au quart d'heure";}
-  load();vigi();nowcast();ouvrir();
+  load();vigi();nowcast();Avis.bilan(place);ouvrir();
 })();
 </script>
 
