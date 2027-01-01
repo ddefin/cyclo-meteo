@@ -36,6 +36,7 @@ Le site est écrit en français et se lit aussi en anglais et en espagnol. Un pe
 
 - Chemin : tracker → iPhone (appli Meshtastic) → EMQX (MQTT) → relais sur le NAS → Supabase (`cyclo-meteo-alertes`) → page, relue toutes les 30 s.
 - `supabase/migrations/003_tracker.sql` (tables et réception) et `004_suivi.sql` (lecture) : les tables sont fermées à l'API publique ; la fonction `t1000e_suivi(code, depuis)` ne répond qu'avec un code valable et ne donne que la dernière journée, sans les points floutés par Meshtastic.
+- **Zone privée** (`005_zone_privee.sql`, table `t1000e_zones`) : autour du domicile, la fonction ne renvoie aucune position, seulement « prive ». La zone est réglée dans la base, jamais dans ce dépôt ; son centre est décalé au hasard.
 - **Changer ou couper le lien** : le code n'est nulle part dans ce dépôt, seule son empreinte SHA-256 est dans `t1000e_partage`. Effacer la ligne coupe le lien tout de suite ; un nouveau lien = une nouvelle ligne.
 
 ## Application iPhone et Android (PWA)

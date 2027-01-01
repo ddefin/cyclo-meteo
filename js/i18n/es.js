@@ -743,6 +743,7 @@ I18N.add({
 "Le classement":"La clasificación",
 "Le classement vous dit dans quel sens rouler chacun.":"La clasificación te dice en qué sentido hacer cada uno.",
 "Le créneau de départ est vide.":"La franja de salida está vacía.",
+"Le cycliste est dans sa zone privée : sa position n'est pas montrée. La carte s'affichera quand il en sortira.":"El ciclista está en su zona privada: su posición no se muestra. El mapa aparecerá cuando salga de ella.",
 "le dernier lieu affiché, choisi ou trouvé par votre position (à # m près) ;":"el último lugar mostrado, elegido o hallado por tu ubicación (con # m de precisión);",
 "Le fichier lui-même n'est pas envoyé : il est lu dans votre navigateur. Pour l'analyser, le site demande la météo de quelques points du parcours, et envoie un tracé simplifié à des serveurs OpenStreetMap pour savoir ce qui se trouve sur la route et à côté.":"El archivo en sí no se envía: se lee en tu navegador. Para analizarlo, el sitio pide el tiempo en algunos puntos del recorrido y envía un trazado simplificado a servidores de OpenStreetMap para saber qué hay en la carretera y a su lado.",
 "Le fichier n'est pas un GPX lisible.":"El archivo no es un GPX legible.",
@@ -1725,6 +1726,7 @@ I18N.add({
 "Wahoo, Hammerhead, Bryton, Komoot ou Strava lisent aussi le GPX : importez-le depuis leur appli ou leur site.":"Wahoo, Hammerhead, Bryton, Komoot y Strava también leen el GPX: impórtalo desde su app o su web.",
 "Y aller":"Cómo llegar",
 "y obtient #/#, contre #/# au mieux le jour choisi.":"obtiene #/#, frente a #/# como mucho el día elegido.",
+"Zone privée":"Zona privada",
 "Zoom in":"Acercar",
 "Zoom out":"Alejar",
 "Zoomer":"Acercar"

@@ -35,7 +35,7 @@
 (function(){
   "use strict";
   // <dict-v>
-  const DICT_V = {"en":"6b74ae1a6c","es":"36207e6f97"};
+  const DICT_V = {"en":"3d4f45e9d3","es":"cfe00530b1"};
   // </dict-v>
   const LANGS = ["fr","en","es"];
   const NAMES = {fr:"Français",en:"English",es:"Español"};
@@ -596,7 +596,7 @@ main{padding-block:24px 72px}
   const nf=(n,d)=>n.toLocaleString(loc,{minimumFractionDigits:d||0,maximumFractionDigits:d||0});
   const heure=s=>new Date(s*1000).toLocaleTimeString(loc,{hour:"2-digit",minute:"2-digit",timeZone:"Europe/Paris"});
   const lireCode=s=>(/(?:^|c=)([A-Za-z0-9_-]{20,64})$/.exec(String(s).trim())||[])[1]||"";
-  let code="",pts=[],jour="",batterie=null,carte=null,trait,trous,rond,depart,suivre=true,recu=0,panne=false,occupe=false;
+  let code="",pts=[],jour="",batterie=null,carte=null,trait,trous,rond,depart,suivre=true,recu=0,prive=false,panne=false,occupe=false;
   const memo=v=>{try{if(v===undefined)return localStorage.getItem("suivi")||"";v?localStorage.setItem("suivi",v):localStorage.removeItem("suivi")}catch(e){}return ""};
 
   function metres(a,b){const r=Math.PI/180,k=Math.sin((b[1]-a[1])*r/2)**2+Math.cos(a[1]*r)*Math.cos(b[1]*r)*Math.sin((b[2]-a[2])*r/2)**2;return 12742000*Math.asin(Math.min(1,Math.sqrt(k)))}
@@ -651,10 +651,10 @@ main{padding-block:24px 72px}
 
   function etat(){
     const e=$("etat"),f=pts[pts.length-1];if(!f)return;
-    const s=Math.max(0,Date.now()/1000-f[0]),vieux=s>=1200,min=Math.round(s/60),h=Math.round(s/3600);
+    const s=Math.max(0,Date.now()/1000-f[0]),vieux=s>=1200||prive,min=Math.round(s/60),h=Math.round(s/3600);
     const quand=s<90?"Position reçue à l'instant":min<90?`Dernière position il y a ${min} min`:h<24?`Dernière position il y a ${h} h`:"Dernière position le "+new Date(f[0]*1000).toLocaleDateString(loc,{day:"numeric",month:"long",timeZone:"Europe/Paris"});
     const p=document.createElement("span"),q=document.createElement("span");
-    p.className="pill "+(panne?"bad":vieux?"warn":"ok");p.textContent=panne?"Connexion perdue":vieux?"En pause":"En direct";q.textContent=quand;
+    p.className="pill "+(panne?"bad":vieux?"warn":"ok");p.textContent=panne?"Connexion perdue":prive?"Zone privée":vieux?"En pause":"En direct";q.textContent=quand;
     const cle=p.textContent+quand;if(e.dataset.cle===cle)return;e.dataset.cle=cle;e.replaceChildren(p,q);
   }
   function chiffres(T){
@@ -680,11 +680,12 @@ main{padding-block:24px 72px}
       let r=await appel(pts.length?pts[pts.length-1][0]:0);
       if(c!==code)return;
       if(!r.acces)return fermer("Ce lien n'est pas ou plus valable. Demandez-en un nouveau au cycliste.");
-      if(pts.length&&r.jour!==jour){pts=[];r=await appel(0);if(c!==code||!r.acces)return}
-      memo(code);panne=false;recu=Date.now();jour=r.jour;batterie=r.batterie;
+      if(pts.length&&r.jour!==jour){pts=[];r=await appel(0);if(c!==code||!r.acces)return;$("suivi").hidden=true}
+      memo(code);panne=false;recu=Date.now();jour=r.jour;batterie=r.batterie;prive=!!r.prive;
       const neuf=!pts.length,plus=r.points||[];
       $("acces").hidden=true;
       if(plus.length)pts=pts.concat(plus);
+      if(!pts.length&&prive){$("etat").textContent="Le cycliste est dans sa zone privée : sa position n'est pas montrée. La carte s'affichera quand il en sortira.";$("suivi").hidden=true;return}
       if(!pts.length){$("etat").textContent="Le tracker n'a pas encore envoyé de position précise.";return}
       $("suivi").hidden=false;
       if(plus.length){dessiner(neuf);const T=analyser(pts);chiffres(T);profil(T)}
