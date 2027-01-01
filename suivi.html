@@ -35,7 +35,7 @@
 (function(){
   "use strict";
   // <dict-v>
-  const DICT_V = {"en":"1ede6ccb61","es":"ece5e15491"};
+  const DICT_V = {"en":"0e94149528","es":"f6f19b66a2"};
   // </dict-v>
   const LANGS = ["fr","en","es"];
   const NAMES = {fr:"Français",en:"English",es:"Español"};
@@ -513,24 +513,41 @@ a{color:var(--accent);text-underline-offset:3px}
 </style><!-- </inclus> -->
 <style>
 .top{position:relative;overflow:hidden;background:radial-gradient(100% 120% at 100% 0%,#1a2213 0%,transparent 55%),var(--bg)}
-.top .wrap{padding-block:32px 28px;display:grid;gap:12px}
-.top h1{font-size:clamp(2.5rem,7vw,4.6rem);font-weight:900;line-height:.98}
+.top .wrap{padding-block:22px 22px;display:grid;gap:8px}
+.top h1{font-size:1.5rem;font-weight:800}
+.phare{font:900 clamp(2.3rem,6.4vw,4.2rem)/1 var(--f-display);text-transform:uppercase;text-wrap:balance}
+.phare small{display:inline-block;font:600 clamp(1.05rem,2.4vw,1.35rem)/1.3 var(--f-body);text-transform:none;color:var(--muted)}
+.phare small b{color:var(--fg)}
 .top h1 span{color:var(--fluo)}
 .etat{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;color:var(--muted);min-height:28px}
 main{padding-block:24px 72px}
 .sv{display:grid;gap:20px}
-#map{height:min(62vh,600px);min-height:340px;border-radius:var(--r-m);border:1px solid var(--line);z-index:0;background:var(--surface-2)}
+.tableau{display:grid;gap:24px}
+.carte{display:grid;gap:12px;align-content:start;min-width:0}
+#map{height:min(56vh,460px);min-height:320px;border-radius:var(--r-m);border:1px solid var(--line);z-index:0;background:var(--surface-2)}
+.cote{display:grid;gap:26px;align-content:start;min-width:0}
+@media (min-width:1000px){.tableau{grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:32px}#map{height:min(70vh,640px)}}
+.carte.plein{position:fixed;inset:0;z-index:90;padding:calc(10px + env(safe-area-inset-top,0px)) 10px calc(10px + env(safe-area-inset-bottom,0px));background:var(--bg);grid-template-rows:minmax(0,1fr) auto}
+.carte.plein #map{height:100%;min-height:0}
+.carte .btn{min-height:44px;padding:10px 16px;font-size:.9rem}
+.carte .btn[aria-pressed="true"]{border-color:var(--accent);color:var(--accent)}
+.velo{display:grid;place-items:center}.velo svg{width:38px;height:38px;max-width:none;overflow:visible}
+.borne-km{display:grid;place-items:center;border-radius:99px;background:#fff;color:#111;border:2px solid #d4005f;font:700 11px/1 var(--f-mono)}
+.pause-m{display:grid;place-items:center;border-radius:6px;background:#111;color:#fff;border:2px solid #fff;font:700 11px/1 var(--f-mono)}
+.tete{display:flex;flex-wrap:wrap;gap:4px 18px;align-items:baseline;justify-content:space-between;margin-bottom:10px}
+.tete h2{margin:0!important}
 :root[data-theme="dark"] #map .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.85) contrast(.9) saturate(.6)}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) #map .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.85) contrast(.9) saturate(.6)}}
 .leaflet-container{font-family:var(--f-body)}
 .leaflet-tooltip{font:600 .8rem/1.2 var(--f-mono)}
 .actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
-.chiffres{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin:0}
-@media (max-width:860px){.chiffres{grid-template-columns:repeat(2,minmax(0,1fr))}}
-.chiffres div{display:flex;flex-direction:column-reverse;justify-content:flex-end;gap:6px;border-top:3px solid var(--line-strong);padding-top:12px}
+.chiffres{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 14px;margin:0}
+@media (min-width:600px) and (max-width:999px){.chiffres{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.chiffres div{display:flex;flex-direction:column-reverse;justify-content:flex-end;gap:6px;border-top:2px solid var(--line-strong);padding-top:10px}
 .chiffres dt{color:var(--muted);font-size:.9rem}
-.chiffres dd{margin:0;font:800 clamp(2rem,5vw,3rem)/1 var(--f-display);font-variant-numeric:tabular-nums}
-.chiffres dd.bas{margin:0;color:var(--fg);font:500 .9rem/1.5 var(--f-body);min-height:1.5em}
+.chiffres dd{margin:0;font:800 2.3rem/1 var(--f-display);font-variant-numeric:tabular-nums}
+.chiffres dd.bas{margin:0;color:var(--fg);font:500 .9rem/1.5 var(--f-body)}
+.chiffres dd.bas:empty{display:none}
 #mNote{margin-top:12px}
 .avis{margin-bottom:14px;padding:12px 16px;border-radius:var(--r-s);background:color-mix(in srgb,var(--head) 16%,transparent);font-weight:600}
 .chiffres small{font:600 .95rem/1 var(--f-body);color:var(--muted);margin-left:4px}
@@ -567,7 +584,8 @@ main{padding-block:24px 72px}
 <section class="top dark" aria-labelledby="titre">
   <div class="wrap">
     <h1 id="titre">Suivi <span>en direct</span></h1>
-    <p class="etat" id="etat" role="status">Recherche du tracker…</p>
+    <p class="phare" id="phare" role="status" hidden></p>
+    <p class="etat" id="etat">Recherche du tracker…</p>
   </div>
 </section>
 
@@ -583,14 +601,25 @@ main{padding-block:24px 72px}
   <p class="note"><a href="admin.html">Espace admin</a></p>
 </section>
 
+<section class="panel acces" id="attente" aria-labelledby="h-att" hidden>
+  <h2 id="h-att">Pas de position à montrer</h2>
+  <p>Le cycliste est dans sa zone privée. La carte apparaîtra toute seule quand il en sortira : vous pouvez laisser cette page ouverte.</p>
+</section>
+
 <div class="sv" id="suivi" hidden>
-  <div id="map" role="region" aria-label="Carte du suivi"></div>
-  <div class="actions"><button class="btn ghost" id="centrer" type="button">Suivre le cycliste</button><button class="btn ghost" id="tout" type="button">Voir toute la trace</button><a class="btn primary" id="partager" href="admin.html#partages" hidden>Créer un lien de partage</a></div>
-  <dl class="chiffres" id="chiffres"></dl>
-  <section class="alt" id="meteo" aria-labelledby="h-met" hidden><h2 id="h-met">Météo à sa position</h2><p class="avis" id="mAvis" role="status" hidden></p><dl class="chiffres" id="mVals"></dl><p class="note" id="mNote"></p></section>
-  <section class="alt" id="altitude" aria-labelledby="h-alt" hidden><h2 id="h-alt">Altitude</h2><svg id="profil" role="img" aria-label="Profil d'altitude de la trace"></svg></section>
-  <p class="note" id="vueAdmin" hidden>Vue admin : vous voyez tout. Les invités ne voient rien dans la zone privée.</p>
-  <p class="note">La position passe par le téléphone du cycliste : sans réseau, elle s'arrête puis reprend. Un silence ne veut donc pas dire qu'il y a un problème. Distance, vitesse et dénivelé sont estimés.</p>
+  <div class="tableau">
+    <div class="carte" id="cadre">
+      <div id="map" role="region" aria-label="Carte du suivi"></div>
+      <div class="actions"><button class="btn ghost" id="centrer" type="button" aria-pressed="true">Suivre le cycliste</button><button class="btn ghost" id="tout" type="button">Toute la trace</button><button class="btn ghost" id="plein" type="button">Plein écran</button></div>
+    </div>
+    <div class="cote">
+      <dl class="chiffres" id="chiffres"></dl>
+      <section class="alt" id="meteo" aria-labelledby="h-met" hidden><h2 id="h-met">Météo à sa position</h2><p class="avis" id="mAvis" role="status" hidden></p><dl class="chiffres" id="mVals"></dl><p class="note" id="mNote"></p></section>
+    </div>
+  </div>
+  <section class="alt" id="altitude" aria-labelledby="h-alt" hidden><div class="tete"><h2 id="h-alt">Altitude</h2><p class="note" id="lecture">Touchez le profil pour situer un point sur la carte.</p></div><svg id="profil" role="img" aria-label="Profil d'altitude de la trace"></svg></section>
+  <div class="actions" id="vueAdmin" hidden><a class="btn primary" id="partager" href="admin.html#partages">Créer un lien de partage</a><p class="note">Vue admin : vous voyez tout. Les invités ne voient rien dans la zone privée.</p></div>
+  <p class="note">La position vient d'un tracker GPS et passe par le téléphone du cycliste : sans réseau, elle s'arrête puis reprend. Un silence ne veut donc pas dire qu'il y a un problème. Distance, vitesse et dénivelé sont estimés.</p>
 </div>
 
 </div>
@@ -738,11 +767,11 @@ window.Modeles=(function(){
 (function(){
   // Projet Supabase du site. Cette clé est publique : sans le code du lien ou la session admin, les fonctions ne disent rien.
   const API="https://yqnwmujxpljskdphzykc.supabase.co/rest/v1/rpc/",CLE="sb_publishable_7kTx34QgpiB0oB-MIZLuWQ_evu2y_03";
-  const $=id=>document.getElementById(id),loc=window.I18N?I18N.loc:"fr-FR";
+  const $=id=>document.getElementById(id),loc=window.I18N?I18N.loc:"fr-FR",t=s=>window.I18N?I18N.t(s):s;
   const nf=(n,d)=>n.toLocaleString(loc,{minimumFractionDigits:d||0,maximumFractionDigits:d||0});
   const heure=s=>new Date(s*1000).toLocaleTimeString(loc,{hour:"2-digit",minute:"2-digit",timeZone:"Europe/Paris"});
   const lireCode=s=>(/(?:^|c=)([A-Za-z0-9_-]{20,64})$/.exec(String(s).trim())||[])[1]||"";
-  let code="",admin="",pts=[],jour="",batterie=null,carte=null,trait,trous,rond,depart,suivre=true,recu=0,prive=false,panne=false,occupe=false;
+  let code="",admin="",pts=[],jour="",batterie=null,carte=null,trait,trous,rond,depart,suivre=true,bornes,repere,lieu=null,recu=0,prive=false,panne=false,occupe=false;
   const memo=v=>{try{if(v===undefined)return localStorage.getItem("suivi")||"";v?localStorage.setItem("suivi",v):localStorage.removeItem("suivi")}catch(e){}return ""};
 
   function metres(a,b){const r=Math.PI/180,k=Math.sin((b[1]-a[1])*r/2)**2+Math.cos(a[1]*r)*Math.cos(b[1]*r)*Math.sin((b[2]-a[2])*r/2)**2;return 12742000*Math.asin(Math.min(1,Math.sqrt(k)))}
@@ -756,27 +785,57 @@ window.Modeles=(function(){
     return {km,dist:d/1000,mouv,dplus,alt:p.some(q=>q[3]!=null)};
   }
 
+  // au moins 5 min dans un rayon de 80 m : [début, fin, lat, lon, encore en cours]
+  function pauses(p){
+    const l=[];
+    for(let i=0;i<p.length-1;){let j=i;while(j+1<p.length&&metres(p[i],p[j+1])<80)j++;
+      if(p[j][0]-p[i][0]>=300)l.push([p[i][0],p[j][0],p[i][1],p[i][2],j===p.length-1]);
+      i=j>i?j:i+1}
+    return l;
+  }
+  // allure du moment, sur les points de la dernière minute au moins (10 min au plus)
+  function allure(){
+    const f=pts[pts.length-1];let d=0;
+    for(let i=pts.length-2;i>=0&&f[0]-pts[i][0]<=600;i--){d+=metres(pts[i],pts[i+1]);if(f[0]-pts[i][0]>=60)return d/(f[0]-pts[i][0])*3.6}
+    return null;
+  }
+  const duree=s=>{const m=Math.max(1,Math.round(s/60));return m<90?m+" min":Math.floor(m/60)+" h "+String(m%60).padStart(2,"0")};
+
   function preparer(){
     if(carte||!window.L)return;
     carte=L.map("map",{zoomControl:true}).setView([48.85,2.79],12);
     L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:18,attribution:"© OpenStreetMap"}).addTo(carte);
     trait=[L.polyline([],{color:"#fff",weight:9,opacity:.85,interactive:false}).addTo(carte),L.polyline([],{color:"#d4005f",weight:5,interactive:false}).addTo(carte)];
     trous=L.polyline([],{color:"#d4005f",weight:3,dashArray:"2 9",interactive:false}).addTo(carte);
-    carte.on("dragstart",()=>{suivre=false});
+    bornes=L.layerGroup().addTo(carte);
+    repere=L.circleMarker([0,0],{radius:8,color:"#fff",weight:3,fillColor:"#111",fillOpacity:1,interactive:false});
+    carte.on("dragstart",()=>suivreOuPas(false));
   }
   function dessiner(neuf){
     preparer();if(!carte)return;
     const segs=[[]],vides=[];
     pts.forEach((p,i)=>{const q=pts[i-1];if(q&&p[0]-q[0]>900&&metres(q,p)>500){vides.push([[q[1],q[2]],[p[1],p[2]]]);segs.push([])}segs[segs.length-1].push([p[1],p[2]])});
     trait.forEach(l=>l.setLatLngs(segs));trous.setLatLngs(vides);
-    const a=pts[0],f=pts[pts.length-1],ici=[f[1],f[2]];
+const a=pts[0],f=pts[pts.length-1],ici=[f[1],f[2]];
     if(!rond){
-      depart=L.circleMarker([a[1],a[2]],{radius:6,color:"#111",weight:3,fillColor:"#fff",fillOpacity:1}).addTo(carte);
-      rond=L.circleMarker(ici,{radius:10,color:"#fff",weight:4,fillColor:"#d4005f",fillOpacity:1}).addTo(carte).bindTooltip("",{permanent:true,direction:"top",offset:[0,-12]});
+      depart=L.circleMarker([a[1],a[2]],{radius:7,color:"#111",weight:3,fillColor:"#d7ff3d",fillOpacity:1}).addTo(carte).bindTooltip("");
+      rond=L.marker(ici,{interactive:false,keyboard:false,zIndexOffset:1000}).addTo(carte).bindTooltip("",{permanent:true,direction:"top",offset:[0,-20]});
     }
-    depart.setLatLng([a[1],a[2]]);rond.setLatLng(ici);rond.setTooltipContent(heure(f[0]));rond.bringToFront();
+    depart.setLatLng([a[1],a[2]]).setTooltipContent(t("Départ")+" "+heure(a[0]));
+    // flèche dans le sens de la marche, rond sinon
+    const k=cap();
+    rond.setIcon(L.divIcon({className:"velo",iconSize:[38,38],html:'<svg viewBox="-19 -19 38 38" aria-hidden="true">'+(k==null?'<circle r="10" fill="#d4005f" stroke="#fff" stroke-width="4"/>':'<path transform="rotate('+k.toFixed(0)+')" d="M0-16L12 13L0 7L-12 13Z" fill="#d4005f" stroke="#fff" stroke-width="3" stroke-linejoin="round"/>')+'</svg>'}));
+    rond.setLatLng(ici);rond.setTooltipContent(heure(f[0]));
     if(neuf)tout();else if(suivre)carte.panTo(ici);
   }
+  // bornes tous les 5, 10, 20 ou 50 km, et pauses
+  function jalons(T,P){
+    if(!carte)return;bornes.clearLayers();
+    const pas=T.dist<30?5:T.dist<90?10:T.dist<200?20:50;let n=pas;
+    for(let i=1;i<pts.length&&n<T.dist-pas*.2;i++)if(T.km[i]>=n){bornes.addLayer(L.marker([pts[i][1],pts[i][2]],{interactive:false,keyboard:false,icon:L.divIcon({className:"borne-km",iconSize:[28,22],html:String(n)})}));n+=pas}
+    for(const x of P)if(!x[4])bornes.addLayer(L.marker([x[2],x[3]],{keyboard:false,icon:L.divIcon({className:"pause-m",iconSize:[22,22],html:"II"})}).bindTooltip(t("Pause de "+duree(x[1]-x[0]))+", "+heure(x[0])));
+  }
+  function suivreOuPas(x){suivre=x;$("centrer").setAttribute("aria-pressed",String(x))}
   function tout(){if(carte&&pts.length)carte.fitBounds(L.latLngBounds(pts.map(p=>[p[1],p[2]])).pad(.08),{maxZoom:15})}
 
   const NS="http://www.w3.org/2000/svg";
@@ -793,6 +852,24 @@ window.Modeles=(function(){
     el("path",{d:d+`L${x(q[q.length-1][0])} ${y(a)}L${x(q[0][0])} ${y(a)}Z`,fill:"#d4005f",opacity:.18});el("path",{d,fill:"none",stroke:"#d4005f","stroke-width":2.5,"stroke-linejoin":"round"});
     const brut=T.dist/(W<500?3:6),mag=10**Math.floor(Math.log10(brut)),kp=[1,2,5,10].map(u=>u*mag).find(u=>u>=brut);
     for(let k=0;k<=T.dist-kp*.15;k+=kp)el("text",{...txt,x:x(k),y:H-4,"text-anchor":k?"middle":"start"},nf(k,kp<1?1:0)+" km");
+    const c=el("line",{y1:8,y2:H-28,style:"stroke:var(--fg)","stroke-width":1.5,visibility:"hidden"});
+    const lire=e=>{const k=(e.clientX-s.getBoundingClientRect().left-g)/(W-g-8)*T.dist;let m=-1;pts.forEach((p,i)=>{if(p[3]!=null&&(m<0||Math.abs(T.km[i]-k)<Math.abs(T.km[m]-k)))m=i});if(m<0)return;
+      c.setAttribute("x1",x(T.km[m]));c.setAttribute("x2",x(T.km[m]));c.setAttribute("visibility","visible");
+      $("lecture").textContent=`${nf(T.km[m],1)} km · ${Math.round(pts[m][3])} m · ${heure(pts[m][0])}`;
+      if(carte)repere.setLatLng([pts[m][1],pts[m][2]]).addTo(carte)};
+    s.onpointermove=s.onpointerdown=lire;
+    s.onpointerleave=()=>{c.setAttribute("visibility","hidden");if(carte)repere.remove();$("lecture").textContent=LIRE};
+  }
+  const LIRE="Touchez le profil pour situer un point sur la carte.";
+
+  // ---------- commune : IGN, France seulement, position à 100 m près ; relue après 400 m
+  let lieuEnCours=false;
+  async function commune(){
+    const f=pts[pts.length-1];if(!f||(prive&&!admin)||lieuEnCours||(lieu&&metres(lieu.p,f)<400)||!(f[1]>41&&f[1]<51.3&&f[2]>-5.5&&f[2]<9.7))return;
+    lieuEnCours=true;
+    try{const r=await fetch(`https://data.geopf.fr/geocodage/reverse?lon=${f[2].toFixed(3)}&lat=${f[1].toFixed(3)}&limit=1&index=parcel`,{signal:AbortSignal.timeout?AbortSignal.timeout(8000):undefined}),j=r.ok?await r.json():null,n=j&&j.features&&j.features[0]&&j.features[0].properties.city;
+      lieu={p:f,n:n||""}}catch(e){}finally{lieuEnCours=false}
+    if(pts.length)etat();
   }
 
   function etat(){
@@ -801,11 +878,18 @@ window.Modeles=(function(){
     const quand=s<90?"Position reçue à l'instant":min<90?`Dernière position il y a ${min} min`:h<24?`Dernière position il y a ${h} h`:"Dernière position le "+new Date(f[0]*1000).toLocaleDateString(loc,{day:"numeric",month:"long",timeZone:"Europe/Paris"});
     const p=document.createElement("span"),q=document.createElement("span");
     p.className="pill "+(panne?"bad":vieux?"warn":"ok");p.textContent=panne?"Connexion perdue":prive?"Zone privée":vieux?"En pause":"En direct";q.textContent=quand;
-    const cle=p.textContent+quand;if(e.dataset.cle===cle)return;e.dataset.cle=cle;e.replaceChildren(p,q);
+    const P=pauses(pts),x=P[P.length-1],v=allure();
+    const phrase=prive?"Dans sa zone privée":s>=1200?"Sans nouvelles depuis "+duree(s):x&&x[4]?"À l'arrêt depuis "+duree(Date.now()/1000-x[0]):v!=null&&v>=4?`Roule à ${Math.round(v)} km/h`:"Position reçue";
+    const ville=!prive&&lieu&&metres(lieu.p,f)<2000?lieu.n:"";
+    const cle=p.textContent+quand+phrase+ville;if(e.dataset.cle===cle)return;e.dataset.cle=cle;e.replaceChildren(p,q);
+    const g=$("phare"),y=document.createElement("span");y.textContent=phrase;g.replaceChildren(y);
+    if(ville){const z=document.createElement("small"),w=document.createElement("b");w.setAttribute("translate","no");w.textContent=ville;const a=document.createElement("span");a.textContent="près de";z.append(a," ",w);g.append(" ",z)}
+    g.hidden=false;
   }
   function chiffres(T){
-    const l=[["Distance",nf(T.dist,1),"km"],["En mouvement",`${Math.floor(T.mouv/3600)} h ${String(Math.floor(T.mouv/60)%60).padStart(2,"0")}`,""],
+    const P=pauses(pts),l=[["Distance",nf(T.dist,1),"km"],["Parti à",heure(pts[0][0]),""],["En mouvement",`${Math.floor(T.mouv/3600)} h ${String(Math.floor(T.mouv/60)%60).padStart(2,"0")}`,""],
       ["Vitesse moyenne",T.mouv>60?nf(T.dist/T.mouv*3600,1):"–","km/h"],["Dénivelé positif",T.alt?nf(T.dplus):"–","m"]];
+    if(P.length)l.push([P.length>1?P.length+" pauses":"1 pause",duree(P.reduce((a,x)=>a+x[1]-x[0],0)),""]);
     // la batterie arrive rarement : trop ancienne, elle tromperait
     if(batterie&&batterie[1]>pts[pts.length-1][0]-7200&&batterie[0]<=100)l.push(["Batterie du tracker",nf(batterie[0]),"%"]);
     $("chiffres").replaceChildren(...l.map(([n,v,u])=>{const d=document.createElement("div"),a=document.createElement("dt"),b=document.createElement("dd");a.textContent=n;b.append(v);if(u){const s=document.createElement("small");s.textContent=u;b.append(s)}d.append(a,b);return d}));
@@ -855,7 +939,7 @@ window.Modeles=(function(){
     $("meteo").hidden=false;
   }
   function fermer(msg){
-    memo("");code="";admin="";pts=[];$("suivi").hidden=true;$("acces").hidden=false;$("eCode").textContent=msg||"";$("etat").textContent="Suivi protégé";delete $("etat").dataset.cle;
+    memo("");code="";admin="";pts=[];$("suivi").hidden=$("phare").hidden=$("attente").hidden=true;$("acces").hidden=false;$("eCode").textContent=msg||"";$("etat").textContent="Suivi protégé";delete $("etat").dataset.cle;
   }
 
   async function appel(depuis){
@@ -872,22 +956,27 @@ window.Modeles=(function(){
       if(!r.acces&&admin)return finAdmin();
       if(!r.acces)return fermer("Ce lien n'est pas ou plus valable. Demandez-en un nouveau au cycliste.");
       if(pts.length&&r.jour!==jour){pts=[];r=await appel(0);if(c!==code+admin||!r.acces)return;$("suivi").hidden=true}
-      if(code)memo(code);$("partager").hidden=$("vueAdmin").hidden=!admin;panne=false;recu=Date.now();jour=r.jour;batterie=r.batterie;prive=!!r.prive;
+      if(code)memo(code);$("vueAdmin").hidden=!admin;panne=false;recu=Date.now();jour=r.jour;batterie=r.batterie;prive=!!r.prive;
       const neuf=!pts.length,plus=r.points||[];
       $("acces").hidden=true;
       if(plus.length)pts=pts.concat(plus);
-      if(!pts.length&&prive){$("etat").textContent="Le cycliste est dans sa zone privée : sa position n'est pas montrée. La carte s'affichera quand il en sortira.";$("suivi").hidden=true;return}
+      if(!pts.length&&prive){$("etat").textContent="Zone privée";$("phare").hidden=$("suivi").hidden=true;$("attente").hidden=false;return}
+      $("attente").hidden=true;
       if(!pts.length){$("etat").textContent="Le tracker n'a pas encore envoyé de position précise.";return}
       $("suivi").hidden=false;
-      if(plus.length){dessiner(neuf);const T=analyser(pts);chiffres(T);profil(T)}
+      if(plus.length){dessiner(neuf);const T=analyser(pts);chiffres(T);profil(T);jalons(T,pauses(pts))}
     }catch(e){panne=true;if(!pts.length){$("etat").textContent="Connexion impossible, nouvel essai dans quelques secondes…"}}
-    finally{occupe=false;if(pts.length)etat();meteo()}
+    finally{occupe=false;if(pts.length)etat();commune();meteo()}
   }
-  function ouvrir(c,a){code=c;admin=a||"";met=null;$("meteo").hidden=true;pts=[];jour="";suivre=true;$("eCode").textContent="";delete $("etat").dataset.cle;$("etat").textContent="Recherche du tracker…";charger()}
+  function ouvrir(c,a){code=c;admin=a||"";met=lieu=null;$("meteo").hidden=$("phare").hidden=$("attente").hidden=true;pts=[];jour="";suivreOuPas(true);$("eCode").textContent="";delete $("etat").dataset.cle;$("etat").textContent="Recherche du tracker…";charger()}
 
   $("fCode").addEventListener("submit",e=>{e.preventDefault();const c=lireCode($("code").value);if(!c){$("eCode").textContent="Ce code n'est pas complet.";return}$("code").value="";ouvrir(c)});
-  $("centrer").addEventListener("click",()=>{suivre=true;const f=pts[pts.length-1];if(carte&&f)carte.setView([f[1],f[2]],Math.max(carte.getZoom(),14))});
-  $("tout").addEventListener("click",()=>{suivre=false;tout()});
+  $("centrer").addEventListener("click",()=>{suivreOuPas(true);const f=pts[pts.length-1];if(carte&&f)carte.setView([f[1],f[2]],Math.max(carte.getZoom(),14))});
+  $("tout").addEventListener("click",()=>{suivreOuPas(false);tout()});
+  // plein écran en CSS : l'iPhone ne sait pas agrandir un élément de page
+  function plein(x){$("cadre").classList.toggle("plein",x);$("plein").textContent=x?"Réduire la carte":"Plein écran";document.body.style.overflow=x?"hidden":"";if(carte)setTimeout(()=>carte.invalidateSize(),60)}
+  $("plein").addEventListener("click",()=>plein(!$("cadre").classList.contains("plein")));
+  document.addEventListener("keydown",e=>{if(e.key==="Escape")plein(false)});
   let larg=0;addEventListener("resize",()=>{if(innerWidth!==larg&&pts.length){larg=innerWidth;profil(analyser(pts))}});
   // Le code quitte la barre d'adresse : il ne reste ni dans l'historique ni sur une capture d'écran.
   function adresse(){const c=/^#c=/.test(location.hash)?lireCode(location.hash):"";if(c)history.replaceState(null,"",location.pathname+location.search);return c}

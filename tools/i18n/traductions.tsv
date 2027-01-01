@@ -1215,7 +1215,6 @@ La météo et les cartes viennent directement de ces services. Comme tout site w
 Environnement Canada	Environment Canada	Environment Canada
 Pour un lieu au Canada, sa position approximative, pour les alertes officielles.	For a place in Canada, its approximate location, for official warnings.	Para un lugar de Canadá, su ubicación aproximada, para los avisos oficiales.
 Le lieu choisi ou des points du parcours, pour la prévision.	The place chosen or points of the route, for the forecast.	El lugar elegido o puntos del recorrido, para la previsión.
-La commune cherchée, votre position si vous la donnez, et les endroits traversés, pour les noms de lieux, les adresses et la #D.	The town searched for, your location if you share it, and the places crossed, for place names, addresses and the #D view.	La localidad buscada, tu ubicación si la das y los lugares atravesados, para los nombres de lugares, las direcciones y la vista #D.
 La zone de carte affichée.	The map area displayed.	La zona del mapa mostrada.
 Le tracé simplifié, pour le revêtement et ce qui se trouve près du parcours, aussi en #D.	The simplified track, for the road surface and what is near the route, also in #D.	El trazado simplificado, para el firme y lo que hay cerca del recorrido, también en #D.
 La zone affichée, pour le radar de pluie.	The area displayed, for the rain radar.	La zona mostrada, para el radar de lluvia.
@@ -1468,10 +1467,8 @@ Lien ou code de suivi	Tracking link or code	Enlace o código de seguimiento
 Ouvrir le suivi	Open tracking	Abrir el seguimiento
 Carte du suivi	Tracking map	Mapa del seguimiento
 Suivre le cycliste	Follow the cyclist	Seguir al ciclista
-Voir toute la trace	Show the whole track	Ver todo el recorrido
 Altitude	Elevation	Altitud
 Profil d'altitude de la trace	Elevation profile of the track	Perfil de altitud del recorrido
-La position passe par le téléphone du cycliste : sans réseau, elle s'arrête puis reprend. Un silence ne veut donc pas dire qu'il y a un problème. Distance, vitesse et dénivelé sont estimés.	The position goes through the cyclist's phone: without a network it stops, then resumes. Silence therefore doesn't mean there is a problem. Distance, speed and climbing are estimates.	La posición pasa por el teléfono del ciclista: sin red, se detiene y luego se reanuda. Un silencio no significa, pues, que haya un problema. La distancia, la velocidad y el desnivel son estimaciones.
 Position reçue à l'instant	Position received just now	Posición recibida ahora mismo
 Dernière position il y a # min	Last position # min ago	Última posición hace # min
 Dernière position il y a # h	Last position # h ago	Última posición hace # h
@@ -1489,7 +1486,6 @@ Le suivi en direct	Live tracking	El seguimiento en directo
 La page de suivi montre la position du tracker GPS de l'éditeur du site, à ceux qui ont reçu son lien. Ces positions sont gardées dans la même base, à Paris.	The tracking page shows the position of the site publisher's GPS tracker to those who received its link. These positions are kept in the same database, in Paris.	La página de seguimiento muestra la posición del rastreador GPS del editor del sitio a quienes recibieron su enlace. Estas posiciones se guardan en la misma base de datos, en París.
 Mis à jour le #er janvier #	Updated on # January #	Actualizado el # de enero de #
 Zone privée	Private zone	Zona privada
-Le cycliste est dans sa zone privée : sa position n'est pas montrée. La carte s'affichera quand il en sortira.	The cyclist is in their private zone: the position is not shown. The map will appear when they leave it.	El ciclista está en su zona privada: su posición no se muestra. El mapa aparecerá cuando salga de ella.
 # --- espace admin, partages, mesure des visites ---
 Admin	Admin	Admin
 Admin · La météo du cyclo	Admin · La météo du cyclo	Admin · La météo du cyclo
@@ -1522,3 +1518,25 @@ Prévision reçue à # h #, d'après Météo-France, ICON et ECMWF. Ce n'est pas
 Prévision reçue à # h #, d'après Météo-France. Ce n'est pas une mesure du tracker.	Forecast received at # h #, from Météo-France. It is not measured by the tracker.	Previsión recibida a las # h #, según Météo-France. No es una medición del rastreador.
 Prévision reçue à # h #, d'après Open-Meteo. Ce n'est pas une mesure du tracker.	Forecast received at # h #, from Open-Meteo. It is not measured by the tracker.	Previsión recibida a las # h #, según Open-Meteo. No es una medición del rastreador.
 Le lieu choisi ou des points du parcours, pour la prévision. Sur la page de suivi, la position du cycliste, à # km près.	The place chosen or points along the route, for the forecast. On the tracking page, the cyclist's position, to within # km.	El lugar elegido o puntos del recorrido, para la previsión. En la página de seguimiento, la posición del ciclista, con # km de precisión.
+# --- suivi : phrase principale, carte, pauses ---
+Roule à # km/h	Riding at # km/h	Rueda a # km/h
+À l'arrêt depuis # min	Stopped for # min	Parado desde hace # min
+À l'arrêt depuis # h #	Stopped for # h #	Parado desde hace # h #
+Sans nouvelles depuis # min	No news for # min	Sin noticias desde hace # min
+Sans nouvelles depuis # h #	No news for # h #	Sin noticias desde hace # h #
+Position reçue	Position received	Posición recibida
+Dans sa zone privée	In their private zone	En su zona privada
+près de	near	cerca de
+Toute la trace	Whole track	Todo el recorrido
+Réduire la carte	Shrink the map	Reducir el mapa
+Pas de position à montrer	No position to show	Ninguna posición que mostrar
+Le cycliste est dans sa zone privée. La carte apparaîtra toute seule quand il en sortira : vous pouvez laisser cette page ouverte.	The cyclist is in their private zone. The map will appear on its own when they leave it: you can keep this page open.	El ciclista está en su zona privada. El mapa aparecerá solo cuando salga de ella: puedes dejar esta página abierta.
+Touchez le profil pour situer un point sur la carte.	Touch the profile to locate a point on the map.	Toca el perfil para situar un punto en el mapa.
+Parti à	Left at	Salió a las
+# pause	# stop	# pausa
+# pauses	# stops	# pausas
+Pause de # min	Stop of # min	Pausa de # min
+Pause de # h #	Stop of # h #	Pausa de # h #
+La position vient d'un tracker GPS et passe par le téléphone du cycliste : sans réseau, elle s'arrête puis reprend. Un silence ne veut donc pas dire qu'il y a un problème. Distance, vitesse et dénivelé sont estimés.	The position comes from a GPS tracker and goes through the cyclist's phone: without a network it stops, then resumes. Silence therefore doesn't mean there is a problem. Distance, speed and climbing are estimates.	La posición viene de un rastreador GPS y pasa por el teléfono del ciclista: sin red, se detiene y luego se reanuda. Un silencio no significa, pues, que haya un problema. La distancia, la velocidad y el desnivel son estimaciones.
+
+La commune cherchée, votre position si vous la donnez, et les endroits traversés, pour les noms de lieux, les adresses et la #D. Sur la page de suivi, la position du cycliste, à # m près.	The town searched for, your location if you share it, and the places crossed, for place names, addresses and the #D view. On the tracking page, the cyclist's position, to within # m.	La localidad buscada, tu ubicación si la das y los lugares atravesados, para los nombres de lugares, las direcciones y la vista #D. En la página de seguimiento, la posición del ciclista, con # m de precisión.
