@@ -32,7 +32,7 @@
 (function(){
   "use strict";
   // <dict-v>
-  const DICT_V = {"en":"5dcaf2e781","es":"ffcf143c28"};
+  const DICT_V = {"en":"01bd335dcd","es":"7c3a8cd136"};
   // </dict-v>
   const LANGS = ["fr","en","es"];
   const NAMES = {fr:"Français",en:"English",es:"Español"};
@@ -536,6 +536,10 @@ main{padding-block:28px 80px}
 .liste p{color:var(--muted);font-size:.9rem}.liste b{display:block}
 .liste .btn{min-height:42px;padding:8px 16px}
 .btn.danger{border-color:var(--head);color:var(--head);background:transparent}
+.defile td{vertical-align:top}
+.defile td.pv{white-space:normal;min-width:260px}
+.pv summary{cursor:pointer}.pv summary b{margin-right:8px}
+.pv ol{list-style:none;margin:8px 0 0;padding:0;color:var(--muted);font:500 .84rem/1.7 var(--f-mono);white-space:pre-wrap}
 .vide{color:var(--muted)}
 </style>
 </head>
@@ -586,10 +590,10 @@ main{padding-block:28px 80px}
   <div class="entete"><h2 id="h-vis">Visites</h2><div class="periode" role="group" aria-label="Période"><button type="button" data-j="1">24 h</button><button type="button" data-j="7" aria-pressed="true">7 jours</button><button type="button" data-j="30">30 jours</button><button type="button" data-j="365">12 mois</button></div></div>
   <dl class="kpi" id="kpi"></dl>
   <svg id="courbe" role="img" aria-label="Pages vues dans le temps"></svg>
-  <div class="tops"><div class="panel"><h3>Pages</h3><ul class="barres" id="tPages"></ul></div><div class="panel"><h3>Pays</h3><ul class="barres" id="tPays"></ul></div><div class="panel"><h3>Sites d'où l'on vient</h3><ul class="barres" id="tProv"></ul></div><div class="panel"><h3>Appareils</h3><ul class="barres" id="tApp"></ul></div></div>
-  <div class="entete"><h3>Dernières visites</h3><div class="field"><label for="filtre">Chercher une page, un pays, un site</label><input id="filtre" type="search" autocomplete="off"></div></div>
-  <div class="defile" tabindex="0" role="region" aria-label="Dernières visites"><table><thead><tr><th>Quand</th><th>Pays</th><th>Page</th><th>Vient de</th><th>Appareil</th></tr></thead><tbody id="dern"></tbody></table></div>
-  <p class="note" id="nVis">Un visiteur est compté une fois par jour : s'il revient le lendemain, il compte à nouveau. Un téléphone qui change de réseau compte pour deux. Vos propres visites ne sont pas comptées sur les appareils où vous êtes connecté. Aucune adresse IP n'est enregistrée.</p>
+  <div class="tops"><div class="panel"><h3>Pages</h3><ul class="barres" id="tPages"></ul></div><div class="panel"><h3>Pays</h3><ul class="barres" id="tPays"></ul></div><div class="panel"><h3>Sites d'où l'on vient</h3><ul class="barres" id="tProv"></ul></div><div class="panel"><h3>Matériel et navigateur</h3><ul class="barres" id="tApp"></ul></div></div>
+  <div class="entete"><h3>Derniers visiteurs</h3><div class="field"><label for="filtre">Chercher une page, un pays, un appareil</label><input id="filtre" type="search" autocomplete="off"></div></div>
+  <div class="defile" tabindex="0" role="region" aria-label="Derniers visiteurs"><table><thead><tr><th>Dernière page</th><th>Pays</th><th>Appareil</th><th>Vient de</th><th>Pages vues</th></tr></thead><tbody id="dern"></tbody></table></div>
+  <p class="note" id="nVis">Une ligne par visiteur et par jour : touchez-la pour voir ses pages avec l'heure. Un autre navigateur, ou un téléphone qui change de réseau, compte pour un visiteur de plus. Vos propres visites ne sont pas comptées sur les appareils où vous êtes connecté. Aucune adresse IP n'est enregistrée.</p>
 </section>
 
 <section id="partages" aria-labelledby="h-par">
@@ -677,17 +681,27 @@ main{padding-block:28px 80px}
     pts.forEach(([n,v],i)=>{const r=add("rect",{x:g+i*l+Math.min(3,l*.15),width:Math.max(1,l-Math.min(6,l*.3)),y:y(v),height:Math.max(0,y(0)-y(v)),rx:Math.min(3,l/4),style:"fill:var(--accent)"});const t=document.createElementNS(NS,"title");t.textContent=`${n} : ${nf(v)} ${v>1?"pages vues":"page vue"}`;r.append(t);
       if((pts.length-1-i)%saut===0)add("text",{x:g+(i+.5)*l,y:H-6,"text-anchor":"middle","font-size":12,fill:"currentColor"},n)});
   }
+  const heure=s=>new Date(s*1000).toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit",timeZone:"Europe/Paris"});
+  const appareil=a=>!a?"Inconnu":a.startsWith("iP")?a:a[0].toUpperCase()+a.slice(1);
+  const ouverts=new Set(); // visiteurs dépliés, gardés d'une relecture à l'autre
   function dernieres(){
-    const q=$("filtre").value.trim().toLowerCase(),l=data.dernieres.filter(x=>!q||[pays(x[1]),x[2],page(x[2]),x[3],x[4]].some(v=>String(v||"").toLowerCase().includes(q)));
-    $("dern").replaceChildren(...(l.length?l.map(x=>{const tr=el("tr");
-      tr.append(el("td",new Date(x[0]*1000).toLocaleString("fr-FR",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit",timeZone:"Europe/Paris"})),el("td",pays(x[1])),el("td",page(x[2])),el("td",x[3]||"Accès direct"),el("td",x[4]||"–"));return tr}):(()=>{const tr=el("tr"),td=el("td",q?"Aucune visite ne correspond.":"Aucune visite sur cette période.","vide");td.colSpan=5;tr.append(td);return[tr]})()));
+    const q=$("filtre").value.trim().toLowerCase(),l=data.visiteurs_liste.filter(x=>!q||[pays(x[2]),x[3],x[4]||"accès direct",...x[6].map(y=>page(y[1]))].some(v=>String(v||"").toLowerCase().includes(q)));
+    $("dern").replaceChildren(...(l.length?l.map(x=>{
+      const tr=el("tr"),td=el("td",null,"pv"),n=new Map(),cle=x[0]+"|"+x[3]+"|"+x[2];
+      for(const y of x[6])n.set(page(y[1]),(n.get(page(y[1]))||0)+1);
+      const d=el("details"),s=el("summary"),ol=el("ol");d.open=ouverts.has(cle);
+      d.addEventListener("toggle",()=>{d.open?ouverts.add(cle):ouverts.delete(cle)});
+      s.append(el("b",`${nf(x[5])} ${x[5]>1?"pages":"page"}`),[...n].map(([k,v])=>v>1?`${k} (${v})`:k).join(", "));
+      ol.append(...x[6].map(y=>el("li",heure(y[0])+"  "+page(y[1]))));d.append(s,ol);td.append(d);
+      tr.append(el("td",new Date(x[1]*1000).toLocaleString("fr-FR",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit",timeZone:"Europe/Paris"})),el("td",pays(x[2])),el("td",appareil(x[3])),el("td",x[4]||"Accès direct"),td);return tr
+    }):(()=>{const tr=el("tr"),td=el("td",q?"Aucun visiteur ne correspond.":"Aucune visite sur cette période.","vide");td.colSpan=5;tr.append(td);return[tr]})()));
   }
   async function visites(){
     const n=++num,j=jours;
     try{const d=await rpc("admin_visites",{jeton,jours:j});if(n!==num)return;data={...d,jours:j};
       const k=[["Pages vues",d.pages_vues],["Visiteurs uniques",d.visiteurs],["Pays",d.pays_n]];
       $("kpi").replaceChildren(...k.map(([t,v])=>{const x=el("div");x.append(el("dt",t),el("dd",typeof v==="number"?nf(v):v));return x}));
-      barres("tPages",d.pages,page);barres("tPays",d.pays,pays);barres("tProv",d.provenances,x=>x||"Accès direct ou inconnu");barres("tApp",d.appareils,x=>x?x[0].toUpperCase()+x.slice(1):"Inconnu");
+      barres("tPages",d.pages,page);barres("tPays",d.pays,pays);barres("tProv",d.provenances,x=>x||"Accès direct ou inconnu");barres("tApp",d.appareils,appareil);
       courbe();dernieres();
     }catch(e){if(e.message!=="session"&&!data)$("kpi").replaceChildren(el("p","Visites illisibles pour l'instant. Nouvel essai dans une minute.","vide"))}
   }
@@ -842,7 +856,7 @@ main{padding-block:28px 80px}
 
 /* Liens réservés et visites. « Suivi en direct » n'apparaît dans le menu que pour l'admin (admin.html) et pour
    ceux qui ont ouvert un lien de partage ; « Admin » seulement pour l'admin.
-   Visites : une page vue = un envoi à la fonction visite de Supabase (page, site d'où l'on vient, type d'appareil ;
+   Visites : une page vue = un envoi à la fonction visite de Supabase (page, site d'où l'on vient, matériel et navigateur ;
    le pays vient de la connexion). L'adresse IP n'est jamais enregistrée. Ni cookie ni identifiant. Rien n'est envoyé pour l'admin,
    ni si le navigateur demande à ne pas être suivi, ni après « Ne pas compter mes visites » (mentions légales). */
 (function(){
@@ -862,10 +876,13 @@ main{padding-block:28px 80px}
   const noter=()=>{
     if(admin||refus()||navigator.webdriver||ici==="/admin.html"||!/(^|\.)lameteoducyclo\.fr$/.test(location.hostname))return;
     let de=null;try{const h=new URL(document.referrer).hostname.replace(/^www\./,"");if(h!==location.hostname.replace(/^www\./,""))de=h}catch(e){}
-    const ua=navigator.userAgent,tab=/iPad|Tablet/.test(ua)||(/Android/.test(ua)&&!/Mobile/.test(ua))||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1);
+    const ua=navigator.userAgent,touche=navigator.maxTouchPoints>1;
+    const materiel=/iPhone|iPod/.test(ua)?"iPhone":/iPad/.test(ua)||(/Macintosh/.test(ua)&&touche)?"iPad":/Macintosh/.test(ua)?"Mac":/Android/.test(ua)?(/Mobile/.test(ua)?"Téléphone Android":"Tablette Android"):/Windows/.test(ua)?"PC Windows":/CrOS/.test(ua)?"Chromebook":/Linux/.test(ua)?"PC Linux":"Autre";
+    const navigateur=/Edg(e|A|iOS)?\//.test(ua)?"Edge":/OPR\/|OPT\//.test(ua)?"Opera":/SamsungBrowser/.test(ua)?"Samsung Internet":/DuckDuckGo|Ddg\//.test(ua)?"DuckDuckGo":/Firefox|FxiOS/.test(ua)?"Firefox":/Chrome|CriOS/.test(ua)?"Chrome":/Safari/.test(ua)||/iPhone|iPad/.test(ua)?"Safari":"Autre";
+    const appli=matchMedia("(display-mode: standalone)").matches||navigator.standalone===true;
     fetch("https://yqnwmujxpljskdphzykc.supabase.co/rest/v1/rpc/visite",{method:"POST",keepalive:true,
       headers:{apikey:"sb_publishable_7kTx34QgpiB0oB-MIZLuWQ_evu2y_03","Content-Type":"application/json"},
-      body:JSON.stringify({page:ici.replace(/index\.html$/,""),provenance:de,appareil:tab?"tablette":/Mobi|iPhone/.test(ua)?"téléphone":"ordinateur"})}).catch(()=>{});
+      body:JSON.stringify({page:ici.replace(/index\.html$/,""),provenance:de,appareil:materiel+" · "+navigateur+(appli?" · appli":"")})}).catch(()=>{});
   };
   // après la page et la météo : la mesure ne retarde rien
   const plus_tard=()=>setTimeout(noter,1500);

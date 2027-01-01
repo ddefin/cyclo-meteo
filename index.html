@@ -37,7 +37,7 @@
 (function(){
   "use strict";
   // <dict-v>
-  const DICT_V = {"en":"5dcaf2e781","es":"ffcf143c28"};
+  const DICT_V = {"en":"01bd335dcd","es":"7c3a8cd136"};
   // </dict-v>
   const LANGS = ["fr","en","es"];
   const NAMES = {fr:"Français",en:"English",es:"Español"};
@@ -2916,7 +2916,7 @@ function brg(p,q){const a=rad(p[0]),b=rad(q[0]),dl=rad(q[1]-p[1]);return(Math.at
 
 /* Liens réservés et visites. « Suivi en direct » n'apparaît dans le menu que pour l'admin (admin.html) et pour
    ceux qui ont ouvert un lien de partage ; « Admin » seulement pour l'admin.
-   Visites : une page vue = un envoi à la fonction visite de Supabase (page, site d'où l'on vient, type d'appareil ;
+   Visites : une page vue = un envoi à la fonction visite de Supabase (page, site d'où l'on vient, matériel et navigateur ;
    le pays vient de la connexion). L'adresse IP n'est jamais enregistrée. Ni cookie ni identifiant. Rien n'est envoyé pour l'admin,
    ni si le navigateur demande à ne pas être suivi, ni après « Ne pas compter mes visites » (mentions légales). */
 (function(){
@@ -2936,10 +2936,13 @@ function brg(p,q){const a=rad(p[0]),b=rad(q[0]),dl=rad(q[1]-p[1]);return(Math.at
   const noter=()=>{
     if(admin||refus()||navigator.webdriver||ici==="/admin.html"||!/(^|\.)lameteoducyclo\.fr$/.test(location.hostname))return;
     let de=null;try{const h=new URL(document.referrer).hostname.replace(/^www\./,"");if(h!==location.hostname.replace(/^www\./,""))de=h}catch(e){}
-    const ua=navigator.userAgent,tab=/iPad|Tablet/.test(ua)||(/Android/.test(ua)&&!/Mobile/.test(ua))||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1);
+    const ua=navigator.userAgent,touche=navigator.maxTouchPoints>1;
+    const materiel=/iPhone|iPod/.test(ua)?"iPhone":/iPad/.test(ua)||(/Macintosh/.test(ua)&&touche)?"iPad":/Macintosh/.test(ua)?"Mac":/Android/.test(ua)?(/Mobile/.test(ua)?"Téléphone Android":"Tablette Android"):/Windows/.test(ua)?"PC Windows":/CrOS/.test(ua)?"Chromebook":/Linux/.test(ua)?"PC Linux":"Autre";
+    const navigateur=/Edg(e|A|iOS)?\//.test(ua)?"Edge":/OPR\/|OPT\//.test(ua)?"Opera":/SamsungBrowser/.test(ua)?"Samsung Internet":/DuckDuckGo|Ddg\//.test(ua)?"DuckDuckGo":/Firefox|FxiOS/.test(ua)?"Firefox":/Chrome|CriOS/.test(ua)?"Chrome":/Safari/.test(ua)||/iPhone|iPad/.test(ua)?"Safari":"Autre";
+    const appli=matchMedia("(display-mode: standalone)").matches||navigator.standalone===true;
     fetch("https://yqnwmujxpljskdphzykc.supabase.co/rest/v1/rpc/visite",{method:"POST",keepalive:true,
       headers:{apikey:"sb_publishable_7kTx34QgpiB0oB-MIZLuWQ_evu2y_03","Content-Type":"application/json"},
-      body:JSON.stringify({page:ici.replace(/index\.html$/,""),provenance:de,appareil:tab?"tablette":/Mobi|iPhone/.test(ua)?"téléphone":"ordinateur"})}).catch(()=>{});
+      body:JSON.stringify({page:ici.replace(/index\.html$/,""),provenance:de,appareil:materiel+" · "+navigateur+(appli?" · appli":"")})}).catch(()=>{});
   };
   // après la page et la météo : la mesure ne retarde rien
   const plus_tard=()=>setTimeout(noter,1500);
