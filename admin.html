@@ -32,7 +32,7 @@
 (function(){
   "use strict";
   // <dict-v>
-  const DICT_V = {"en":"0e94149528","es":"f6f19b66a2"};
+  const DICT_V = {"en":"2e1adad8f6","es":"940ce48182"};
   // </dict-v>
   const LANGS = ["fr","en","es"];
   const NAMES = {fr:"Français",en:"English",es:"Español"};
@@ -539,6 +539,11 @@ main{padding-block:28px 80px}
 .defile tr:last-child td{border-bottom:0}.defile th{color:var(--muted);font-weight:600;position:sticky;top:0;background:var(--surface)}
 .nouveau{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) auto;align-items:end}
 @media (max-width:760px){.nouveau{grid-template-columns:minmax(0,1fr)}}
+.prevoir{display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) auto;gap:14px;align-items:end;margin-top:16px}
+.prevoir .large{grid-column:span 1}.prevoir .large+.large{grid-column:span 2}
+.prevoir input[type=file]{padding:9px 12px}
+@media (max-width:760px){.prevoir{grid-template-columns:minmax(0,1fr)}.prevoir .large,.prevoir .large+.large{grid-column:auto}}
+.actuel{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between}
 .lien{display:grid;gap:12px;margin-top:16px;padding:16px;border-radius:var(--r-m);background:var(--accent-soft)}
 .lien input{font-family:var(--f-mono);font-size:.9rem}
 .lien div,.actions{display:flex;flex-wrap:wrap;gap:10px}
@@ -605,6 +610,22 @@ main{padding-block:28px 80px}
   <div class="entete"><h3>Derniers visiteurs</h3><div class="field"><label for="filtre">Chercher une page, un pays, un appareil</label><input id="filtre" type="search" autocomplete="off"></div></div>
   <div class="defile" tabindex="0" role="region" aria-label="Derniers visiteurs"><table><thead><tr><th>Dernière page</th><th>Pays</th><th>Appareil</th><th>Vient de</th><th>Pages vues</th></tr></thead><tbody id="dern"></tbody></table></div>
   <p class="note" id="nVis">Une ligne par visiteur et par jour : touchez-la pour voir ses pages avec l'heure. Un autre navigateur, ou un téléphone qui change de réseau, compte pour un visiteur de plus. Vos propres visites ne sont pas comptées sur les appareils où vous êtes connecté. La version du système manque quand le navigateur ne la donne pas, par exemple Safari sur Mac. Aucune adresse IP n'est enregistrée.</p>
+</section>
+
+<section id="parcours" aria-labelledby="h-prc">
+  <div class="entete"><h2 id="h-prc">Parcours prévu</h2></div>
+  <div class="panel">
+    <p class="actuel" id="pcActuel" role="status">Lecture…</p>
+    <form class="prevoir" id="fParc">
+      <div class="field large"><label for="pcChoix">Parcours du club</label><select id="pcChoix"><option value="">Choisir…</option></select></div>
+      <div class="field large"><label for="pcGpx">ou votre fichier GPX</label><input id="pcGpx" type="file" accept=".gpx,application/gpx+xml,application/xml,text/xml"></div>
+      <div class="field"><label for="pcJour">Jour de départ</label><input id="pcJour" type="date" required></div>
+      <div class="field"><label for="pcDuree">Durée</label><select id="pcDuree"><option value="1">Dans la journée</option><option value="2">Sur 2 jours</option><option value="3">Sur 3 jours</option><option value="4">Sur 4 jours</option></select></div>
+      <button class="btn primary" type="submit">Afficher sur le suivi</button>
+    </form>
+    <p class="erreur" id="pcErr" role="alert"></p>
+    <p class="note">Ceux qui ont un lien de suivi voient ce parcours, sauf dans votre zone privée. Il remplace le précédent et disparaît une fois la sortie passée.</p>
+  </div>
 </section>
 
 <section id="partages" aria-labelledby="h-par">
@@ -720,6 +741,65 @@ main{padding-block:28px 80px}
   $("filtre").addEventListener("input",()=>{if(data)dernieres()});
   let larg=0;addEventListener("resize",()=>{if(innerWidth!==larg){larg=innerWidth;courbe()}});
 
+  // ---------- parcours prévu
+  const jourLong=j=>new Date(j+"T12:00Z").toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long",timeZone:"UTC"});
+  const auj=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Paris"}).format(new Date());
+  let choix=[];
+  async function parcours(){
+    if(!$("pcJour").value)$("pcJour").value=auj();
+    try{const d=await rpc("admin_parcours",{jeton}),e=$("pcActuel");
+      if(!d){e.textContent="Aucun parcours prévu.";return}
+      const fin=new Date(Date.parse(d.jour+"T12:00Z")+(d.jours-1)*864e5).toISOString().slice(0,10),x=el("span"),b=el("button","Retirer","btn ghost");
+      x.append(el("b",d.nom),` · ${d.km.toLocaleString("fr-FR",{maximumFractionDigits:1})} km · ${jourLong(d.jour)}${d.jours>1?" au "+jourLong(fin):""}${fin<auj()?" (passé)":""}`);b.type="button";
+      b.addEventListener("click",async()=>{b.disabled=true;try{await rpc("admin_prevoir",{jeton,jour:null,jours:1,nom:null,km:null,pts:null});parcours()}catch(z){b.disabled=false;$("pcErr").textContent="Le parcours n'a pas été retiré. Réessayez."}});
+      e.replaceChildren(x,b);
+    }catch(e){if(e.message!=="session")$("pcActuel").textContent="Parcours prévu illisible. Rechargez la page."}
+  }
+  async function club(){
+    try{const [P,S]=await Promise.all(["data/parcours-vcve.json","data/sorties-vcve.json"].map(u=>fetch(u).then(r=>r.json()))),par=new Map(P.parcours.map(p=>[p.nom,p])),s=$("pcChoix"),nom=n=>n.replace(/-(?=G\d|Hiver|Printemps|Été|Automne)/g," · ");
+      const g1=document.createElement("optgroup"),g2=document.createElement("optgroup");g1.label="Prochaines sorties";g2.label="Tous les parcours";
+      const mettre=(g,t,p,j)=>{const o=el("option",t);o.value=choix.push({p,j});g.append(o)};
+      for(const x of S.sorties)for(const [g,v] of Object.entries(x.groupes||{})){const p=par.get(v.parcours);if(p)mettre(g1,`${new Date(x.depart).toLocaleDateString("fr-FR",{day:"numeric",month:"short",timeZone:"Europe/Paris"})} · ${x.titre} · ${g} (${Math.round(p.km)} km)`,p,x.depart.slice(0,10))}
+      for(const p of [...par.values()].sort((a,b)=>a.nom.localeCompare(b.nom,"fr")))mettre(g2,`${nom(p.nom)} (${Math.round(p.km)} km)`,p);
+      if(g1.children.length)s.append(g1);s.append(g2);
+    }catch(e){$("pcChoix").options[0].textContent="Parcours du club illisibles : prenez un fichier GPX"}
+  }
+  $("pcChoix").addEventListener("change",()=>{const c=choix[$("pcChoix").value-1];if(c){$("pcGpx").value="";if(c.j)$("pcJour").value=c.j}});
+  $("pcGpx").addEventListener("change",()=>{if($("pcGpx").files.length)$("pcChoix").value=""});
+  function lireGpx(txt){
+    const d=new DOMParser().parseFromString(txt,"application/xml");if(d.querySelector("parsererror"))throw new Error("gpx");
+    let l=[...d.getElementsByTagNameNS("*","trkpt")];if(l.length<2)l=[...d.getElementsByTagNameNS("*","rtept")];
+    let km=0;const o=[];
+    for(const e of l){const la=parseFloat(e.getAttribute("lat")),lo=parseFloat(e.getAttribute("lon")),z=e.getElementsByTagNameNS("*","ele")[0],alt=z?parseFloat(z.textContent):NaN;
+      if(!isFinite(la)||!isFinite(lo)||Math.abs(la)>90||Math.abs(lo)>180)continue;
+      const a=o[o.length-1];if(a){const r=Math.PI/180,k=Math.sin((la-a[0])*r/2)**2+Math.cos(la*r)*Math.cos(a[0]*r)*Math.sin((lo-a[1])*r/2)**2;km+=12742*Math.asin(Math.min(1,Math.sqrt(k)))}
+      o.push([la,lo,km,isFinite(alt)?alt:null])}
+    if(o.length<2||km<.1)throw new Error("gpx");
+    const t=d.getElementsByTagNameNS("*","trk")[0]||d.getElementsByTagNameNS("*","rte")[0],n=t&&[...t.children].find(x=>x.localName==="name");
+    // Douglas-Peucker, de plus en plus large jusqu'à 1 500 points
+    let s=o;for(let tol=8;(s=simplifier(o,tol)).length>1500;tol*=1.5);
+    return {nom:n?n.textContent.trim():"",km,pts:s.map(p=>[+p[0].toFixed(5),+p[1].toFixed(5),+p[2].toFixed(3),p[3]==null?null:Math.round(p[3])])};
+  }
+  function simplifier(o,tol){
+    const k=Math.cos(o[0][0]*Math.PI/180)*111195,garde=new Uint8Array(o.length),pile=[[0,o.length-1]];garde[0]=garde[o.length-1]=1;
+    while(pile.length){const [a,b]=pile.pop(),A=o[a],dx=(o[b][1]-A[1])*k,dy=(o[b][0]-A[0])*111195,l=dx*dx+dy*dy;let m=0,mi=0;
+      for(let i=a+1;i<b;i++){const x=(o[i][1]-A[1])*k,y=(o[i][0]-A[0])*111195,u=l?Math.max(0,Math.min(1,(x*dx+y*dy)/l)):0,e=Math.hypot(x-u*dx,y-u*dy);if(e>m){m=e;mi=i}}
+      if(m>tol){garde[mi]=1;pile.push([a,mi],[mi,b])}}
+    return o.filter((_,i)=>garde[i]);
+  }
+  $("fParc").addEventListener("submit",async e=>{
+    e.preventDefault();const b=e.target.querySelector("button"),f=$("pcGpx").files[0],c=choix[$("pcChoix").value-1],dire=t=>{$("pcErr").textContent=t};dire("");
+    if(!f&&!c)return dire("Choisissez un parcours du club ou un fichier GPX.");
+    b.disabled=true;
+    try{
+      const txt=f?await f.text():await fetch("gpx/"+c.p.gpx).then(r=>{if(!r.ok)throw new Error("gpx");return r.text()}),g=lireGpx(txt);
+      const nom=(f?g.nom||f.name.replace(/\.gpx$/i,""):c.p.nom.replace(/-(?=G\d|Hiver|Printemps|Été|Automne)/g," · ")).slice(0,80);
+      const r=await rpc("admin_prevoir",{jeton,jour:$("pcJour").value,jours:+$("pcDuree").value,nom,km:+g.km.toFixed(2),pts:g.pts});
+      if(r.erreur)throw new Error(r.erreur);$("pcGpx").value="";$("pcChoix").value="";parcours();
+    }catch(x){if(x.message!=="session")dire(x.message==="gpx"||x.message==="trace"?"Ce fichier ne contient pas de trace lisible.":"Le parcours n'a pas été enregistré. Réessayez.")}
+    finally{b.disabled=false}
+  });
+
   // ---------- partages
   const quand=s=>new Date(s*1000).toLocaleString("fr-FR",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"});
   async function partages(){
@@ -745,8 +825,8 @@ main{padding-block:28px 80px}
   $("envoyer").addEventListener("click",()=>navigator.share({title:"Suivi en direct",url:$("url").value}).catch(()=>{}));
 
   function entrer(){
-    $("porte").hidden=true;$("admin").hidden=$("haut").hidden=false;visites();partages();
-    if(location.hash==="#partages")$("partages").scrollIntoView();
+    $("porte").hidden=true;$("admin").hidden=$("haut").hidden=false;visites();partages();parcours();if(!choix.length)club();
+    if(/^#(partages|parcours)$/.test(location.hash))$(location.hash.slice(1)).scrollIntoView();
   }
   setInterval(()=>{if(jeton&&!document.hidden&&!$("admin").hidden)visites()},60000);
   const m=/^#init=([\w-]{16,64})$/.exec(location.hash);

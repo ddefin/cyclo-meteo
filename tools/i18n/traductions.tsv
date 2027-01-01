@@ -1540,3 +1540,13 @@ Pause de # h #	Stop of # h #	Pausa de # h #
 La position vient d'un tracker GPS et passe par le téléphone du cycliste : sans réseau, elle s'arrête puis reprend. Un silence ne veut donc pas dire qu'il y a un problème. Distance, vitesse et dénivelé sont estimés.	The position comes from a GPS tracker and goes through the cyclist's phone: without a network it stops, then resumes. Silence therefore doesn't mean there is a problem. Distance, speed and climbing are estimates.	La posición viene de un rastreador GPS y pasa por el teléfono del ciclista: sin red, se detiene y luego se reanuda. Un silencio no significa, pues, que haya un problema. La distancia, la velocidad y el desnivel son estimaciones.
 
 La commune cherchée, votre position si vous la donnez, et les endroits traversés, pour les noms de lieux, les adresses et la #D. Sur la page de suivi, la position du cycliste, à # m près.	The town searched for, your location if you share it, and the places crossed, for place names, addresses and the #D view. On the tracking page, the cyclist's position, to within # m.	La localidad buscada, tu ubicación si la das y los lugares atravesados, para los nombres de lugares, las direcciones y la vista #D. En la página de seguimiento, la posición del ciclista, con # m de precisión.
+# --- suivi : parcours prévu ---
+Sortie prévue :	Planned ride:	Salida prevista:
+Arrivée prévue	Planned finish	Llegada prevista
+Parcours terminé	Route completed	Recorrido terminado
+Pas encore sur le parcours	Not on the route yet	Aún no está en el recorrido
+Arrivée vers # h #, sans pause	Arrival around # h #, without stops	Llegada hacia las # h #, sin pausas
+Arrivée vers #:#, sans pause	Arrival around #:#, without stops	Llegada hacia las #:#, sin pausas
+# km faits, # km restants sur #.	# km done, # km to go out of #.	# km hechos, # km restantes de #.
+# km faits, # km restants sur #. À # m du parcours prévu.	# km done, # km to go out of #. # m away from the planned route.	# km hechos, # km restantes de #. A # m del recorrido previsto.
+# km faits, # km restants sur #. À # km du parcours prévu.	# km done, # km to go out of #. # km away from the planned route.	# km hechos, # km restantes de #. A # km del recorrido previsto.
