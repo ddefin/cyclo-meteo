@@ -108,3 +108,35 @@
   let jours=1;try{const j=new Date().toDateString(),v=JSON.parse(localStorage.getItem("visites")||"{}");jours=v.j===j?v.n:(v.n||0)+1;localStorage.setItem("visites",JSON.stringify({j,n:jours}))}catch(e){}
   if(tel&&jours>=2&&Date.now()-vu>30*864e5)setTimeout(()=>{if((ios||deferred)&&!document.hidden&&!/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.nodeName))open()},25000);
 })();
+
+/* Liens réservés et visites. « Suivi en direct » n'apparaît dans le menu que pour l'admin (admin.html) et pour
+   ceux qui ont ouvert un lien de partage ; « Admin » seulement pour l'admin.
+   Visites : une page vue = un envoi à la fonction visite de Supabase (page, site d'où l'on vient, type d'appareil ;
+   l'adresse IP et le pays viennent de la connexion). Ni cookie ni identifiant. Rien n'est envoyé pour l'admin,
+   ni si le navigateur demande à ne pas être suivi, ni après « Ne pas compter mes visites » (mentions légales). */
+(function(){
+  const lire=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
+  const admin=!!lire("admin"),ici=location.pathname,cta=document.querySelector("#mainNav .cta");
+  if(cta){
+    const li=(h,t)=>{const l=document.createElement("li"),a=document.createElement("a");a.href=h;a.textContent=t;if(ici==="/"+h)a.setAttribute("aria-current","page");l.append(a);cta.parentNode.before(l)};
+    if(admin||lire("suivi"))li("suivi.html","Suivi en direct");
+    if(admin)li("admin.html","Admin");
+  }
+  const refus=()=>lire("sans-mesure")==="1"||navigator.globalPrivacyControl===true||navigator.doNotTrack==="1";
+  const b=document.getElementById("mesure");
+  if(b){
+    const maj=()=>{b.textContent=refus()?"Vos visites ne sont pas comptées":"Ne pas compter mes visites";b.disabled=refus()};
+    b.addEventListener("click",()=>{try{localStorage.setItem("sans-mesure","1")}catch(e){}maj()});maj();
+  }
+  const noter=()=>{
+    if(admin||refus()||navigator.webdriver||ici==="/admin.html"||!/(^|\.)lameteoducyclo\.fr$/.test(location.hostname))return;
+    let de=null;try{const h=new URL(document.referrer).hostname.replace(/^www\./,"");if(h!==location.hostname.replace(/^www\./,""))de=h}catch(e){}
+    const ua=navigator.userAgent,tab=/iPad|Tablet/.test(ua)||(/Android/.test(ua)&&!/Mobile/.test(ua))||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1);
+    fetch("https://yqnwmujxpljskdphzykc.supabase.co/rest/v1/rpc/visite",{method:"POST",keepalive:true,
+      headers:{apikey:"sb_publishable_7kTx34QgpiB0oB-MIZLuWQ_evu2y_03","Content-Type":"application/json"},
+      body:JSON.stringify({page:ici.replace(/index\.html$/,""),provenance:de,appareil:tab?"tablette":/Mobi|iPhone/.test(ua)?"téléphone":"ordinateur"})}).catch(()=>{});
+  };
+  // après la page et la météo : la mesure ne retarde rien
+  const plus_tard=()=>setTimeout(noter,1500);
+  if(document.readyState==="complete")plus_tard();else addEventListener("load",plus_tard);
+})();
