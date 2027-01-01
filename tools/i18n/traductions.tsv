@@ -1495,3 +1495,5 @@ La page de suivi montre la position du tracker GPS de l'éditeur du site, à ceu
 Elle n'enregistre rien sur vous : votre navigateur garde seulement le code du lien, pour rouvrir la page.	It stores nothing about you: your browser only keeps the link's code, to reopen the page.	No guarda nada sobre ti: tu navegador solo conserva el código del enlace, para volver a abrir la página.
 Sur la page de suivi, le code du lien, pour lire la position du tracker.	On the tracking page, the link's code, to read the tracker's position.	En la página de seguimiento, el código del enlace, para leer la posición del rastreador.
 Mis à jour le #er janvier #	Updated on # January #	Actualizado el # de enero de #
+Zone privée	Private zone	Zona privada
+Le cycliste est dans sa zone privée : sa position n'est pas montrée. La carte s'affichera quand il en sortira.	The cyclist is in their private zone: the position is not shown. The map will appear when they leave it.	El ciclista está en su zona privada: su posición no se muestra. El mapa aparecerá cuando salga de ella.
