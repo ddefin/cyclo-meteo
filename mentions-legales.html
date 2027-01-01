@@ -36,7 +36,7 @@
 (function(){
   "use strict";
   // <dict-v>
-  const DICT_V = {"en":"3d4f45e9d3","es":"cfe00530b1"};
+  const DICT_V = {"en":"5dcaf2e781","es":"ffcf143c28"};
   // </dict-v>
   const LANGS = ["fr","en","es"];
   const NAMES = {fr:"Français",en:"English",es:"Español"};
@@ -550,7 +550,7 @@ main{padding-block:56px 80px}
 <section class="top dark" aria-labelledby="titre">
   <div class="wrap">
     <h1 id="titre">Mentions légales <span>et vie privée</span></h1>
-    <p>Pas de compte, pas de publicité, pas de cookie, pas d'outil de suivi. Voici qui fait ce site et ce que deviennent vos données.</p>
+    <p>Pas de compte, pas de publicité, pas de cookie. Une mesure des visites, lue seulement par l'éditeur du site. Voici qui fait ce site et ce que deviennent vos données.</p>
     <div class="saut"><a class="btn ghost" href="#mentions">Mentions légales</a><a class="btn ghost" href="#confidentialite">Confidentialité</a></div>
   </div>
 </section>
@@ -593,7 +593,7 @@ main{padding-block:56px 80px}
 </section>
 
 <section id="confidentialite" aria-labelledby="h-conf">
-  <div class="sh"><span class="borne" aria-hidden="true"><b>2</b></span><div><h2 id="h-conf">Confidentialité</h2><p>Le site n'enregistre rien sur vous, sauf si vous demandez une alerte pour une sortie.</p></div></div>
+  <div class="sh"><span class="borne" aria-hidden="true"><b>2</b></span><div><h2 id="h-conf">Confidentialité</h2><p>Le site compte ses visites et, si vous le demandez, garde de quoi vous prévenir pour une sortie. Rien n'est vendu ni utilisé pour la publicité.</p></div></div>
 
   <div class="bloc">
     <h3>Votre GPX</h3>
@@ -610,6 +610,7 @@ main{padding-block:56px 80px}
       <li>les sorties surveillées et leur tracé, jusqu'au départ ;</li>
       <li>ce qui a été lu sur OpenStreetMap le long des derniers parcours, réutilisé 30 jours au plus ;</li>
       <li>le nombre de jours de visite, pour proposer l'installation de l'appli ;</li>
+      <li>votre refus d'être compté, si vous l'avez choisi ;</li>
       <li>des pages, des cartes et des prévisions, pour l'usage hors ligne.</li>
     </ul>
     <p>Pour tout effacer, supprimez les données de ce site dans les réglages du navigateur. Arrêtez d'abord vos alertes.</p>
@@ -628,10 +629,22 @@ main{padding-block:56px 80px}
     <p>La base de données est à Paris, chez Supabase, une société américaine. La notification passe, chiffrée, par le service de votre appareil : Apple, Google, Mozilla ou Microsoft.</p>
   </div>
 
+  <div class="bloc" id="visites">
+    <h3>La mesure des visites</h3>
+    <p>À chaque page ouverte, le site note :</p>
+    <ul>
+      <li>la page, le jour et l'heure ;</li>
+      <li>le pays d'où vous vous connectez ;</li>
+      <li>le site d'où vous venez et le type d'appareil (téléphone, tablette ou ordinateur).</li>
+    </ul>
+    <p>Votre adresse IP n'est pas enregistrée. Pour ne compter chaque visiteur qu'une fois par jour, le site en tire une empreinte, avec une clé jetée chaque nuit : ensuite, plus rien ne la relie à vous. Seul l'éditeur du site lit ces chiffres, gardés 13 mois dans la base de Supabase, à Paris.</p>
+    <p>Cette mesure repose sur l'intérêt légitime. Vous pouvez la refuser sur cet appareil ; elle l'est déjà si votre navigateur demande à ne pas être suivi.</p>
+    <p><button class="btn ghost" id="mesure" type="button">Ne pas compter mes visites</button></p>
+  </div>
   <div class="bloc">
     <h3>Le suivi en direct</h3>
     <p>La page de suivi montre la position du tracker GPS de l'éditeur du site, à ceux qui ont reçu son lien. Ces positions sont gardées dans la même base, à Paris.</p>
-    <p>Elle n'enregistre rien sur vous : votre navigateur garde seulement le code du lien, pour rouvrir la page.</p>
+    <p>Votre navigateur garde le code du lien, pour rouvrir la page. L'éditeur voit combien de fois chaque lien a été ouvert, et la dernière fois.</p>
   </div>
   <div class="bloc">
     <h3>Les services que votre navigateur interroge</h3>
@@ -642,7 +655,7 @@ main{padding-block:56px 80px}
       <div><dt translate="no">IGN</dt><dd>La commune cherchée, votre position si vous la donnez, et les endroits traversés, pour les noms de lieux, les adresses et la 3D.</dd></div>
       <div><dt translate="no">OpenStreetMap</dt><dd>La zone de carte affichée.</dd></div>
       <div><dt translate="no">Overpass : overpass-api.de, overpass.private.coffee</dt><dd>Le tracé simplifié, pour le revêtement et ce qui se trouve près du parcours, aussi en 3D.</dd></div>
-      <div><dt translate="no">Supabase</dt><dd>Sur la page de suivi, le code du lien, pour lire la position du tracker.</dd></div>
+      <div><dt translate="no">Supabase</dt><dd>La page ouverte, pour la mesure des visites. Sur la page de suivi, le code du lien, pour lire la position du tracker.</dd></div>
       <div><dt translate="no">RainViewer</dt><dd>La zone affichée, pour le radar de pluie.</dd></div>
       <div><dt translate="no">Amazon, EOX, OpenFreeMap</dt><dd>La zone traversée, pour la vue 3D. À l'étranger, aussi le service national de cartographie du pays.</dd></div>
       <div><dt translate="no">Google Fonts, Cloudflare</dt><dd>Aucune donnée de sortie : ils fournissent les polices et l'outil de carte.</dd></div>
@@ -786,6 +799,38 @@ main{padding-block:56px 80px}
   const tel=matchMedia("(max-width: 900px) and (pointer: coarse)").matches;
   let jours=1;try{const j=new Date().toDateString(),v=JSON.parse(localStorage.getItem("visites")||"{}");jours=v.j===j?v.n:(v.n||0)+1;localStorage.setItem("visites",JSON.stringify({j,n:jours}))}catch(e){}
   if(tel&&jours>=2&&Date.now()-vu>30*864e5)setTimeout(()=>{if((ios||deferred)&&!document.hidden&&!/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.nodeName))open()},25000);
+})();
+
+/* Liens réservés et visites. « Suivi en direct » n'apparaît dans le menu que pour l'admin (admin.html) et pour
+   ceux qui ont ouvert un lien de partage ; « Admin » seulement pour l'admin.
+   Visites : une page vue = un envoi à la fonction visite de Supabase (page, site d'où l'on vient, type d'appareil ;
+   le pays vient de la connexion). L'adresse IP n'est jamais enregistrée. Ni cookie ni identifiant. Rien n'est envoyé pour l'admin,
+   ni si le navigateur demande à ne pas être suivi, ni après « Ne pas compter mes visites » (mentions légales). */
+(function(){
+  const lire=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
+  const admin=!!lire("admin"),ici=location.pathname,cta=document.querySelector("#mainNav .cta");
+  if(cta){
+    const li=(h,t)=>{const l=document.createElement("li"),a=document.createElement("a");a.href=h;a.textContent=t;if(ici==="/"+h)a.setAttribute("aria-current","page");l.append(a);cta.parentNode.before(l)};
+    if(admin||lire("suivi"))li("suivi.html","Suivi en direct");
+    if(admin)li("admin.html","Admin");
+  }
+  const refus=()=>lire("sans-mesure")==="1"||navigator.globalPrivacyControl===true||navigator.doNotTrack==="1";
+  const b=document.getElementById("mesure");
+  if(b){
+    const maj=()=>{b.textContent=refus()?"Vos visites ne sont pas comptées":"Ne pas compter mes visites";b.disabled=refus()};
+    b.addEventListener("click",()=>{try{localStorage.setItem("sans-mesure","1")}catch(e){}maj()});maj();
+  }
+  const noter=()=>{
+    if(admin||refus()||navigator.webdriver||ici==="/admin.html"||!/(^|\.)lameteoducyclo\.fr$/.test(location.hostname))return;
+    let de=null;try{const h=new URL(document.referrer).hostname.replace(/^www\./,"");if(h!==location.hostname.replace(/^www\./,""))de=h}catch(e){}
+    const ua=navigator.userAgent,tab=/iPad|Tablet/.test(ua)||(/Android/.test(ua)&&!/Mobile/.test(ua))||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1);
+    fetch("https://yqnwmujxpljskdphzykc.supabase.co/rest/v1/rpc/visite",{method:"POST",keepalive:true,
+      headers:{apikey:"sb_publishable_7kTx34QgpiB0oB-MIZLuWQ_evu2y_03","Content-Type":"application/json"},
+      body:JSON.stringify({page:ici.replace(/index\.html$/,""),provenance:de,appareil:tab?"tablette":/Mobi|iPhone/.test(ua)?"téléphone":"ordinateur"})}).catch(()=>{});
+  };
+  // après la page et la météo : la mesure ne retarde rien
+  const plus_tard=()=>setTimeout(noter,1500);
+  if(document.readyState==="complete")plus_tard();else addEventListener("load",plus_tard);
 })();
 </script><!-- </inclus> -->
 </body>

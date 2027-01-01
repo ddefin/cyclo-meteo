@@ -35,7 +35,7 @@
 (function(){
   "use strict";
   // <dict-v>
-  const DICT_V = {"en":"3d4f45e9d3","es":"cfe00530b1"};
+  const DICT_V = {"en":"5dcaf2e781","es":"ffcf143c28"};
   // </dict-v>
   const LANGS = ["fr","en","es"];
   const NAMES = {fr:"Français",en:"English",es:"Español"};
@@ -566,13 +566,15 @@ main{padding-block:24px 72px}
   <form id="fCode"><div class="field"><label for="code">Lien ou code de suivi</label><input id="code" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" required></div>
   <button class="btn primary" type="submit">Ouvrir le suivi</button></form>
   <p class="note" id="eCode" role="alert"></p>
+  <p class="note"><a href="admin.html">Espace admin</a></p>
 </section>
 
 <div class="sv" id="suivi" hidden>
   <div id="map" role="region" aria-label="Carte du suivi"></div>
-  <div class="actions"><button class="btn ghost" id="centrer" type="button">Suivre le cycliste</button><button class="btn ghost" id="tout" type="button">Voir toute la trace</button><button class="btn primary" id="partager" type="button">Partager le suivi</button><span class="note" id="partage" role="status"></span></div>
+  <div class="actions"><button class="btn ghost" id="centrer" type="button">Suivre le cycliste</button><button class="btn ghost" id="tout" type="button">Voir toute la trace</button><a class="btn primary" id="partager" href="admin.html#partages" hidden>Créer un lien de partage</a></div>
   <dl class="chiffres" id="chiffres"></dl>
   <section class="alt" id="altitude" aria-labelledby="h-alt" hidden><h2 id="h-alt">Altitude</h2><svg id="profil" role="img" aria-label="Profil d'altitude de la trace"></svg></section>
+  <p class="note" id="vueAdmin" hidden>Vue admin : vous voyez tout. Les invités ne voient rien dans la zone privée.</p>
   <p class="note">La position passe par le téléphone du cycliste : sans réseau, elle s'arrête puis reprend. Un silence ne veut donc pas dire qu'il y a un problème. Distance, vitesse et dénivelé sont estimés.</p>
 </div>
 
@@ -590,13 +592,13 @@ main{padding-block:24px 72px}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
 (function(){
-  // Projet Supabase du site. Cette clé est publique : sans le code du lien, la fonction t1000e_suivi ne dit rien.
-  const API="https://yqnwmujxpljskdphzykc.supabase.co/rest/v1/rpc/t1000e_suivi",CLE="sb_publishable_7kTx34QgpiB0oB-MIZLuWQ_evu2y_03";
-  const $=id=>document.getElementById(id),loc=window.I18N?I18N.loc:"fr-FR",t=s=>window.I18N?I18N.t(s):s;
+  // Projet Supabase du site. Cette clé est publique : sans le code du lien ou la session admin, les fonctions ne disent rien.
+  const API="https://yqnwmujxpljskdphzykc.supabase.co/rest/v1/rpc/",CLE="sb_publishable_7kTx34QgpiB0oB-MIZLuWQ_evu2y_03";
+  const $=id=>document.getElementById(id),loc=window.I18N?I18N.loc:"fr-FR";
   const nf=(n,d)=>n.toLocaleString(loc,{minimumFractionDigits:d||0,maximumFractionDigits:d||0});
   const heure=s=>new Date(s*1000).toLocaleTimeString(loc,{hour:"2-digit",minute:"2-digit",timeZone:"Europe/Paris"});
   const lireCode=s=>(/(?:^|c=)([A-Za-z0-9_-]{20,64})$/.exec(String(s).trim())||[])[1]||"";
-  let code="",pts=[],jour="",batterie=null,carte=null,trait,trous,rond,depart,suivre=true,recu=0,prive=false,panne=false,occupe=false;
+  let code="",admin="",pts=[],jour="",batterie=null,carte=null,trait,trous,rond,depart,suivre=true,recu=0,prive=false,panne=false,occupe=false;
   const memo=v=>{try{if(v===undefined)return localStorage.getItem("suivi")||"";v?localStorage.setItem("suivi",v):localStorage.removeItem("suivi")}catch(e){}return ""};
 
   function metres(a,b){const r=Math.PI/180,k=Math.sin((b[1]-a[1])*r/2)**2+Math.cos(a[1]*r)*Math.cos(b[1]*r)*Math.sin((b[2]-a[2])*r/2)**2;return 12742000*Math.asin(Math.min(1,Math.sqrt(k)))}
@@ -664,24 +666,26 @@ main{padding-block:24px 72px}
     if(batterie&&batterie[1]>pts[pts.length-1][0]-7200&&batterie[0]<=100)l.push(["Batterie du tracker",nf(batterie[0]),"%"]);
     $("chiffres").replaceChildren(...l.map(([n,v,u])=>{const d=document.createElement("div"),a=document.createElement("dt"),b=document.createElement("dd");a.textContent=n;b.append(v);if(u){const s=document.createElement("small");s.textContent=u;b.append(s)}d.append(a,b);return d}));
   }
+  function finAdmin(){try{localStorage.removeItem("admin")}catch(e){}admin="";const m=lireCode(memo());if(m)setTimeout(()=>ouvrir(m));else fermer("La session admin est terminée : reconnectez-vous.")}
   function fermer(msg){
-    memo("");code="";pts=[];$("suivi").hidden=true;$("acces").hidden=false;$("eCode").textContent=msg||"";$("etat").textContent="Suivi protégé";delete $("etat").dataset.cle;
+    memo("");code="";admin="";pts=[];$("suivi").hidden=true;$("acces").hidden=false;$("eCode").textContent=msg||"";$("etat").textContent="Suivi protégé";delete $("etat").dataset.cle;
   }
 
   async function appel(depuis){
     const ac=new AbortController(),mn=setTimeout(()=>ac.abort(),12000);
-    try{const r=await fetch(API,{method:"POST",signal:ac.signal,cache:"no-store",headers:{apikey:CLE,"Content-Type":"application/json"},body:JSON.stringify({code,depuis})});
-      if(!r.ok)throw new Error("HTTP "+r.status);return await r.json()}
+    try{const r=await fetch(API+(admin?"admin_suivi":"t1000e_suivi"),{method:"POST",signal:ac.signal,cache:"no-store",headers:{apikey:CLE,"Content-Type":"application/json"},body:JSON.stringify(admin?{jeton:admin,depuis}:{code,depuis})});
+      if(admin&&r.status===403)return {acces:false};if(!r.ok)throw new Error("HTTP "+r.status);return await r.json()}
     finally{clearTimeout(mn)}
   }
   async function charger(){
-    if(!code||occupe)return;occupe=true;const c=code;
+    if(!(code||admin)||occupe)return;occupe=true;const c=code+admin;
     try{
       let r=await appel(pts.length?pts[pts.length-1][0]:0);
-      if(c!==code)return;
+      if(c!==code+admin)return;
+      if(!r.acces&&admin)return finAdmin();
       if(!r.acces)return fermer("Ce lien n'est pas ou plus valable. Demandez-en un nouveau au cycliste.");
-      if(pts.length&&r.jour!==jour){pts=[];r=await appel(0);if(c!==code||!r.acces)return;$("suivi").hidden=true}
-      memo(code);panne=false;recu=Date.now();jour=r.jour;batterie=r.batterie;prive=!!r.prive;
+      if(pts.length&&r.jour!==jour){pts=[];r=await appel(0);if(c!==code+admin||!r.acces)return;$("suivi").hidden=true}
+      if(code)memo(code);$("partager").hidden=$("vueAdmin").hidden=!admin;panne=false;recu=Date.now();jour=r.jour;batterie=r.batterie;prive=!!r.prive;
       const neuf=!pts.length,plus=r.points||[];
       $("acces").hidden=true;
       if(plus.length)pts=pts.concat(plus);
@@ -692,24 +696,20 @@ main{padding-block:24px 72px}
     }catch(e){panne=true;if(!pts.length){$("etat").textContent="Connexion impossible, nouvel essai dans quelques secondes…"}}
     finally{occupe=false;if(pts.length)etat()}
   }
-  function ouvrir(c){code=c;pts=[];jour="";suivre=true;$("eCode").textContent="";delete $("etat").dataset.cle;$("etat").textContent="Recherche du tracker…";charger()}
+  function ouvrir(c,a){code=c;admin=a||"";pts=[];jour="";suivre=true;$("eCode").textContent="";delete $("etat").dataset.cle;$("etat").textContent="Recherche du tracker…";charger()}
 
   $("fCode").addEventListener("submit",e=>{e.preventDefault();const c=lireCode($("code").value);if(!c){$("eCode").textContent="Ce code n'est pas complet.";return}$("code").value="";ouvrir(c)});
   $("centrer").addEventListener("click",()=>{suivre=true;const f=pts[pts.length-1];if(carte&&f)carte.setView([f[1],f[2]],Math.max(carte.getZoom(),14))});
   $("tout").addEventListener("click",()=>{suivre=false;tout()});
-  $("partager").addEventListener("click",async()=>{
-    const url=location.origin+location.pathname+"#c="+code;
-    try{if(navigator.share){await navigator.share({title:t("Suivi en direct"),url});return}}catch(e){if(e.name==="AbortError")return}
-    try{await navigator.clipboard.writeText(url);$("partage").textContent="Lien copié. Toute personne qui l'a voit la position."}catch(e){$("partage").textContent="Copie impossible sur cet appareil."}
-  });
   let larg=0;addEventListener("resize",()=>{if(innerWidth!==larg&&pts.length){larg=innerWidth;profil(analyser(pts))}});
   // Le code quitte la barre d'adresse : il ne reste ni dans l'historique ni sur une capture d'écran.
   function adresse(){const c=/^#c=/.test(location.hash)?lireCode(location.hash):"";if(c)history.replaceState(null,"",location.pathname+location.search);return c}
   addEventListener("hashchange",()=>{const c=adresse();if(c)ouvrir(c)});
   setInterval(()=>{if(!document.hidden){if(Date.now()-recu>25000)charger();if(pts.length)etat()}},10000);
   document.addEventListener("visibilitychange",()=>{if(!document.hidden)charger()});
-  const c=adresse()||lireCode(memo());
-  if(c)ouvrir(c);else fermer();
+  const c=adresse();let a="";try{a=localStorage.getItem("admin")||""}catch(e){}
+  // un lien ouvert passe avant la session admin : l'admin peut ainsi vérifier ce que voit un invité
+  if(c)ouvrir(c);else if(a)ouvrir("",a);else if(lireCode(memo()))ouvrir(lireCode(memo()));else fermer();
 })();
 </script>
 <!-- <inclus js/site.js> --><script>
@@ -822,6 +822,38 @@ main{padding-block:24px 72px}
   const tel=matchMedia("(max-width: 900px) and (pointer: coarse)").matches;
   let jours=1;try{const j=new Date().toDateString(),v=JSON.parse(localStorage.getItem("visites")||"{}");jours=v.j===j?v.n:(v.n||0)+1;localStorage.setItem("visites",JSON.stringify({j,n:jours}))}catch(e){}
   if(tel&&jours>=2&&Date.now()-vu>30*864e5)setTimeout(()=>{if((ios||deferred)&&!document.hidden&&!/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.nodeName))open()},25000);
+})();
+
+/* Liens réservés et visites. « Suivi en direct » n'apparaît dans le menu que pour l'admin (admin.html) et pour
+   ceux qui ont ouvert un lien de partage ; « Admin » seulement pour l'admin.
+   Visites : une page vue = un envoi à la fonction visite de Supabase (page, site d'où l'on vient, type d'appareil ;
+   le pays vient de la connexion). L'adresse IP n'est jamais enregistrée. Ni cookie ni identifiant. Rien n'est envoyé pour l'admin,
+   ni si le navigateur demande à ne pas être suivi, ni après « Ne pas compter mes visites » (mentions légales). */
+(function(){
+  const lire=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
+  const admin=!!lire("admin"),ici=location.pathname,cta=document.querySelector("#mainNav .cta");
+  if(cta){
+    const li=(h,t)=>{const l=document.createElement("li"),a=document.createElement("a");a.href=h;a.textContent=t;if(ici==="/"+h)a.setAttribute("aria-current","page");l.append(a);cta.parentNode.before(l)};
+    if(admin||lire("suivi"))li("suivi.html","Suivi en direct");
+    if(admin)li("admin.html","Admin");
+  }
+  const refus=()=>lire("sans-mesure")==="1"||navigator.globalPrivacyControl===true||navigator.doNotTrack==="1";
+  const b=document.getElementById("mesure");
+  if(b){
+    const maj=()=>{b.textContent=refus()?"Vos visites ne sont pas comptées":"Ne pas compter mes visites";b.disabled=refus()};
+    b.addEventListener("click",()=>{try{localStorage.setItem("sans-mesure","1")}catch(e){}maj()});maj();
+  }
+  const noter=()=>{
+    if(admin||refus()||navigator.webdriver||ici==="/admin.html"||!/(^|\.)lameteoducyclo\.fr$/.test(location.hostname))return;
+    let de=null;try{const h=new URL(document.referrer).hostname.replace(/^www\./,"");if(h!==location.hostname.replace(/^www\./,""))de=h}catch(e){}
+    const ua=navigator.userAgent,tab=/iPad|Tablet/.test(ua)||(/Android/.test(ua)&&!/Mobile/.test(ua))||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1);
+    fetch("https://yqnwmujxpljskdphzykc.supabase.co/rest/v1/rpc/visite",{method:"POST",keepalive:true,
+      headers:{apikey:"sb_publishable_7kTx34QgpiB0oB-MIZLuWQ_evu2y_03","Content-Type":"application/json"},
+      body:JSON.stringify({page:ici.replace(/index\.html$/,""),provenance:de,appareil:tab?"tablette":/Mobi|iPhone/.test(ua)?"téléphone":"ordinateur"})}).catch(()=>{});
+  };
+  // après la page et la météo : la mesure ne retarde rien
+  const plus_tard=()=>setTimeout(noter,1500);
+  if(document.readyState==="complete")plus_tard();else addEventListener("load",plus_tard);
 })();
 </script><!-- </inclus> -->
 </body>

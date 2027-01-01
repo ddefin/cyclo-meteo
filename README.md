@@ -32,12 +32,18 @@ Le site est écrit en français et se lit aussi en anglais et en espagnol. Un pe
 
 ## Suivi en direct du tracker (suivi.html)
 
-`suivi.html` montre la dernière journée du tracker GPS T1000-E (Meshtastic), à ceux qui ont le lien `suivi.html#c=<code>`. Elle n'est liée depuis aucune page et n'est pas indexée.
+`suivi.html` montre la dernière journée du tracker GPS T1000-E (Meshtastic), à ceux qui ont le lien `suivi.html#c=<code>`. Elle n'est pas indexée.
 
 - Chemin : tracker → iPhone (appli Meshtastic) → EMQX (MQTT) → relais sur le NAS → Supabase (`cyclo-meteo-alertes`) → page, relue toutes les 30 s.
 - `supabase/migrations/003_tracker.sql` (tables et réception) et `004_suivi.sql` (lecture) : les tables sont fermées à l'API publique ; la fonction `t1000e_suivi(code, depuis)` ne répond qu'avec un code valable et ne donne que la dernière journée, sans les points floutés par Meshtastic.
 - **Zone privée** (`005_zone_privee.sql`, table `t1000e_zones`) : autour du domicile, la fonction ne renvoie aucune position, seulement « prive ». La zone est réglée dans la base, jamais dans ce dépôt ; son centre est décalé au hasard.
-- **Changer ou couper le lien** : le code n'est nulle part dans ce dépôt, seule son empreinte SHA-256 est dans `t1000e_partage`. Effacer la ligne coupe le lien tout de suite ; un nouveau lien = une nouvelle ligne.
+- **Partages** : créés et coupés dans `admin.html`. Chaque lien est neuf (128 bits au hasard), peut expirer, et n'est montré qu'une fois ; seule son empreinte SHA-256 est gardée (`t1000e_partage`). Le lien « Suivi en direct » du menu n'apparaît que pour l'admin et ceux qui ont ouvert un partage.
+
+## Espace admin (admin.html) et visites
+
+- Tables dans le schéma `prive` (`006_admin.sql`), atteintes seulement par les fonctions `admin_*`, qui exigent un jeton de session (30 jours, renouvelé à l'usage, gardé dans `localStorage` « admin »). Mot de passe en bcrypt ; 5 essais par quart d'heure et par visiteur.
+- **Mot de passe oublié** : poser dans `prive.admin` l'empreinte d'un nouveau code (`code_init = prive.empreinte('…')`, `code_expire`), puis ouvrir `admin.html#init=<code>`. Le code ne sert qu'une fois et ferme les autres sessions.
+- **Visites** : `js/site.js` envoie chaque page vue à la fonction `visite` (page, provenance, type d'appareil) ; le pays vient des en-têtes de Cloudflare. L'adresse IP n'est **jamais enregistrée** : un visiteur unique est une empreinte (adresse + navigateur) faite avec une clé du jour, effacée le lendemain (`prive.visites_cle`). Ni cookie ni identifiant. L'admin, les navigateurs qui demandent à ne pas être suivis et ceux qui ont refusé (mentions légales) ne sont pas comptés. `007_menage_visites.sql` efface les lignes après 13 mois : garder les mentions légales d'accord avec cette durée.
 
 ## Application iPhone et Android (PWA)
 
