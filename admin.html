@@ -827,12 +827,18 @@ main{padding-block:28px 80px}
     $("pcPbp").textContent=`Repris du site PBP : ${nbr(d.controles.length,"contrôle")} et ${nbr(h,"logement")}.`+(d.heure?"":" L'heure de départ n'y est pas : vérifiez celle indiquée ici.")+(d.controles.length?"":" Ajoutez les contrôles si vous voulez la marge à chacun.")+(h?" Les logements seront ajoutés aux étapes prévues.":"");
   }
   const nbr=(n,m)=>n+" "+m+(n>1?"s":"");
-  // logements du brevet : ajoutés aux étapes prévues, sauf ceux qui y sont déjà
+  const ign=async(q,n)=>{const r=await fetch(`https://data.geopf.fr/geocodage/search?index=address&limit=${n}&q=`+encodeURIComponent(q.slice(0,190)),{signal:AbortSignal.timeout?AbortSignal.timeout(10000):undefined});if(!r.ok)throw new Error("geo");return ((await r.json()).features||[]).filter(f=>f.properties&&f.geometry)};
+  // Logements du brevet : ajoutés aux étapes prévues, sauf ceux qui y sont déjà. Sans position, l'adresse est cherchée
+  // à l'IGN ; il faut le numéro exact et le bon code postal, sinon le logement est signalé au lieu d'être mal placé.
   async function loger(l){
-    const deja=new Set((await rpc("admin_etapes",{jeton})).map(x=>x.adresse));let n=0;
-    for(const h of l){const a=(h.adresse||h.lat.toFixed(5)+", "+h.lon.toFixed(5)).slice(0,160);if(deja.has(a))continue;
-      const r=await rpc("admin_ajouter_etape",{jeton,nom:h.libelle||"Étape",adresse:a,lat:h.lat,lon:h.lon,reprise:""});if(r.erreur)throw new Error(r.erreur);deja.add(a);n++}
-    if(n)etapes();
+    const deja=new Set((await rpc("admin_etapes",{jeton})).map(x=>x.adresse)),rates=[];
+    for(const h of l){
+      const a=(h.adresse||h.lat.toFixed(5)+", "+h.lon.toFixed(5)).replace(/\s+/g," ").slice(0,160),nom=h.libelle||"Étape";if(deja.has(a))continue;
+      try{let {lat,lon}=h;
+        if(lat==null||lon==null){const x=(await ign(a,1))[0],p=x&&x.properties;if(!p||p.type!=="housenumber"||!a.includes(p.postcode))throw new Error("geo");[lon,lat]=x.geometry.coordinates}
+        const r=await rpc("admin_ajouter_etape",{jeton,nom,adresse:a,lat,lon,reprise:""});if(r.erreur)throw new Error(r.erreur);deja.add(a)
+      }catch(e){if(e.message==="session")throw e;rates.push(nom)}}
+    etapes();return rates;
   }
   $("pcChoix").addEventListener("change",()=>{const c=choix[$("pcChoix").value-1];if(!c)return;$("pcGpx").value="";if(c.b)prendre(c);else if(c.j)$("pcJour").value=c.j});
   $("pcGpx").addEventListener("change",()=>{if($("pcGpx").files.length)$("pcChoix").value=""});
@@ -884,7 +890,8 @@ main{padding-block:28px 80px}
       const jours=Math.max(+$("pcDuree").value,brevet?Math.min(5,1+Math.floor((+h+mn/60+DELAI[brevet.distance])/24)):1);
       const r=await rpc("admin_prevoir",{jeton,jour:$("pcJour").value,jours,nom,km:+g.km.toFixed(2),pts:g.pts,brevet});
       if(r.erreur)throw new Error(r.erreur);
-      if(!f&&c.b){try{await loger(c.d.hebergements)}catch(z){if(z.message==="session")throw z;dire("Le parcours est affiché, mais un logement n'a pas été ajouté aux étapes prévues.")}$("pcPbp").hidden=true}
+      if(!f&&c.b){let ko;try{ko=await loger(c.d.hebergements)}catch(z){if(z.message==="session")throw z;ko=["logements"]}
+        if(ko.length)dire("Le parcours est affiché, mais à ajouter à la main dans les étapes prévues : "+ko.join(", ")+".");$("pcPbp").hidden=true}
       $("pcGpx").value="";$("pcChoix").value="";parcours();
     }catch(x){if(x.message!=="session")dire(x.message.startsWith("dire:")?x.message.slice(5):x.message==="gpx"||x.message==="trace"?"Ce fichier ne contient pas de trace lisible.":"Le parcours n'a pas été enregistré. Réessayez.")}
     finally{b.disabled=false}
@@ -918,8 +925,7 @@ main{padding-block:28px 80px}
     e.preventDefault();const b=e.target.querySelector("[type=submit]"),q=$("etAdr").value.trim(),c=$("etChoix");c.hidden=true;$("eEtp").textContent="";
     const g=/^(-?\d{1,2}[.,]\d{3,})\s*[,;\s]\s*(-?\d{1,3}[.,]\d{3,})$/.exec(q);if(g)return ajouter(q,+g[1].replace(",","."),+g[2].replace(",","."));
     b.disabled=true;
-    try{const r=await fetch("https://data.geopf.fr/geocodage/search?index=address&limit=4&q="+encodeURIComponent(q),{signal:AbortSignal.timeout?AbortSignal.timeout(10000):undefined});if(!r.ok)throw new Error("geo");
-      const l=((await r.json()).features||[]).filter(f=>f.properties&&f.geometry);
+    try{const l=await ign(q,4);
       if(!l.length){$("eEtp").textContent="Adresse introuvable. Ajoutez la commune ou le code postal.";return}
       c.replaceChildren(el("p","Choisissez la bonne adresse :"),...l.map(f=>{const p=f.properties,x=el("button",p.label+(p.type==="housenumber"?"":" (sans numéro : position approximative)"),"btn ghost");x.type="button";x.addEventListener("click",()=>ajouter(p.label,f.geometry.coordinates[1],f.geometry.coordinates[0]));return x}));c.hidden=false}
     catch(x){$("eEtp").textContent="La recherche d'adresse ne répond pas. Réessayez, ou collez les coordonnées."}finally{b.disabled=false}
