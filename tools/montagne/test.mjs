@@ -7,6 +7,7 @@ import { readFileSync } from "node:fs";
 const lire = f => readFileSync(new URL("../../js/" + f, import.meta.url), "utf8");
 const ctx = vm.createContext({ window: {}, URL });
 vm.runInContext(lire("parcours.js") + "\n;Object.assign(this,{prepare,rider,timeline,PHY,reverseRoute});", ctx);
+vm.runInContext(lire("modeles.js") + "\n;this.Modeles=window.Modeles;", ctx);
 vm.runInContext(lire("montagne.js"), ctx);
 const M = ctx.window.Montagne;
 
@@ -45,7 +46,7 @@ const galibier = { time: ["2027-01-02T10:00", "2027-01-02T11:00", "2027-01-02T12
   wind_speed_10m: [4.3, 4.7, 8.9], wind_direction_10m: [180, 180, 180], wind_gusts_10m: [14, 13, 34.9], weather_code: [75, 75, 75], precipitation: [1.9, 2.05, 1.25],
   geopotential_height_800hPa: [1797, 1795, 1792], wind_speed_800hPa: [16.9, 12.8, 14.6], geopotential_height_750hPa: [2311, 2309.75, 2306], wind_speed_750hPa: [17.5, 13.3, 14.7],
   geopotential_height_700hPa: [2854, 2852.75, 2849], wind_speed_700hPa: [50.5, 43.8, 48.8], geopotential_height_650hPa: [3431, 3429.75, 3424], wind_speed_650hPa: [66, 69, 75.2] };
-const mf = "meteofrance_seamless", deux = (a, b) => Object.fromEntries([["time", a.time], ...Object.keys(a).filter(k => k !== "time").flatMap(k => [[k + "_" + mf, a[k]], [k + "_icon_seamless", (b[k] || a[k])]])]);
+const mf = "meteofrance_seamless", noms = [mf, "icon_seamless"], deux = (a, b) => Object.fromEntries([["time", a.time], ...Object.keys(a).filter(k => k !== "time").flatMap(k => [[k + "_" + mf, a[k]], [k + "_icon_seamless", (b[k] || a[k])]])]);
 test("vent au sommet : vent libre interpolé à son altitude, ou vent à 10 m s'il est plus fort", () => {
   const m = M.lireA([galibier], 0, 2642); const libre = 17.5 + (50.5 - 17.5) * (2642 - 2311) / (2854 - 2311); env(m.ws, 4.3 + 0.8 * (libre - 4.3), 0.01); env(m.gust, 1.5 * libre, 0.01); assert.ok(m.neige);
   assert.equal(m.app, M.refroidi(-4, m.ws)); assert.ok(m.app < -7.4);
@@ -54,14 +55,14 @@ test("vent au sommet : vent libre interpolé à son altitude, ou vent à 10 m s'
   assert.equal(M.lireA([{ ...galibier, temperature_2m: [null, null, null] }], 0, 2642), null);
 });
 test("deux modèles : températures moyennées, un modèle muet est ignoré", () => {
-  const C = v => [v, v, v], H = M.parModele(deux(galibier, { temperature_2m: C(-8), wind_gusts_10m: C(120) }), mf);
+  const C = v => [v, v, v], H = M.parModele(deux(galibier, { temperature_2m: C(-8), wind_gusts_10m: C(120) }), noms);
   assert.equal(H.length, 2); const m = M.lireA(H, 0, 2642); assert.equal(m.temp, -6);
   // rafales d'ICON bornées à 1,2 fois celles de Météo-France ou 1,5 fois le vent
   env(m.gust, 1.2 * M.lireA([galibier], 0, 2642).gust, 1e-9);
-  const g = (a, b) => M.lireA(M.parModele(deux({ ...galibier, wind_gusts_10m: C(a) }, { wind_gusts_10m: C(b) }), mf), 0, 2642).gust;
+  const g = (a, b) => M.lireA(M.parModele(deux({ ...galibier, wind_gusts_10m: C(a) }, { wind_gusts_10m: C(b) }), noms), 0, 2642).gust;
   env(g(100, 144), 120, 1e-9); assert.equal(g(100, 110), 110); assert.equal(g(100, 60), 100);
-  assert.equal(M.lireA(M.parModele(deux(galibier, { temperature_2m: C(null) }), mf), 0, 2642).temp, -4);
-  assert.equal(M.parModele(galibier, "best_match").length, 1);
+  assert.equal(M.lireA(M.parModele(deux(galibier, { temperature_2m: C(null) }), noms), 0, 2642).temp, -4);
+  assert.equal(M.parModele(galibier, ["best_match"]).length, 1);
 });
 test("niveaux demandés : ils encadrent le sommet", () => {
   assert.ok([700, 750].every(n => M.niveaux([{ ele: 2642 }]).includes(n)));
@@ -83,15 +84,23 @@ test("alertes", () => {
   assert.deepEqual(t({ gust: 55 }, null), ["vent fort"]); assert.deepEqual(t({ gust: 75 }, null), ["vent très fort"]); assert.deepEqual(t({ neige: true }, null), ["neige"]);
 });
 test("poids d'ICON, pluie moyenne, orage dans un seul modèle", () => {
-  const C = v => [v, v, v], H = M.parModele(deux({ ...galibier, precipitation: C(0) }, { temperature_2m: C(-10), precipitation: C(2), weather_code: C(95) }), mf);
+  const C = v => [v, v, v], H = M.parModele(deux({ ...galibier, precipitation: C(0) }, { temperature_2m: C(-10), precipitation: C(2), weather_code: C(95) }), noms);
   env(M.lireA(H, 0, 2642, 2 / 3).temp, -8, 1e-9);
   assert.equal(M.lireA(H, 0, 2642).eau, 1); env(M.lireA(H, 0, 2642, 2 / 3).eau, 4 / 3, 1e-9);
   assert.ok(M.lireA(H, 0, 2642).orage);
   // Météo-France absent : ICON seul, sans changer d'échelle
-  assert.equal(M.lireA(M.parModele(deux({ ...galibier, temperature_2m: C(null) }, { temperature_2m: C(-10) }), mf), 0, 2642, 2 / 3).temp, -10);
+  assert.equal(M.lireA(M.parModele(deux({ ...galibier, temperature_2m: C(null) }, { temperature_2m: C(-10) }), noms), 0, 2642, 2 / 3).temp, -10);
+});
+test("ECMWF en France : un cinquième de la pluie, moitié de tout de 4 à 6 jours, et orage par l'air instable", () => {
+  const C = v => [v, v, v], G = (t, eau, cape = 0) => ({ ...galibier, temperature_2m: C(t), precipitation: C(eau), cape: C(cape), weather_code: C(61) });
+  const m = M.lireA([G(-4, 0), G(-6, 1), G(-20, 5)], 0, 2642); assert.equal(m.temp, -5); env(m.eau, 1.4, 1e-9); assert.ok(!m.orage);
+  const l = M.lireA([G(-4, 0), null, G(-8, 3)], 0, 2642); assert.equal(l.temp, -6); assert.equal(l.eau, 1.5); assert.equal(l.ws, M.lireA([galibier], 0, 2642).ws);
+  assert.ok(M.lireA([G(5, 1, 450), G(5, 1), G(5, 1)], 0, 2642).orage); assert.ok(!M.lireA([G(5, 0, 450), G(5, 0), G(5, 0)], 0, 2642).orage);
+  assert.ok(!M.lireA([G(5, 1, 450), G(5, 1)], 0, 2642).orage); // à l'étranger, règle non mesurée
+  const H = M.parModele({ time: ["x"], cape_icon_seamless: [1], cape_ecmwf_ifs: [2] }, ["icon_seamless", "ecmwf_ifs"]); assert.equal(H[0].cape[0], 1); assert.equal(H[1], null); assert.equal(H[2].cape[0], 2);
 });
 test("neige : dès 1 °C au sommet s'il pleut, au-dessus si un modèle l'annonce, jamais par temps sec ou doux", () => {
-  const C = v => [v, v, v], n = (t, eau, a, b) => M.lireA(M.parModele(deux({ ...galibier, temperature_2m: C(t), precipitation: C(eau), weather_code: C(a) }, { weather_code: C(b) }), mf), 0, 2642).neige;
+  const C = v => [v, v, v], n = (t, eau, a, b) => M.lireA(M.parModele(deux({ ...galibier, temperature_2m: C(t), precipitation: C(eau), weather_code: C(a) }, { weather_code: C(b) }), noms), 0, 2642).neige;
   assert.ok(n(1, 1, 61, 61)); assert.ok(!n(2, 1, 61, 61)); assert.ok(n(2, 1, 61, 71)); assert.ok(n(2, 1, 85, 61)); assert.ok(!n(5, 1, 61, 71)); assert.ok(!n(-3, 0, 3, 3));
 });
 test("zone et poids par massif", () => {

@@ -5,10 +5,10 @@ const MONTS=600;
 const enEurope=p=>inFrance(p)||p.lat>=35.9&&p.lat<=49.1&&p.lon>=-10&&p.lon<=19;
 const partIcon=p=>p.lat>=43.2&&p.lat<=58&&p.lon>=-3.9&&p.lon<=20.3?2/3:1/2;
 /* Météo des cols et sommets d'un parcours : prévision lue à l'altitude exacte de chaque sommet, vent au sommet
-   et ressenti en descente. Se sert de js/parcours.js (rad, PHY) et js/previsions.js, à charger avant. */
+   et ressenti en descente. Se sert de js/parcours.js (rad, PHY), js/modeles.js et js/previsions.js, à charger avant. */
 window.Montagne=(function(){
   "use strict";
-  const MARCHE=150,ALT_MIN=600,MAX=10,LOIN=5000,MF="meteofrance_seamless",ICON="icon_seamless",BORNE=1.2,LIBRE=0.8;
+  const MARCHE=150,ALT_MIN=600,MAX=10,LOIN=5000,MF="meteofrance_seamless",ICON="icon_seamless",IFS="ecmwf_ifs",BORNE=1.2,LIBRE=0.8;
   // niveaux de pression d'Open-Meteo (hPa) et leur altitude habituelle (m)
   const NIV=[[950,540],[925,762],[900,988],[850,1457],[800,1949],[750,2466],[700,3012],[650,3590],[600,4206],[500,5574]];
 
@@ -38,27 +38,36 @@ window.Montagne=(function(){
       const c=NIV.slice(k).find(n=>[850,700,500].includes(n[0]));if(c)L.add(c[0])}
     return [...L].sort((a,b)=>b-a);
   }
-  // en montagne d'Europe de l'Ouest, une moyenne de deux modèles à maille fine ; ailleurs, le meilleur modèle du lieu, seul
-  const deux=model=>model===MF;
-  function adresse(P,S,date,fin,model){
+  // modèles lus : en montagne d'Europe de l'Ouest, une moyenne de deux modèles à maille fine, jusqu'à 3 jours ; en France, aussi
+  // ECMWF pour la pluie, et de 4 à 6 jours ICON et ECMWF ; ailleurs ou plus tard, le meilleur modèle du lieu, seul
+  function modeles(pts,fin){
+    const fr=pts.every(inFrance),t=new Date();t.setHours(0,0,0,0);
+    if(deuxModeles(pts,fin))return fr?[MF,ICON,IFS]:[MF,ICON];
+    return fr&&Math.round((new Date(fin+"T00:00")-t)/864e5)<=6?[ICON,IFS]:["best_match"];
+  }
+  function adresse(P,S,date,fin,noms){
     const u=new URL("https://api.open-meteo.com/v1/forecast"),q=u.searchParams;
     q.set("latitude",S.map(s=>P[s.i].lat.toFixed(4)).join(","));
     q.set("longitude",S.map(s=>P[s.i].lon.toFixed(4)).join(","));
     // l'altitude du tracé : sans elle, Open-Meteo prend celle d'un relief lissé à 90 m
     q.set("elevation",S.map(s=>Math.round(s.ele)).join(","));
-    q.set("hourly","temperature_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,"
+    q.set("hourly","temperature_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,cape,"
       +niveaux(S).flatMap(n=>["wind_speed_"+n+"hPa","geopotential_height_"+n+"hPa"]).join(","));
-    q.set("models",deux(model)?model+","+ICON:model);q.set("timezone","auto");q.set("start_date",date);q.set("end_date",fin);
+    q.set("models",noms.join(","));q.set("timezone","auto");q.set("start_date",date);q.set("end_date",fin);
     return u;
   }
-  // une prévision par modèle : Open-Meteo ajoute le nom du modèle à chaque variable quand il y en a deux
-  function parModele(h,model){
-    if(!deux(model))return [h];
-    return [model,ICON].map(m=>{const o={time:h.time};for(const k in h)if(k.endsWith("_"+m))o[k.slice(0,-m.length-1)]=h[k];return o});
+  // Une prévision par modèle, à une place fixe : [Météo-France ou le modèle de base, ICON, ECMWF], null pour un modèle non demandé.
+  // Open-Meteo ajoute le nom du modèle à chaque variable quand il y en a plusieurs.
+  function parModele(h,noms){
+    if(noms.length<2)return [h];
+    const un=m=>{const o={time:h.time};for(const k in h)if(k.endsWith("_"+m))o[k.slice(0,-m.length-1)]=h[k];return o};
+    const H=[un(noms[0]),noms.indexOf(ICON)>0?un(ICON):null];if(noms.includes(IFS))H.push(un(IFS));return H;
   }
-  // Prévision au sommet d'altitude ele, à la minute t (depuis 0 h du jour de départ). H : un tableau horaire par modèle,
-  // Météo-France d'abord, ICON ensuite ; part : poids d'ICON. Règles choisies sur les relevés de stations d'altitude (voir README) :
-  // - température et pluie : moyenne pondérée des modèles ;
+  // Prévision au sommet d'altitude ele, à la minute t (depuis 0 h du jour de départ). H : un tableau horaire par modèle
+  // (voir parModele) ; part : poids d'ICON. Règles choisies sur les relevés de stations d'altitude (voir README) :
+  // - température et pluie : moyenne pondérée des modèles ; ECMWF compte pour un cinquième de la pluie, et pour moitié dans les deux
+  //   quand Météo-France n'est plus là (4 à 6 jours) ;
+  // - orage : un seul modèle suffit, ou, en France, un air instable et de la pluie (voir js/modeles.js) ;
   // - neige : s'il pleut et qu'il fait 1 °C ou moins au sommet, ou moins de 4 °C et qu'un modèle annonce de la neige ;
   // - vent : la moyenne à 10 m, que le relief lissé du modèle freine trop, relevée de LIBRE fois ce qui la sépare du vent libre à
   //   l'altitude du sommet, s'il est plus fort ;
@@ -67,8 +76,9 @@ window.Montagne=(function(){
   function lireA(H,t,ele,part=1/2){
     const N=H[0].time.length-1,i=Math.max(0,Math.min(N,Math.floor(t/60))),j=Math.min(N,i+1),f=Math.max(0,Math.min(1,t/60-i));
     const L=(h,k)=>{const a=h[k];if(!a||a[i]==null&&a[j]==null)return null;if(a[i]==null)return a[j];return a[j]==null?a[i]:a[i]+(a[j]-a[i])*f};
-    const X=H.filter(h=>L(h,"temperature_2m")!=null&&L(h,"wind_speed_10m")!=null);if(!X.length)return null;
-    const moy=k=>{let s=0,n=0;for(const h of X){const v=L(h,k),q=h===H[1]?part:1-part;if(v!=null){s+=v*q;n+=q}}return n?s/n:null};
+    const X=H.slice(0,2).filter(h=>h&&L(h,"temperature_2m")!=null&&L(h,"wind_speed_10m")!=null);if(!X.length)return null;
+    const E=H[2],loin=E&&!H[1];
+    const moy=(k,deux)=>{let s=0,n=0;for(const h of deux&&loin?[X[0],E]:X){const v=L(h,k),q=loin?1/2:h===H[1]?part:1-part;if(v!=null){s+=v*q;n+=q}}return n?s/n:null};
     // vent libre : interpolé entre les deux niveaux de pression qui encadrent le sommet
     let libre=null;
     for(const h of X){let bas=null,haut=null;
@@ -77,13 +87,13 @@ window.Montagne=(function(){
       if(haut){libre=bas?bas.v+(haut.v-bas.v)*(ele-bas.z)/(haut.z-bas.z):haut.v;break}}
     const h=X[0],sol=moy("wind_speed_10m"),fort=Math.max(sol,libre??0),ws=sol+LIBRE*(fort-sol),base=Math.max(1.5*fort,L(h,"wind_gusts_10m")??0),gust=X[1]?Math.max(base,Math.min(L(X[1],"wind_gusts_10m")??0,BORNE*base)):base;
     // ressenti d'Open-Meteo, calculé avec le vent à 10 m, ou refroidissement éolien au vent du sommet s'il est plus bas
-    const temp=moy("temperature_2m"),app=Math.min(moy("apparent_temperature")??temp,refroidi(temp,ws));
-    // pluie et code notés à 15 h décrivent ce qui tombe entre 14 h et 15 h ; un orage dans un seul modèle suffit
-    let eau=0,n=0;for(const h of X){const v=(h.precipitation||[])[j],q=h===H[1]?part:1-part;if(v!=null){eau+=v*q;n+=q}}
+    const temp=moy("temperature_2m",true),app=Math.min(moy("apparent_temperature",true)??temp,refroidi(temp,ws));
+    // pluie et code notés à 15 h décrivent ce qui tombe entre 14 h et 15 h
+    let eau=0,n=0;for(const h of E?[...X,E]:X){const v=(h.precipitation||[])[j],q=loin?1/2:h===E?Modeles.EUROPE:(h===H[1]?part:1-part)*(E?1-Modeles.EUROPE:1);if(v!=null){eau+=v*q;n+=q}}
     if(n)eau/=n;
     const code=h=>(h.weather_code||[])[j],neigeux=c=>c>=71&&c<=77||c===85||c===86,k=Math.min(N,Math.round(t/60));
     return {temp,app,ws,wd:(h.wind_direction_10m||[])[k]??0,gust,
-      eau,neige:eau>=0.1&&(temp<=1||temp<4&&X.some(h=>neigeux(code(h)))),orage:X.some(h=>code(h)>=95)};
+      eau,neige:eau>=0.1&&(temp<=1||temp<4&&X.some(h=>neigeux(code(h)))),orage:(loin?[X[0],E]:X).some(h=>code(h)>=95)||!!E&&!loin&&Modeles.orageux(X,j,eau)};
   }
 
   // Refroidissement éolien (formule d'Environnement Canada, prévue jusqu'à 10 °C) ; prolongée jusqu'à 20 °C, jamais au-dessus de l'air
@@ -120,11 +130,11 @@ window.Montagne=(function(){
   // Analyse complète : [{...sommet, t, m, desc, A, l}], null si la prévision ne couvre pas ces heures
   async function analyser(r,T,start,date,fin){
     const S=garder(sommets(r));if(!S.length)return [];
-    const model=deuxModeles(r.pts,fin)?MF:"best_match";
-    const {json}=await Previsions.lire(adresse(r.pts,S,date,fin,model)),J=Array.isArray(json)?json:[json];
+    const noms=modeles(r.pts,fin);
+    const {json}=await Previsions.lire(adresse(r.pts,S,date,fin,noms)),J=Array.isArray(json)?json:[json];
     if(J.length!==S.length)throw new Error("réponse incomplète");
     const out=[];
-    S.forEach((s,k)=>{const t=start+T[s.i],p=r.pts[s.i],m=lireA(parModele(J[k].hourly,model),t,s.ele,partIcon(p));if(!m)return;
+    S.forEach((s,k)=>{const t=start+T[s.i],p=r.pts[s.i],m=lireA(parModele(J[k].hourly,noms),t,s.ele,partIcon(p));if(!m)return;
       const desc=descente(r,T,s,m),A=alertes(m,desc);out.push({...s,t,m,desc,A,l:A.reduce((a,x)=>Math.max(a,x.l),0)})});
     if(!out.length)throw new Error("prévision vide");
     return out;
