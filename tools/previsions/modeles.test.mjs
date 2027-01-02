@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import vm from "node:vm";
 import { readFileSync } from "node:fs";
 
-const demandes = [], ctx = vm.createContext({ window: {}, URL, AbortController, setTimeout, clearTimeout, fetch: async u => { demandes.push(new URL(u)); return { ok: true, json: async () => ({ hourly: { time: ["x"], cape_icon_seamless: [1], cape_ecmwf_ifs: [2] } }) }; } });
+const demandes = [], ctx = vm.createContext({ window: {}, URL, AbortController, setTimeout, clearTimeout, fetch: async u => { demandes.push(new URL(u)); return { ok: true, json: async () => ({ hourly: { time: ["x"], cape_icon_seamless: [1], cape_ecmwf_ifs: [2], cape_ecmwf_aifs025_single: [3] } }) }; } });
 vm.runInContext(readFileSync(new URL("../../js/modeles.js", import.meta.url), "utf8"), ctx);
 const M = ctx.window.Modeles, T = ["2027-01-02T10:00", "2027-01-02T11:00"], pres = (a, b, e = 0.01) => assert.ok(Math.abs(a - b) <= e, `${a} au lieu de ${b}`);
 const un = (x = {}) => ({ time: T, ...Object.fromEntries(Object.entries({ temperature_2m: 10, apparent_temperature: 8, precipitation: 0, weather_code: 1, wind_speed_10m: 20, wind_direction_10m: 0, wind_gusts_10m: 40, ...x }).map(([k, v]) => [k, [v, v]])) });
@@ -32,10 +32,16 @@ test("météo du moment : ICON interpolé, pluie et temps de Météo-France", ()
 });
 test("même demande, dans ICON et ECMWF", async () => {
   const [r] = await M.autres("https://api.open-meteo.com/v1/forecast?latitude=48&longitude=2&current=is_day&daily=sunrise&hourly=visibility&past_days=1&models=meteofrance_seamless", { forecast_days: "7" }); assert.equal(r.icon.cape[0], 1); assert.equal(r.ifs.cape[0], 2);
-  const q = demandes[0].searchParams; assert.equal(q.get("models"), "icon_seamless,ecmwf_ifs"); assert.equal(q.get("forecast_days"), "7"); assert.ok(!q.has("current") && !q.has("daily")); assert.equal(q.get("past_days"), "1"); assert.match(q.get("hourly"), /wind_gusts_10m/);
+  const q = demandes[0].searchParams; assert.equal(q.get("models"), "icon_seamless,ecmwf_ifs"); assert.equal(q.get("forecast_days"), "7"); assert.ok(!q.has("current") && !q.has("daily")); assert.equal(q.get("past_days"), "1"); assert.match(q.get("hourly"), /wind_gusts_10m/); assert.ok(!("aifs" in r));
+  const [l] = await M.autres("https://api.open-meteo.com/v1/forecast?latitude=48&longitude=2", {}, true); assert.equal(demandes[1].searchParams.get("models"), "icon_seamless,ecmwf_ifs,ecmwf_aifs025_single"); assert.equal(l.aifs.cape[0], 3);
+});
+test("de 4 à 6 jours : ICON, ECMWF et son modèle à intelligence artificielle, un tiers chacun ; absent, comme à deux", () => {
+  const l = (x, loin = true) => Object.fromEntries(Object.entries(M.croiser(un({ temperature_2m: 99 }), { icon: un({ temperature_2m: 12 }), ifs: un({ temperature_2m: 15 }), aifs: un(x) }, 1 / 2, loin)).map(([k, v]) => [k, v[0]]));
+  const a = l({ temperature_2m: 18, wind_gusts_10m: null, precipitation: 3, weather_code: 63 }); pres(a.temperature_2m, 15); pres(a.wind_gusts_10m, 42); pres(a.precipitation, 1); assert.equal(a.weather_code, 63);
+  pres(l({ temperature_2m: null }).temperature_2m, 13.5); pres(l({ temperature_2m: 500 }, false).temperature_2m, 47.4);
 });
 const trois = (a, b, e, loin, p) => Object.fromEntries(Object.entries(M.croiser(un(a), { icon: un(b), ifs: un(e) }, p, loin)).map(([k, v]) => [k, v[1]]));
-test("ECMWF : un cinquième jusqu'à 3 jours, la moitié ensuite, sans Météo-France ni le modèle de base", () => {
+test("ECMWF : un cinquième jusqu'à 3 jours, la moitié ensuite si son second modèle manque, sans Météo-France ni le modèle de base", () => {
   const o = trois({ temperature_2m: 10, precipitation: 1, wind_speed_10m: 10 }, { temperature_2m: 12, precipitation: 2, wind_speed_10m: 20 }, { temperature_2m: 16, precipitation: 4, wind_speed_10m: 25 });
   pres(o.temperature_2m, 12); pres(o.precipitation, 2); pres(o.wind_speed_10m, 17 * 1.05);
   pres(trois({ temperature_2m: 10 }, { temperature_2m: 13 }, { temperature_2m: 20 }, false, 2 / 3).temperature_2m, 13.6);

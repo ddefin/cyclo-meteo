@@ -37,7 +37,7 @@
 (function(){
   "use strict";
   // <dict-v>
-  const DICT_V = {"en":"bcf0b8a9c5","es":"1f6d5ed5d6"};
+  const DICT_V = {"en":"08205a12a4","es":"101fce5c4b"};
   // </dict-v>
   const LANGS = ["fr","en","es"];
   const NAMES = {fr:"Français",en:"English",es:"Español"};
@@ -1154,7 +1154,7 @@ details p{color:var(--muted);margin-top:10px;max-width:46rem}
   </div></div>
   <div class="faq">
     <div>
-      <details><summary>D'où viennent les prévisions&nbsp;?</summary><p>Du modèle AROME de Météo-France (maille de 1,3 km, mis à jour chaque heure), complété par ARPEGE puis par les meilleurs modèles mondiaux, via Open-Meteo. Jusqu'à 3 jours, le site le croise avec ICON, le modèle du service météo allemand, et avec celui du centre européen ECMWF ; de 4 à 6 jours, il fait la moyenne d'ICON et d'ECMWF : comparées aux relevés de stations françaises, ces moyennes se trompent moins qu'un modèle seul. Hors de France, le site prend le meilleur modèle disponible.</p></details>
+      <details><summary>D'où viennent les prévisions&nbsp;?</summary><p>Du modèle AROME de Météo-France (maille de 1,3 km, mis à jour chaque heure), complété par ARPEGE puis par les meilleurs modèles mondiaux, via Open-Meteo. Jusqu'à 3 jours, le site le croise avec ICON, le modèle du service météo allemand, et avec celui du centre européen ECMWF ; de 4 à 6 jours, il fait la moyenne d'ICON et des deux modèles d'ECMWF, dont l'un repose sur l'intelligence artificielle : comparées aux relevés de stations françaises, ces moyennes se trompent moins qu'un modèle seul. Hors de France, le site prend le meilleur modèle disponible.</p></details>
       <details><summary>Comment est choisi le « meilleur créneau »&nbsp;?</summary><p>Chaque heure reçoit une note : la pluie pèse le plus, puis le vent au-delà de 12 km/h, les rafales au-delà de 35 km/h, le froid ressenti, la chaleur et la nuit. Le site additionne les notes sur la durée choisie et garde la fenêtre la plus clémente.</p></details>
       <details><summary>Jusqu'à quand la prévision est-elle fiable&nbsp;?</summary><p>AROME couvre environ deux jours. Au-delà, les modèles sont moins précis. Pour une sortie, revérifiez la veille au soir et le matin même.</p></details>
     </div>
@@ -1590,11 +1590,12 @@ window.Previsions=(function(){
 </script><!-- </inclus> -->
 <!-- <inclus js/modeles.js> --><script>
 /* Plusieurs modèles valent mieux qu'un. En France, jusqu'à 3 jours : Météo-France et le service météo allemand (ICON) à parts
-   égales, et le centre européen (ECMWF) pour un cinquième ; de 4 à 6 jours : ICON et ECMWF à parts égales.
+   égales, et le centre européen (ECMWF) pour un cinquième ; de 4 à 6 jours : ICON et les deux modèles d'ECMWF,
+   le classique (IFS) et celui à intelligence artificielle (AIFS), à parts égales.
    Règles choisies sur les relevés de stations françaises (voir README). */
 window.Modeles=(function(){
   "use strict";
-  const MF="meteofrance_seamless",ICON="icon_seamless",IFS="ecmwf_ifs",VARS=["temperature_2m","apparent_temperature","precipitation","weather_code","wind_speed_10m","wind_direction_10m","wind_gusts_10m"];
+  const MF="meteofrance_seamless",ICON="icon_seamless",IFS="ecmwf_ifs",AIFS="ecmwf_aifs025_single",VARS=["temperature_2m","apparent_temperature","precipitation","weather_code","wind_speed_10m","wind_direction_10m","wind_gusts_10m"];
   // la moyenne des vents est 5 % trop faible, et celle des rafales adoucit les plus fortes : ICON souffle moins fort que les anémomètres
   const VENT=1.05,EUROPE=1/5,JOURS=6;
   // orage : air instable (CAPE, J/kg) dans les 4 dernières heures et pluie retenue (mm)
@@ -1610,12 +1611,12 @@ window.Modeles=(function(){
   }
   // Orage possible à l'heure i : les codes de temps n'en voient que deux sur cinq. H : tableaux horaires des modèles à maille fine
   const orageux=(H,i,eau)=>eau>=PLUIE&&H.some(h=>h&&h.cape&&[i-3,i-2,i-1,i].some(k=>k>=0&&h.cape[k]>=CAPE));
-  // h : tableaux horaires de la prévision de base (Météo-France, ou le meilleur modèle si loin), X : {icon, ifs} aux mêmes
+  // h : tableaux horaires de la prévision de base (Météo-France, ou le meilleur modèle si loin), X : {icon, ifs, aifs} aux mêmes
   // heures (voir autres), part : poids d'ICON face à Météo-France pour la température et la pluie, loin : 4 à 6 jours.
   // Renvoie de nouveaux tableaux ; une valeur absente d'un modèle est lue dans les autres.
   function croiser(h,X,part=1/2,loin=false){
-    const b=X&&X.icon,f=X&&X.ifs;if(!b||!b.time||!h.time||b.time[0]!==h.time[0])return h;
-    const S=p=>loin?[[b,1/2],[f,1/2]]:[[h,(1-p)*(1-EUROPE)],[b,p*(1-EUROPE)],[f,EUROPE]],lu=(m,k,i)=>m&&m[k]?m[k][i]:null;
+    const b=X&&X.icon,f=X&&X.ifs,g=X&&X.aifs;if(!b||!b.time||!h.time||b.time[0]!==h.time[0])return h;
+    const S=p=>loin?[[b,1],[f,1],[g,1]]:[[h,(1-p)*(1-EUROPE)],[b,p*(1-EUROPE)],[f,EUROPE]],lu=(m,k,i)=>m&&m[k]?m[k][i]:null;
     const o={...h};for(const k in h)if(k!=="time"&&b[k]&&!VARS.includes(k))o[k]=h[k].map((x,i)=>ok(x)?x:b[k][i]??x);
     const moy=(k,p,fort=1)=>{if(h[k])o[k]=h[k].map((x,i)=>{let s=0,q=0,n=0;
       for(const [m,w] of S(p)){const y=lu(m,k,i);if(ok(y)){s+=y*w;q+=w;n++}}
@@ -1630,7 +1631,7 @@ window.Modeles=(function(){
       return Math.hypot(s,c)>0.1?(Math.atan2(s,c)*180/Math.PI+360)%360:seul});
     const W="weather_code";
     if(h[W])o[W]=h[W].map((x,i)=>{const eau=o.precipitation?o.precipitation[i]:0,y=lu(b,W,i),z=lu(f,W,i);
-      if(loin)return temps(ok(y)?y:x,z,eau);
+      if(loin){const c=temps(ok(y)?y:x,z,eau),a=lu(g,W,i);return eau>=0.1&&!tombe(c)&&c<95&&tombe(a)?a:c}
       const c=temps(x,y,eau);if(c>=95)return c;
       if(orageux([h,b],i,eau))return 95;
       return eau>=0.1&&!tombe(c)&&tombe(z)?z:c});
@@ -1661,17 +1662,17 @@ window.Modeles=(function(){
     }
     return J;
   }
-  // Même demande que u, lue dans ICON et ECMWF : {icon, ifs} par lieu, en prévision horaire. Facultatif : null en cas d'échec ou après 5 s.
-  async function autres(u,change={}){
+  // Même demande que u, lue dans ICON et ECMWF : {icon, ifs} par lieu, et aifs si loin, en prévision horaire. Facultatif : null en cas d'échec ou après 5 s.
+  async function autres(u,change={},loin=false){
     const v=new URL(u),q=v.searchParams;for(const k of ["current","daily","minutely_15","forecast_minutely_15"])q.delete(k);
-    q.set("hourly",VARS.join(",")+",cape");q.set("models",ICON+","+IFS);for(const k in change)q.set(k,change[k]);
+    q.set("hourly",VARS.join(",")+",cape");q.set("models",[ICON,IFS,...(loin?[AIFS]:[])].join(","));for(const k in change)q.set(k,change[k]);
     const c=new AbortController(),to=setTimeout(()=>c.abort(),5000);
     // Open-Meteo ajoute le nom du modèle à chaque variable quand il y en a plusieurs
     const un=(h,m)=>{const o={time:h.time};for(const k in h)if(k.endsWith("_"+m))o[k.slice(0,-m.length-1)]=h[k];return o};
-    try{const r=await fetch(v,{signal:c.signal});if(!r.ok)return null;return [].concat(await r.json()).map(j=>({icon:un(j.hourly,ICON),ifs:un(j.hourly,IFS)}))}
+    try{const r=await fetch(v,{signal:c.signal});if(!r.ok)return null;return [].concat(await r.json()).map(j=>({icon:un(j.hourly,ICON),ifs:un(j.hourly,IFS),...(loin?{aifs:un(j.hourly,AIFS)}:{})}))}
     catch(e){return null}finally{clearTimeout(to)}
   }
-  return {croiser,actuel,autres,jours,orageux,MF,ICON,IFS,EUROPE,JOURS};
+  return {croiser,actuel,autres,jours,orageux,MF,ICON,IFS,AIFS,EUROPE,JOURS};
 })();
 </script><!-- </inclus> -->
 
@@ -1752,7 +1753,7 @@ window.Modeles=(function(){
     // les 7 jours arrivent de leur côté : ils ne retiennent pas la météo du moment
     const sept=Previsions.lire(u2).then(r=>r.json,()=>null);
     // ICON et ECMWF servent aux 36 heures et aux 7 jours
-    const autres=fr?Modeles.autres(u1,{forecast_days:"7"}):null;
+    const autres=fr?Modeles.autres(u1,{forecast_days:"7"},true):null;
     try{
       const r=await Previsions.lire(u1),I=await autres;
       if(moi!==enCours)return;
@@ -2348,7 +2349,7 @@ function brg(p,q){const a=rad(p[0]),b=rad(q[0]),dl=rad(q[1]-p[1]);return(Math.at
       const d=new Date(depart).toLocaleDateString("sv-SE",{timeZone:"Europe/Paris"}),dv=new Date(depart-864e5).toLocaleDateString("sv-SE",{timeZone:"Europe/Paris"});
       u.searchParams.set("start_date",dv);u.searchParams.set("end_date",d);
       if(ahead<=3.5)u.searchParams.set("models","meteofrance_seamless");
-      const loin=ahead>3.5,autres=ahead<=Modeles.JOURS?Modeles.autres(u):null,h0=(await Previsions.lire(u)).json.hourly,I=await autres,h=I?Modeles.croiser(h0,I[0],1/2,loin):h0;
+      const loin=ahead>3.5,autres=ahead<=Modeles.JOURS?Modeles.autres(u,{},loin):null,h0=(await Previsions.lire(u)).json.hourly,I=await autres,h=I?Modeles.croiser(h0,I[0],1/2,loin):h0;
       const hh=24+(+new Intl.DateTimeFormat("en-GB",{hour:"numeric",hourCycle:"h23",timeZone:"Europe/Paris"}).format(new Date(depart)));
       const k=Object.fromEntries(Object.keys(h).map(n=>[n,h[n][hh]]));
       // la pluie notée à 10 h est tombée entre 9 h et 10 h : au départ de 9 h, on lit donc celle de 10 h
@@ -2402,7 +2403,7 @@ function brg(p,q){const a=rad(p[0]),b=rad(q[0]),dl=rad(q[1]-p[1]);return(Math.at
     u.searchParams.set("start_date",d0);u.searchParams.set("end_date",d1);
     if(ahead<=3.5)u.searchParams.set("models","meteofrance_seamless");
     // dans les 6 heures : la pluie par quart d'heure, plus précise
-    const q=ahead<.25?quartsParcours(samp):null,loin=ahead>3.5,autres=ahead<=Modeles.JOURS-1?Modeles.autres(u):null;
+    const q=ahead<.25?quartsParcours(samp):null,loin=ahead>3.5,autres=ahead<=Modeles.JOURS-1?Modeles.autres(u,{},loin):null;
     let j=(await Previsions.lire(u)).json;if(!Array.isArray(j))j=[j];
     const Q=await q,I=await autres,tous=I&&I.length===j.length;samp.forEach((p,k)=>{p.h=tous?Modeles.croiser(j[k].hourly,I[k],1/2,loin):j[k].hourly;p.q=Q&&Q[k]});
     return {tot,samp};
@@ -2797,7 +2798,7 @@ function brg(p,q){const a=rad(p[0]),b=rad(q[0]),dl=rad(q[1]-p[1]);return(Math.at
     const j=d.toLocaleDateString("sv-SE",{timeZone:tz});
     for(const [k,v] of Object.entries({latitude:pt[0].toFixed(4),longitude:pt[1].toFixed(4),timezone:tz,start_date:j,end_date:j,hourly:"temperature_2m,precipitation,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,cape"}))u.searchParams.set(k,v);
     if(jours<=3.5)u.searchParams.set("models","meteofrance_seamless");
-    const autres=window.Modeles&&jours<=Modeles.JOURS?Modeles.autres(u):null,h0=(window.Previsions?(await Previsions.lire(u)).json:await json(u)).hourly,I=await autres,h=I?Modeles.croiser(h0,I[0],1/2,jours>3.5):h0;
+    const autres=window.Modeles&&jours<=Modeles.JOURS?Modeles.autres(u,{},jours>3.5):null,h0=(window.Previsions?(await Previsions.lire(u)).json:await json(u)).hourly,I=await autres,h=I?Modeles.croiser(h0,I[0],1/2,jours>3.5):h0;
     const i=+new Intl.DateTimeFormat("en-GB",{hour:"numeric",hourCycle:"h23",timeZone:tz}).format(d);
     const t=h.temperature_2m[i],v=h.wind_speed_10m[i],dir=h.wind_direction_10m[i],raf=Math.max(...h.wind_gusts_10m.slice(i,i+4));
     // la pluie notée à une heure est tombée dans l'heure qui précède

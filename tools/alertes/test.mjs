@@ -117,7 +117,7 @@ test("orage : ni oscillation autour du seuil, ni fausse bonne nouvelle quand un 
 });
 test("orage : la seconde lecture demande les mêmes points et les mêmes jours au meilleur modèle", () => {
   const u = urlMeteo(S, Date.parse("2026-12-26T12:00Z")), o = urlCiel(u);
-  assert.equal(u.searchParams.get("models"), "meteofrance_seamless,icon_seamless,ecmwf_ifs"); assert.equal(urlMeteo(S, Date.parse("2026-12-22T12:00Z")).searchParams.get("models"), "icon_seamless,ecmwf_ifs"); assert.equal(urlMeteo(S, Date.parse("2026-12-18T12:00Z")).searchParams.get("models"), "best_match"); assert.ok(!o.searchParams.has("models"));
+  assert.equal(u.searchParams.get("models"), "meteofrance_seamless,icon_seamless,ecmwf_ifs"); assert.equal(urlMeteo(S, Date.parse("2026-12-22T12:00Z")).searchParams.get("models"), "icon_seamless,ecmwf_ifs,ecmwf_aifs025_single"); assert.equal(urlMeteo(S, Date.parse("2026-12-18T12:00Z")).searchParams.get("models"), "best_match"); assert.ok(!o.searchParams.has("models"));
   assert.equal(o.searchParams.get("hourly"), "weather_code");
   for (const k of ["latitude", "longitude", "start_date", "end_date", "timezone"]) assert.equal(o.searchParams.get(k), u.searchParams.get(k));
 });

@@ -56,12 +56,13 @@ window.Montagne=(function(){
     q.set("models",noms.join(","));q.set("timezone","auto");q.set("start_date",date);q.set("end_date",fin);
     return u;
   }
-  // Une prévision par modèle, à une place fixe : [Météo-France ou le modèle de base, ICON, ECMWF], null pour un modèle non demandé.
+  // Une prévision par modèle, à une place fixe : [Météo-France ou le modèle de base, ICON, ECMWF], null pour un modèle non demandé ;
+  // le modèle à intelligence artificielle d'ECMWF, s'il est demandé, vient en quatrième : il ne sert pas aux sommets, où il ne gagne rien.
   // Open-Meteo ajoute le nom du modèle à chaque variable quand il y en a plusieurs.
   function parModele(h,noms){
     if(noms.length<2)return [h];
     const un=m=>{const o={time:h.time};for(const k in h)if(k.endsWith("_"+m))o[k.slice(0,-m.length-1)]=h[k];return o};
-    const H=[un(noms[0]),noms.indexOf(ICON)>0?un(ICON):null];if(noms.includes(IFS))H.push(un(IFS));return H;
+    const H=[un(noms[0]),noms.indexOf(ICON)>0?un(ICON):null];if(noms.includes(IFS))H.push(un(IFS));if(noms.includes(Modeles.AIFS))H.push(un(Modeles.AIFS));return H;
   }
   // Prévision au sommet d'altitude ele, à la minute t (depuis 0 h du jour de départ). H : un tableau horaire par modèle
   // (voir parModele) ; part : poids d'ICON. Règles choisies sur les relevés de stations d'altitude (voir README) :

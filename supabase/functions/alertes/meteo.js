@@ -20,9 +20,9 @@ export function urlMeteo(s, maintenant = Date.now()) {
   u.searchParams.set("hourly", ["temperature_2m,apparent_temperature,precipitation,weather_code,wind_gusts_10m,relative_humidity_2m,dew_point_2m,is_day,cape",
     "wind_speed_10m,wind_direction_10m", ...(cols.length ? [...Montagne.niveaux(cols.map(p => ({ ele: p.z }))).flatMap(n => [`wind_speed_${n}hPa`, `geopotential_height_${n}hPa`])] : [])].join(","));
   // Tous les modèles en une seule demande, pour ne jamais juger tantôt avec l'un, tantôt avec plusieurs : en France, Météo-France,
-  // ICON et ECMWF jusqu'à 3 jours, ICON et ECMWF jusqu'à 6 ; dans les montagnes voisines, Météo-France et ICON ; ailleurs, le meilleur modèle.
+  // ICON et ECMWF jusqu'à 3 jours, ICON et les deux modèles d'ECMWF jusqu'à 6 ; dans les montagnes voisines, Météo-France et ICON ; ailleurs, le meilleur modèle.
   const fr = s.points.every(enFrance), monts = dans <= 3 && (haut && s.points.some(p => p.z >= MONTS) && s.points.every(enEurope));
-  u.searchParams.set("models", (fr && dans <= 3 ? [MF, ICON, IFS] : fr && dans <= Modeles.JOURS ? [ICON, IFS] : monts ? [MF, ICON] : ["best_match"]).join(","));
+  u.searchParams.set("models", (fr && dans <= 3 ? [MF, ICON, IFS] : fr && dans <= Modeles.JOURS ? [ICON, IFS, Modeles.AIFS] : monts ? [MF, ICON] : ["best_match"]).join(","));
   u.searchParams.set("timezone", "auto");
   u.searchParams.set("start_date", plusJours(s.jour, -1)); // la veille dit si la route est mouillée
   u.searchParams.set("end_date", plusJours(fin, 1));       // la pluie de 23 h à minuit est notée le lendemain
@@ -59,8 +59,8 @@ export function marier(s, u, meteo) {
   if (noms.length < 2) return meteo;
   const haut = s.points.some(p => p.z >= MONTS), france = s.points.every(enFrance);
   meteo.forEach((m, k) => {
-    const p = s.points[k], [a, b, c] = m.H = Montagne.parModele(m.hourly, noms), part = haut ? partIcon(p) : 1 / 2, [un, autre] = france ? [a, b] : [b, a], h = { time: m.hourly.time };
-    if (france) { m.hourly = Modeles.croiser(a, { icon: loin ? a : b, ifs: c }, part, loin); return; }
+    const p = s.points[k], [a, b, c, d] = m.H = Montagne.parModele(m.hourly, noms), part = haut ? partIcon(p) : 1 / 2, [un, autre] = france ? [a, b] : [b, a], h = { time: m.hourly.time };
+    if (france) { m.hourly = Modeles.croiser(a, { icon: loin ? a : b, ifs: c, aifs: d }, part, loin); return; }
     for (const v of Object.keys(un)) if (v !== "time") h[v] = un[v].map((x, i) => x ?? autre[v]?.[i] ?? null);
     for (const v of ["temperature_2m", "apparent_temperature"]) h[v] = h[v].map((x, i) => a[v]?.[i] == null || b[v]?.[i] == null ? x : a[v][i] * (1 - part) + b[v][i] * part);
     h.dew_point_2m = h.dew_point_2m.map((x, i) => x == null || h.temperature_2m[i] == null ? x : Math.min(x, h.temperature_2m[i]));
