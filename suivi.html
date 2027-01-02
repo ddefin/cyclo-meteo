@@ -35,7 +35,7 @@
 (function(){
   "use strict";
   // <dict-v>
-  const DICT_V = {"en":"08205a12a4","es":"101fce5c4b"};
+  const DICT_V = {"en":"d203dfda22","es":"518b353796"};
   // </dict-v>
   const LANGS = ["fr","en","es"];
   const NAMES = {fr:"Français",en:"English",es:"Español"};
@@ -855,7 +855,7 @@ window.Modeles=(function(){
   const nf=(n,d)=>n.toLocaleString(loc,{minimumFractionDigits:d||0,maximumFractionDigits:d||0});
   const heure=s=>new Date(s*1000).toLocaleTimeString(loc,{hour:"2-digit",minute:"2-digit",timeZone:"Europe/Paris"});
   const lireCode=s=>(/(?:^|c=)([A-Za-z0-9_-]{20,64})$/.exec(String(s).trim())||[])[1]||"";
-  let code="",admin="",pts=[],jour="",batterie=null,carte=null,trait,trous,rond,depart,suivre=true,bornes,repere,lieu=null,prev=null,prevJour="",av=null,ligneP,arriveeP,recu=0,prive=false,panne=false,occupe=false,etapes=[],sos=null,contact=0,track=null,marge=null,prevision=null,ctlM;
+  let code="",admin="",pts=[],jour="",batterie=null,carte=null,trait,trous,rond,depart,suivre=true,bornes,repere,lieu=null,prev=null,prevJour="",av=null,ligneP,arriveeP,recu=0,prive=false,panne=false,occupe=false,etapes=[],sos=null,contact=0,track=null,marge=null,prevision=null,ctlM,rentre=0;
   const memo=v=>{try{if(v===undefined)return localStorage.getItem("suivi")||"";v?localStorage.setItem("suivi",v):localStorage.removeItem("suivi")}catch(e){}return ""};
 
   function metres(a,b){const r=Math.PI/180,k=Math.sin((b[1]-a[1])*r/2)**2+Math.cos(a[1]*r)*Math.cos(b[1]*r)*Math.sin((b[2]-a[2])*r/2)**2;return 12742000*Math.asin(Math.min(1,Math.sqrt(k)))}
@@ -944,7 +944,7 @@ const f=pts[pts.length-1],d0=arr[0]&&arr[0][5]===0?arr[0]:null,a=d0?[T0.depart||
   function profil(T){
     const s=$("profil"),q=pts.map((p,i)=>[T.km[i],p[3]]).filter(p=>p[1]!=null);
     // la suite du parcours prévu, à partir du kilomètre où il en est
-    const fait=prevuActif()&&av&&av.km!=null&&av.ecart<1000?av.km:null,suite=fait==null?[]:prev.pts.filter(p=>p&&p[2]>fait&&p[3]!=null).map(p=>[T.dist+p[2]-fait,p[3],p]);
+    const fait=!finie()&&prevuActif()&&av&&av.km!=null&&av.ecart<1000?av.km:null,suite=fait==null?[]:prev.pts.filter(p=>p&&p[2]>fait&&p[3]!=null).map(p=>[T.dist+p[2]-fait,p[3],p]);
     const tot=suite.length>1?suite[suite.length-1][0]:T.dist;
     $("altitude").hidden=q.length+suite.length<5||tot<1;if($("altitude").hidden)return;
     const W=s.clientWidth,H=180,g=56;if(W<100)return;s.replaceChildren();
@@ -986,7 +986,7 @@ const f=pts[pts.length-1],d0=arr[0]&&arr[0][5]===0?arr[0]:null,a=d0?[T0.depart||
   function pilote(){
     $("pilote").hidden=!admin;$("merci").hidden=!code||!!admin;if(!admin)return;
     const now=Date.now()/1000,f=pts[pts.length-1],a=now-contact,g=f?now-f[0]:1e9,sats=track&&track[0],bat=batterie&&batterie[0]<=100?batterie[0]:null;
-    const d=panne?"Cette page n'a plus de réseau : l'affichage date un peu.":!contact||a>900?"Rien ne sort du téléphone"+(contact?" depuis "+duree(a):"")+" : rouvrez Meshtastic, vérifiez le Bluetooth et le réseau.":
+    const d=panne?"Cette page n'a plus de réseau : l'affichage date un peu.":finie()?"Tout est bon, sortie terminée à "+heure(finie())+". Vous pouvez éteindre le tracker.":!contact||a>900?"Rien ne sort du téléphone"+(contact?" depuis "+duree(a):"")+" : rouvrez Meshtastic, vérifiez le Bluetooth et le réseau.":
       g>1200?"Pas de signal GPS"+(f?" depuis "+duree(g):"")+" : mettez le tracker à ciel ouvert.":bat!=null&&bat<20?"Batterie du tracker faible : "+bat+" %, "+reste()+".":
       prevision&&prevision.length&&autonomie()!=null&&prevision[prevision.length-1].t-now>autonomie()*3240?"La batterie du tracker risque de s'arrêter avant l'arrivée ("+reste()+") : pensez à la recharger.":track&&track[1]?"Tout fonctionne. Vous êtes dans votre zone privée : vos suiveurs ne voient pas la carte.":"Tout fonctionne : vos suiveurs vous voient.";
     $("tEtat").textContent=d;$("tEtat").classList.toggle("souci",!d.startsWith("Tout"));
@@ -1040,16 +1040,20 @@ const f=pts[pts.length-1],d0=arr[0]&&arr[0][5]===0?arr[0]:null,a=d0?[T0.depart||
   // Repos en cours. Une heure après la reprise prévue (ou 12 h sur place), la page redit l'arrêt ou le silence normalement.
   const repos=()=>{const e=etapes[etapes.length-1];return !prive&&e&&!e[2]&&Date.now()/1000<(e[3]?e[3]+3600:e[1]+43200)?e:null};
 
+  // ---------- sortie terminée : de retour dans la zone privée (la base le dit), ou arrêté au bout du parcours prévu.
+  // Heure d'arrivée, ou 0 tant que la sortie continue.
+  const finie=()=>{if(rentre)return rentre;const f=pts[pts.length-1];if(!f||!av||!av.fini||!prevuActif())return 0;const P=pauses(pts),x=P[P.length-1];return x&&x[4]?x[0]:Date.now()/1000-f[0]>=1200?f[0]:0};
+
   function etat(){
     const e=$("etat"),f=pts[pts.length-1];if(!f)return;
     // le tracker parle encore, mais répète sa dernière position : pas de signal GPS
-    const gps=!prive&&!panne&&Date.now()/1000-contact<900,R=repos(),s=Math.max(0,Date.now()/1000-f[0]),vieux=s>=1200||prive,min=Math.round(s/60),h=Math.round(s/3600);
-    const quand=s<90?"Position reçue à l'instant":min<90?`Dernière position il y a ${min} min`:h<24?`Dernière position il y a ${h} h`:"Dernière position le "+new Date(f[0]*1000).toLocaleDateString(loc,{day:"numeric",month:"long",timeZone:"Europe/Paris"});
+    const gps=!prive&&!panne&&Date.now()/1000-contact<900,F=finie(),R=F?null:repos(),s=Math.max(0,Date.now()/1000-f[0]),vieux=s>=1200||prive,min=Math.round(s/60),h=Math.round(s/3600);
+    const quand=F&&!jourSi(F)?"Arrivé à "+heure(F):s<90?"Position reçue à l'instant":min<90?`Dernière position il y a ${min} min`:h<24?`Dernière position il y a ${h} h`:"Dernière position le "+new Date(f[0]*1000).toLocaleDateString(loc,{day:"numeric",month:"long",timeZone:"Europe/Paris"});
     const p=document.createElement("span"),q=document.createElement("span");
-    p.className="pill "+(panne?"bad":vieux&&!R&&!gps?"warn":"ok");p.textContent=panne?"Connexion perdue":prive?"Zone privée":R?"Étape prévue":vieux&&gps?"Tracker connecté":vieux?"En pause":"En direct";q.textContent=quand;
+    p.className="pill "+(panne?"bad":vieux&&!R&&!gps&&!F?"warn":"ok");p.textContent=panne?"Connexion perdue":F?"Terminé":prive?"Zone privée":R?"Étape prévue":vieux&&gps?"Tracker connecté":vieux?"En pause":"En direct";q.textContent=quand;
     const P=pauses(pts),x=P[P.length-1],v=allure();
-    const phrase=prive?"Dans sa zone privée":R?"Se repose à l'étape":s>=1200?(gps?"Sans signal GPS depuis ":"Sans nouvelles depuis ")+duree(s):x&&x[4]&&!x[5]?"Pas encore parti":x&&x[4]?"À l'arrêt depuis "+duree(Date.now()/1000-x[0]):v!=null&&v>=4?`Roule à ${Math.round(v)} km/h`:"Position reçue";
-    const ville=!prive&&lieu&&metres(lieu.p,f)<2000?lieu.n:"";
+    const phrase=F?(av&&av.fini&&prevuActif()?"Parcours terminé":"Sortie terminée"):prive?"Dans sa zone privée":R?"Se repose à l'étape":s>=1200?(gps?"Sans signal GPS depuis ":"Sans nouvelles depuis ")+duree(s):x&&x[4]&&!x[5]?"Pas encore parti":x&&x[4]?"À l'arrêt depuis "+duree(Date.now()/1000-x[0]):v!=null&&v>=4?`Roule à ${Math.round(v)} km/h`:"Position reçue";
+    const ville=!prive&&!rentre&&lieu&&metres(lieu.p,f)<2000?lieu.n:"";
     const dep=R?"Depuis "+heure(R[1])+(R[3]?", reprise vers "+heure(R[3]):""):"";
     const cle=p.textContent+quand+phrase+ville+dep+(R?R[0]:"");if(e.dataset.cle===cle)return;e.dataset.cle=cle;e.replaceChildren(p,q);if(R){const d=document.createElement("span"),b=document.createElement("b");b.setAttribute("translate","no");b.textContent=R[0];d.textContent=dep;e.replaceChildren(p,b,d,q)}
     const g=$("phare"),y=document.createElement("span");y.textContent=phrase;g.replaceChildren(y);
@@ -1057,7 +1061,7 @@ const f=pts[pts.length-1],d0=arr[0]&&arr[0][5]===0?arr[0]:null,a=d0?[T0.depart||
     g.hidden=false;
   }
   function chiffres(T){
-    const P=pauses(pts).filter(x=>x[5]&&!aEtape(x)),dp=av&&av.km!=null&&prevuActif()&&av.ecart<1000&&auKm(av.km,4)!=null?auKm(av.km,4)-auKm(av.km0,4):T.dplus,l=[["Distance",nf(T.dist,1),"km"],["Parti à",T.depart?heure(T.depart):"–",""],["En mouvement",`${Math.floor(T.mouv/3600)} h ${String(Math.floor(T.mouv/60)%60).padStart(2,"0")}`,""],
+    const F=finie(),P=pauses(pts).filter(x=>x[5]&&!aEtape(x)&&!(F&&x[4])),dp=av&&av.km!=null&&prevuActif()&&av.ecart<1000&&auKm(av.km,4)!=null?auKm(av.km,4)-auKm(av.km0,4):T.dplus,l=[["Distance",nf(T.dist,1),"km"],["Parti à",T.depart?heure(T.depart):"–",""],...(F?[["Arrivé à",jourSi(F)+heure(F),""]]:[]),["En mouvement",`${Math.floor(T.mouv/3600)} h ${String(Math.floor(T.mouv/60)%60).padStart(2,"0")}`,""],
       ["Vitesse moyenne",T.mouv>60?nf(T.dist/T.mouv*3600,1):"–","km/h"],["Dénivelé positif",T.alt?nf(Math.round(dp/10)*10):"–","m"]];
     if(P.length)l.push([P.length>1?P.length+" pauses":"1 pause",duree(P.reduce((a,x)=>a+x[1]-x[0],0)),""]);
     if(etapes.length)l.push([etapes.length>1?etapes.length+" étapes prévues":"1 étape prévue",duree(etapes.reduce((a,e)=>a+(e[2]||Date.now()/1000)-e[1],0)),""]);
@@ -1100,7 +1104,7 @@ const f=pts[pts.length-1],d0=arr[0]&&arr[0][5]===0?arr[0]:null,a=d0?[T0.depart||
         ctlM.addLayer(L.marker([auKm(km,0),auKm(km,1)],{keyboard:false,icon:L.divIcon({className:"ctl-m",iconSize:[24,24],html:numero(nom,i)})}).bindTooltip(Object.assign(document.createElement("span"),{textContent:(nom||t("Contrôle")+" "+(i+1))+", km "+nf(km)})))});
     }
     $("attPrevu").hidden=!prev;if(prev){const b=document.createElement("b");b.setAttribute("translate","no");b.textContent=prev.nom;const a=document.createElement("span"),k=document.createElement("span");a.textContent="Sortie prévue :";k.textContent=nf(prev.km,1)+" km";$("attPrevu").replaceChildren(a," ",b,", ",k)}
-    avancer();if(pts.length)profil(analyser(pts));
+    avancer();if(pts.length){const T=analyser(pts);chiffres(T);profil(T);etat()}
   }
   // distance (m) de p au segment a-b du parcours, et km à cet endroit
   function projeter(p,a,b){
@@ -1125,16 +1129,16 @@ const f=pts[pts.length-1],d0=arr[0]&&arr[0][5]===0?arr[0]:null,a=d0?[T0.depart||
         if(av.km==null)av.km0=x[1];av.km=x[1];av.t=p[0];av.perdu=0}else av.perdu=(av.perdu||0)+1;
       av.ecart=min;
     }
-    const T=analyser(pts),f=pts[pts.length-1],fait=av.km||0,reste=Math.max(0,prev.km-fait),fini=reste<.4&&fait>prev.km*.8,pc=fini?100:Math.min(99,Math.round(100*fait/prev.km));
+    const T=analyser(pts),f=pts[pts.length-1],fait=av.km||0,reste=Math.max(0,prev.km-fait),fini=av.fini=reste<.4&&fait>prev.km*.8,F=finie(),pc=fini?100:Math.min(99,Math.round(100*fait/prev.km));
     $("h-pre").textContent=prev.nom;$("jauge").firstElementChild.style.width=pc+"%";$("jauge").setAttribute("aria-valuenow",pc);
     const v=T.mouv>1200?T.dist/T.mouv*3600:null,Z=repos(),frais=!prive&&(Z?!!Z[3]:Date.now()/1000-f[0]<1200),t0=Z&&Z[3]?Math.max(f[0],Z[3]):f[0];
     // 100 m de montée comptent comme 1 km de plat de plus : l'allure tenue jusqu'ici s'applique au relief qui reste
-    const D=k=>auKm(k,4)||0,effort=(a,b)=>b-a+(D(b)-D(a))/100,sur=av.km!=null&&!fini,e0=v?(T.dist+Math.min(D(fait)/100,T.dist*.5))/T.mouv:0;
+    const D=k=>auKm(k,4)||0,effort=(a,b)=>b-a+(D(b)-D(a))/100,sur=av.km!=null&&!fini&&!F,e0=v?(T.dist+Math.min(D(fait)/100,T.dist*.5))/T.mouv:0;
     const est=sur&&v&&frais&&av.ecart<1000?k=>t0+effort(fait,Math.max(fait,k))/e0:null;
     // part des pauses depuis le départ, étapes prévues à part
     const ecoule=f[0]-(T.depart||pts[0][0])-etapes.reduce((a,e)=>a+(e[2]||f[0])-e[1],0),P=Math.max(1,Math.min(2.5,ecoule/Math.max(1,T.mouv))),arr=est&&est(prev.km),tard=est&&t0+(arr-t0)*P,m5=x=>Math.round(x/300)*300,
       pauses=est&&tard-arr>600;
-    $("pArr").textContent=fini?"Parcours terminé":av.km==null?"Pas encore sur le parcours":"";
+    $("pArr").textContent=fini?"Parcours terminé":F?"Sortie terminée":av.km==null?"Pas encore sur le parcours":"";
     $("pNote").textContent=fini||av.km==null?nf(prev.km,1)+" km":`${nf(fait,1)} km faits sur ${nf(prev.km,1)}.`+(av.ecart>300&&frais?` À ${av.ecart<950?Math.round(av.ecart/50)*50+" m":nf(av.ecart/1000,1)+" km"} du parcours prévu.`:"");
     const dr=sur&&auKm(prev.km,4)!=null?Math.max(0,D(prev.km)-D(fait)):null;
     tuiles("pVals",sur?[...(est?[["Arrivée prévue",jourSi(arr)+heure(m5(arr)),"",pauses?jourSi(tard)+heure(m5(tard))+" avec autant de pauses":"sans pause"],["Temps restant",duree(arr-Date.now()/1000),"",pauses?duree(tard-Date.now()/1000)+" avec autant de pauses":"sans pause"]]:[]),
@@ -1155,8 +1159,8 @@ const f=pts[pts.length-1],d0=arr[0]&&arr[0][5]===0?arr[0]:null,a=d0?[T0.depart||
     $("brevet").hidden=!prev.brevet;if(!prev.brevet){$("proch").hidden=true;marge=null;return}
     const C=controles(),n=C.length-1,suiv=C.findIndex((_,i)=>av.pass[i]==null);
     const h=s=>(prev.jours>1?new Date(s*1000).toLocaleDateString(loc,{weekday:"short",timeZone:"Europe/Paris"})+" ":"")+heure(s),m=s=>(s<0?"−":"+")+(Math.abs(s)<30?"0 min":duree(Math.abs(s)));
-    const S=C[suiv];$("proch").hidden=!S||av.km==null;marge=null;
-    if(S&&av.km!=null){
+    const S=C[suiv];$("proch").hidden=!S||av.km==null||!!finie();marge=null;
+    if(S&&av.km!=null&&!finie()){
       const fin=suiv===n,f=fermeture(S[0],fin),e=est&&est(S[0]),d=e&&f-e,ou=[auKm(S[0],0),auKm(S[0],1)],dp=Math.max(0,D(S[0])-D(fait));
       marge=e?d:null;versCarte($("allerC"),!admin&&ou[0]!=null?ou:null);
       $("cQuoi").textContent=fin?"Dernière partie, jusqu'à l'arrivée":"Prochain contrôle :";$("cNom").textContent=fin?"":S[1]||t("Contrôle")+" "+(suiv+1);
@@ -1271,7 +1275,7 @@ const f=pts[pts.length-1],d0=arr[0]&&arr[0][5]===0?arr[0]:null,a=d0?[T0.depart||
       if(!r.acces&&admin)return finAdmin();
       if(!r.acces)return fermer("Ce lien n'est pas ou plus valable. Demandez-en un nouveau au cycliste.");
       if(pts.length&&r.jour!==jour){pts=[];av=null;r=await appel(0);if(c!==code+admin||!r.acces)return;$("suivi").hidden=true}
-      if(code)memo(code);$("vueAdmin").hidden=!admin;panne=false;recu=Date.now();jour=r.jour;batterie=r.batterie;prive=!!r.prive;contact=r.contact||0;track=r.tracker||null;encourages(r.encouragements||[]);messages(r.messages||[]);const ve=JSON.stringify(etapes);etapes=r.etapes||[];const ne=ve!==JSON.stringify(etapes);lirePrevu(r.parcours);
+      if(code)memo(code);$("vueAdmin").hidden=!admin;panne=false;recu=Date.now();jour=r.jour;batterie=r.batterie;prive=!!r.prive;contact=r.contact||0;track=r.tracker||null;encourages(r.encouragements||[]);messages(r.messages||[]);const ve=JSON.stringify(etapes)+rentre;etapes=r.etapes||[];rentre=r.fin||0;const ne=ve!==JSON.stringify(etapes)+rentre;lirePrevu(r.parcours);
       const neuf=!pts.length,plus=r.points||[];
       $("acces").hidden=true;
       if(plus.length)pts=pts.concat(plus);
@@ -1279,11 +1283,11 @@ const f=pts[pts.length-1],d0=arr[0]&&arr[0][5]===0?arr[0]:null,a=d0?[T0.depart||
       $("attente").hidden=true;
       if(!pts.length){$("etat").textContent="Le tracker n'a pas encore envoyé de position précise.";return}
       $("suivi").hidden=false;
-      if(plus.length)dessiner(neuf);avancer();if(plus.length||ne||repos()){const T=analyser(pts);chiffres(T);profil(T);jalons(T,pauses(pts));if(neuf&&prev)dessinerPrevu()}
+      if(plus.length)dessiner(neuf);avancer();if(plus.length||ne||repos()||finie()){const T=analyser(pts);chiffres(T);profil(T);jalons(T,pauses(pts));if(neuf&&prev)dessinerPrevu()}
     }catch(e){panne=true;if(!pts.length){$("etat").textContent="Connexion impossible, nouvel essai dans quelques secondes…"}}
     finally{occupe=false;if(c===code+admin){alerte();pilote();const f=pts[pts.length-1];versCarte($("aller"),!admin&&!prive&&f&&Date.now()/1000-f[0]<7200?[f[1],f[2]]:null)}if(pts.length)etat();commune();meteo()}
   }
-  function ouvrir(c,a){etapes=[];messages([]);alerte();code=c;admin=a||"";met=lieu=prev=av=prevision=loin=track=marge=null;contact=0;$("pilote").hidden=$("merci").hidden=true;prevJour="";$("prevu").hidden=$("brevet").hidden=true;$("meteo").hidden=$("phare").hidden=$("attente").hidden=true;pts=[];jour="";suivreOuPas(true);$("eCode").textContent="";delete $("etat").dataset.cle;$("etat").textContent="Recherche du tracker…";charger()}
+  function ouvrir(c,a){etapes=[];messages([]);alerte();code=c;admin=a||"";met=lieu=prev=av=prevision=loin=track=marge=null;contact=rentre=0;$("pilote").hidden=$("merci").hidden=true;prevJour="";$("prevu").hidden=$("brevet").hidden=true;$("meteo").hidden=$("phare").hidden=$("attente").hidden=true;pts=[];jour="";suivreOuPas(true);$("eCode").textContent="";delete $("etat").dataset.cle;$("etat").textContent="Recherche du tracker…";charger()}
 
   $("fCode").addEventListener("submit",e=>{e.preventDefault();const c=lireCode($("code").value);if(!c){$("eCode").textContent="Ce code n'est pas complet.";return}$("code").value="";ouvrir(c)});
   $("centrer").addEventListener("click",()=>{suivreOuPas(true);const f=pts[pts.length-1];if(carte&&f)carte.setView([f[1],f[2]],Math.max(carte.getZoom(),14))});
